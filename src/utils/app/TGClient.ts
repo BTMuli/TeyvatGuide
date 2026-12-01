@@ -1,6 +1,6 @@
 /**
  * 负责米游社客户端的 callback 处理
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -14,6 +14,7 @@ import useUserStore from "@store/user.js";
 import { core, event, webviewWindow } from "@tauri-apps/api";
 import type { Event, UnlistenFn } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { platform } from "@tauri-apps/plugin-os";
 import { getWebAccountCookies } from "@utils/account/accountCookie.js";
 import { isRecord } from "@utils/common/typeGuards.js";
 import { getDS4JS } from "@utils/network/getRequestHeader.js";
@@ -515,20 +516,26 @@ class Client {
   }
 
   /**
-   * 隐藏侧边栏
-   * @since Beta v0.5.0
+   * 按平台配置滚动条，并修复 macOS 战绩页的原生滚动。
+   * @since Beta v0.14.2
    * @returns 无返回值
    */
   async hideSideBar(): Promise<void> {
+    const isMac = platform() === "macos";
     const executeJS = `javascript:(function(){
-      if (document.getElementById('teyvat_style')) {
-        return;
-      } else {
-        let style = document.createElement('style');
-        style.innerHTML = '::-webkit-scrollbar{display:none}';
-        style.id = 'teyvat_style';
-        document.querySelector('body').appendChild(style);
+      const styleId = 'teyvat_style';
+      const style = document.getElementById(styleId) ?? document.createElement('style');
+      const styleParent = document.head ?? document.body;
+      if (style.parentElement === null && styleParent !== null) {
+        styleParent.appendChild(style);
       }
+      style.id = styleId;
+      const isGameRecordPage = window.location.hostname === 'webstatic.mihoyo.com' &&
+        window.location.pathname.startsWith('/app/community-game-records/');
+      const styleContent = ${isMac} && isGameRecordPage
+        ? 'html { overscroll-behavior-y: auto !important; }'
+        : ${JSON.stringify(isMac ? "" : "::-webkit-scrollbar{display:none}")};
+      if (style.textContent !== styleContent) style.textContent = styleContent;
     })();`;
     await core.invoke("execute_js", { label: "mhy_client", js: executeJS });
   }
