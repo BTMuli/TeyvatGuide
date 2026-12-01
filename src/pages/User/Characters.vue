@@ -250,7 +250,7 @@ import {
   uidItemTitle,
   uidItemValue,
 } from "@utils/display/TGUid.js";
-import { getUidServerTimezone } from "@utils/game/cultivationPlan.js";
+import { getUidServerTimezone } from "@utils/game/serverTimezone.js";
 import userCalc, { hasCompleteWeaponMaterialData } from "@utils/game/userCalc.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGShare from "@utils/share/TGShare.js";
