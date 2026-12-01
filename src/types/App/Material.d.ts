@@ -6,7 +6,7 @@
 declare namespace TGApp.App.Material {
   /**
    * WIKI信息
-   * @since Beta v0.11.3
+   * @since Beta v0.14.2
    */
   type WikiItem = {
     /** 材料ID */
@@ -25,6 +25,19 @@ declare namespace TGApp.App.Material {
     source: Array<Source>;
     /** 材料转换 */
     convert: Array<Convert>;
+    /** 书籍卷排序信息，仅书籍材料存在 */
+    book?: WikiBookMeta;
+  };
+
+  /**
+   * WIKI 书籍排序信息
+   * @since Beta v0.14.2
+   */
+  type WikiBookMeta = {
+    /** 所属书籍名称 */
+    vol?: string;
+    /** 书籍卷全局排序值 */
+    order: number;
   };
 
   /**

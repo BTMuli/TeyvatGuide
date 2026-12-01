@@ -189,7 +189,7 @@ import {
   watch,
 } from "vue";
 
-import { WikiBookData, WikiMaterialData } from "@/data/index.js";
+import { WikiMaterialData } from "@/data/index.js";
 
 /**
  * 材料排序类型枚举
@@ -407,22 +407,11 @@ function getMaterialTypeOrder(type: string): number {
 }
 
 function compareBookMaterials(a: MaterialInfo, b: MaterialInfo): number {
-  const aIsBook = a.info.cType === "书籍";
-  const bIsBook = b.info.cType === "书籍";
-  if (!aIsBook || !bIsBook) return 0;
-  const aBook = WikiBookData.find((book) => book.id === a.info.id);
-  const bBook = WikiBookData.find((book) => book.id === b.info.id);
-  if (aBook === undefined || bBook === undefined) return 0;
-  return getBookGroupFirstId(aBook.vol, aBook.id) - getBookGroupFirstId(bBook.vol, bBook.id);
-}
-
-function getBookGroupFirstId(vol: string | undefined, fallbackId: number): number {
-  if (vol === undefined || vol.length === 0) return fallbackId;
-  return (
-    WikiBookData.filter((book) => book.vol === vol)
-      .map((book) => book.id)
-      .sort((a, b) => a - b)[0] ?? fallbackId
-  );
+  if (a.info.cType !== "书籍" || b.info.cType !== "书籍") return 0;
+  const aOrder = a.info.book?.order;
+  const bOrder = b.info.book?.order;
+  if (aOrder === undefined || bOrder === undefined) return 0;
+  return aOrder - bOrder;
 }
 
 /**

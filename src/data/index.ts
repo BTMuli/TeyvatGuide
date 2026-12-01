@@ -15,4 +15,3 @@ export * from "./modules/wiki/relic/set.js";
 export * from "./modules/wiki/relic/stats.js";
 export * from "./modules/wiki/weapon/stats.js";
 export * from "./modules/wiki/weapon/weapon.js";
-export * from "./modules/wiki/material/book.js";

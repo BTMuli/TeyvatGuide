@@ -143,7 +143,7 @@ import {
   watch,
 } from "vue";
 
-import { WikiBookData, WikiMaterialData } from "@/data/index.js";
+import { WikiMaterialData } from "@/data/index.js";
 
 type MaterialType = { cType: string; number: number };
 
@@ -240,22 +240,11 @@ function compareBookMaterials(
   a: TGApp.App.Material.WikiItem,
   b: TGApp.App.Material.WikiItem,
 ): number {
-  const aIsBook = a.cType === "书籍";
-  const bIsBook = b.cType === "书籍";
-  if (!aIsBook || !bIsBook) return 0;
-  const aBook = WikiBookData.find((book) => book.id === a.id);
-  const bBook = WikiBookData.find((book) => book.id === b.id);
-  if (aBook === undefined || bBook === undefined) return 0;
-  return getBookGroupFirstId(aBook.vol, aBook.id) - getBookGroupFirstId(bBook.vol, bBook.id);
-}
-
-function getBookGroupFirstId(vol: string | undefined, fallbackId: number): number {
-  if (vol === undefined || vol.length === 0) return fallbackId;
-  return (
-    WikiBookData.filter((book) => book.vol === vol)
-      .map((book) => book.id)
-      .sort((a, b) => a - b)[0] ?? fallbackId
-  );
+  if (a.cType !== "书籍" || b.cType !== "书籍") return 0;
+  const aOrder = a.book?.order;
+  const bOrder = b.book?.order;
+  if (aOrder === undefined || bOrder === undefined) return 0;
+  return aOrder - bOrder;
 }
 
 function compareMaterialTypes(a: string, b: string): number {
