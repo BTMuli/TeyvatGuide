@@ -1,6 +1,6 @@
 //! @file src/client/menu.rs
 //! @desc 客户端菜单模块，负责操作米游社客户端菜单
-//! @since Beta v0.14.1
+//! @since Beta v0.14.2
 
 #[cfg(windows)]
 use crate::client::cookies_windows::clear_page_cookies;
@@ -9,6 +9,9 @@ use tauri::menu::{Menu, MenuBuilder, MenuEvent, MenuItemBuilder, Submenu, Submen
 use tauri::{AppHandle, LogicalSize, Manager, Size, WebviewWindow, Window, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use url::Url;
+
+#[cfg(target_os = "macos")]
+const MHY_MENU_ID: &str = "mhy_client_menu";
 
 /// 根据功能名返回米游社客户端对应的 URL。
 ///
@@ -76,7 +79,7 @@ fn create_utils_menu(app: AppHandle) -> Result<Submenu<Wry>, String> {
 
 /// 创建米游社客户端菜单。
 ///
-/// @since Beta v0.11.3
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `app`: Tauri 应用句柄。
@@ -94,13 +97,66 @@ pub fn create_mhy_menu(app: AppHandle) -> Result<Menu<Wry>, String> {
     .build(&app)
     .map_err(|error| error.to_string())?;
   let utils_menu = create_utils_menu(app.clone())?;
-  MenuBuilder::new(&app)
+
+  #[cfg(target_os = "macos")]
+  let mhy_menu = SubmenuBuilder::with_id(&app, MHY_MENU_ID, "米游社")
+    .enabled(false)
     .item(&top_menu)
     .item(&cancel_top_menu)
     .item(&open_post_menu)
     .item(&utils_menu)
     .build()
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?;
+
+  #[cfg(target_os = "macos")]
+  let menu_builder = MenuBuilder::new(&app).item(&mhy_menu);
+  #[cfg(not(target_os = "macos"))]
+  let menu_builder = MenuBuilder::new(&app)
+    .item(&top_menu)
+    .item(&cancel_top_menu)
+    .item(&open_post_menu)
+    .item(&utils_menu);
+
+  menu_builder.build().map_err(|error| error.to_string())
+}
+
+/// 确保米游社子菜单挂载到 macOS 应用菜单，并返回可控制的子菜单引用。
+///
+/// macOS 菜单栏属于应用而非单个窗口，因此米游社窗口创建时需要把菜单追加到现有应用菜单。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `app`: Tauri 应用句柄。
+///
+/// # 返回
+/// - `Ok(Submenu<Wry>)`: 已挂载且处于禁用状态的米游社子菜单。
+/// - `Err(String)`: 菜单挂载失败的错误描述。
+#[cfg(target_os = "macos")]
+pub fn ensure_mhy_menu(app: &AppHandle) -> Result<Submenu<Wry>, String> {
+  let app_menu = app.menu();
+  if let Some(menu) = &app_menu {
+    if let Some(item) = menu.get(MHY_MENU_ID) {
+      let submenu =
+        item.as_submenu().cloned().ok_or_else(|| format!("应用菜单项 {MHY_MENU_ID} 不是子菜单"))?;
+      submenu.set_enabled(false).map_err(|error| error.to_string())?;
+      return Ok(submenu);
+    }
+  }
+
+  let mhy_menu = create_mhy_menu(app.clone())?;
+  let mhy_submenu = mhy_menu
+    .get(MHY_MENU_ID)
+    .and_then(|item| item.as_submenu().cloned())
+    .ok_or_else(|| format!("米游社菜单缺少子菜单 {MHY_MENU_ID}"))?;
+
+  let app_menu = match app_menu {
+    Some(menu) => menu,
+    None => Menu::default(app).map_err(|error| error.to_string())?,
+  };
+  app_menu.append(&mhy_submenu).map_err(|error| error.to_string())?;
+  app.set_menu(app_menu).map_err(|error| error.to_string())?;
+  Ok(mhy_submenu)
 }
 
 /// 按菜单事件 ID 分发到对应的处理函数。

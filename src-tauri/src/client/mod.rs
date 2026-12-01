@@ -82,7 +82,7 @@ pub async fn create_mhy_client(
 
 /// 在米游社窗口锁内销毁旧窗口、轮换 Cookie 并创建新页面。
 ///
-/// @since Beta v0.14.1
+/// @since Beta v0.14.2
 fn create_mhy_client_locked(
   handle: AppHandle,
   target_url: Url,
@@ -95,8 +95,18 @@ fn create_mhy_client_locked(
 ) -> Result<(), String> {
   destroy_mhy_client_window(&handle)?;
 
+  #[cfg(target_os = "macos")]
+  let mhy_menu = menu::ensure_mhy_menu(&handle)?;
+
+  #[cfg(not(target_os = "macos"))]
+  let mhy_menu = menu::create_mhy_menu(handle.clone())?;
+
   let trans_size = utils::get_window_size(&handle, win_width, win_height);
-  let window = WebviewWindowBuilder::new(&handle, MHY_CLIENT_LABEL, WebviewUrl::External(about_blank))
+  let window_builder = WebviewWindowBuilder::new(
+    &handle,
+    MHY_CLIENT_LABEL,
+    WebviewUrl::External(about_blank),
+  )
     .inner_size(trans_size.0, trans_size.1)
     .visible(false)
     .title("米游社")
@@ -105,12 +115,27 @@ fn create_mhy_client_locked(
     .initialization_script(initialization_script)
     .additional_browser_args(
       "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required",
-    )
-    // todo mac环境下没看到menu
-    .menu(menu::create_mhy_menu(handle.clone())?)
+    );
+
+  #[cfg(not(target_os = "macos"))]
+  let window_builder = window_builder.menu(mhy_menu);
+
+  let window = window_builder
     .on_menu_event(move |app, event| menu::handle_menu_event(app, event))
     .build()
     .map_err(|error| error.to_string())?;
+
+  #[cfg(target_os = "macos")]
+  {
+    let mhy_menu_for_events = mhy_menu.clone();
+    window.on_window_event(move |event| {
+      if matches!(event, tauri::WindowEvent::Destroyed) {
+        if let Err(error) = mhy_menu_for_events.set_enabled(false) {
+          log::warn!("[mhy_client] 禁用菜单失败：{error}");
+        }
+      }
+    });
+  }
 
   let write_cookies = is_bridge_url_allowed(&target_url);
   let navigation_result = rotate_web_account_cookies(&window, cookies.as_ref(), write_cookies)
@@ -127,6 +152,11 @@ fn create_mhy_client_locked(
   }
   if let Err(error) = window.set_focus().map_err(|error| error.to_string()) {
     return fail_mhy_client_initialization(&handle, error);
+  }
+
+  #[cfg(target_os = "macos")]
+  if let Err(error) = mhy_menu.set_enabled(true) {
+    return fail_mhy_client_initialization(&handle, format!("启用米游社菜单失败：{error}"));
   }
   Ok(())
 }
