@@ -552,6 +552,7 @@ async function shareCard(): Promise<void> {
 
 .post-card-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: 12px;
   gap: 8px;
 

@@ -416,6 +416,7 @@ async function shareCard(): Promise<void> {
 
 .rank-post-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: 12px;
   gap: 8px;
 
