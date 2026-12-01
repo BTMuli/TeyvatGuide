@@ -5,7 +5,9 @@
 
 import staticDataEnum from "@enum/staticData.js";
 
-import { AppCalendarData, AppCharacterData, AppWeaponData } from "@/data/index.js";
+import { AppCalendarData } from "@/data/modules/app/calendar.js";
+import { AppCharacterData } from "@/data/modules/app/character.js";
+import { AppWeaponData } from "@/data/modules/app/weapon.js";
 
 /**
  * 根据id获取对应角色/武器数据

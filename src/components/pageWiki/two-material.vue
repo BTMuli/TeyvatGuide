@@ -122,12 +122,7 @@ import TwoConvert from "./two-convert.vue";
 import TwoFoodDetail from "./two-food-detail.vue";
 import TwoSource from "./two-source.vue";
 
-import {
-  getWikiBookById,
-  getWikiFoodById,
-  getWikiFoodRecipeByFoodId,
-  getWikiMaterialById,
-} from "@/data/index.js";
+import { getWikiFoodById, getWikiFoodRecipeByFoodId, getWikiMaterialById } from "@/data/index.js";
 
 type TwoMaterialProps = {
   cmh?: string;
@@ -155,10 +150,19 @@ const foodData = computed<TGApp.App.Material.WikiFood | undefined>(() =>
 const foodRecipe = computed<TGApp.App.Material.WikiFoodRecipe | undefined>(() =>
   getWikiFoodRecipeByFoodId(activeMaterial.value.id),
 );
-const bookData = computed<TGApp.App.Material.WikiBook | undefined>(() =>
-  getWikiBookById(activeMaterial.value.id),
-);
+const bookData = shallowRef<TGApp.App.Material.WikiBook | undefined>(undefined);
 const bookVol = computed<string | undefined>(() => bookData.value?.vol);
+
+watch(
+  () => activeMaterial.value.id,
+  async (id) => {
+    bookData.value = undefined;
+    if (activeMaterial.value.cType !== "书籍") return;
+    const { getWikiBookById } = await import("@/data/modules/wiki/material/book.js");
+    if (activeMaterial.value.id === id) bookData.value = getWikiBookById(id);
+  },
+  { immediate: true },
+);
 const isSourceMaterial = computed<boolean>(() => activeMaterial.value.id === props.data.id);
 const shareCaption = computed<string>(() => {
   const eyebrowText = props.eyebrow ?? "材料";

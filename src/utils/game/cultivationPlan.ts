@@ -12,7 +12,7 @@ import {
   createOwnedInventoryCraftingCalculator,
 } from "@utils/game/userCalc.js";
 
-import { WikiMaterialData } from "@/data/index.js";
+import { WikiMaterialData } from "@/data/modules/wiki/material/material.js";
 
 const DUST_OF_AZOTH_ID = 104201;
 const DREAM_SOLVENT_ID = 113021;
