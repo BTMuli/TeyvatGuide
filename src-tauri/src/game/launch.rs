@@ -1,5 +1,5 @@
 //! 国服官服与哔哩哔哩服客户端启动实现。
-//! @since Beta v0.12.3
+//! @since Beta v0.14.2
 
 use super::{audio_language, model::SchemeId};
 use std::path::Path;
@@ -34,7 +34,7 @@ pub fn sync_voice_language(game_root: &Path, installed_languages: &[String]) -> 
 
 /// 根据当前值与已安装配音选择需要写入游戏配置的配音 ID。
 ///
-/// @since Beta v0.12.1
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `current`: 游戏当前保存的配音 ID。
@@ -42,6 +42,7 @@ pub fn sync_voice_language(game_root: &Path, installed_languages: &[String]) -> 
 ///
 /// # 返回
 /// 当前值仍有效时返回 `None`，否则返回 `installed` 中的第一个可用配音 ID。
+#[cfg(target_os = "windows")]
 fn voice_language_to_apply(current: Option<u32>, installed: &[u32]) -> Option<u32> {
   let fallback = installed.first().copied()?;
   (!current.is_some_and(|value| installed.contains(&value))).then_some(fallback)

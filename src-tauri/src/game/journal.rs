@@ -1,5 +1,5 @@
 //! 游戏资源任务写前日志与重启恢复投影。
-//! @since Beta v0.13.0
+//! @since Beta v0.14.2
 
 use super::{
   model::{PackagePlanTarget, PackageTaskState, PackageTaskSummary, SchemeId},
@@ -25,7 +25,9 @@ pub(crate) const INSTALL_COMMIT_TOTAL_STEPS: usize = 6;
 const MAX_JOURNAL_BYTES: u64 = 256 * 1024 * 1024;
 const JOURNAL_PROGRESS_INTERVAL: StdDuration = StdDuration::from_millis(500);
 const JOURNAL_PROGRESS_SLOT_TTL: StdDuration = StdDuration::from_secs(60);
+#[cfg(target_os = "windows")]
 const ATOMIC_REPLACE_RETRIES: usize = 10;
+#[cfg(target_os = "windows")]
 const ATOMIC_REPLACE_RETRY_INTERVAL: StdDuration = StdDuration::from_millis(100);
 
 fn is_zero(value: &usize) -> bool {

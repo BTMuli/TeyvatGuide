@@ -1,5 +1,5 @@
 //! 游戏安装检测、列表读取与可信启动命令。
-//! @since Beta v0.13.0
+//! @since Beta v0.14.2
 
 use super::{
   cache,
@@ -614,6 +614,12 @@ fn path_key(path: &Path) -> String {
 }
 
 /// 创建未登记的全新安装草稿；最终游戏目录和 staging 路径均由 Rust 派生。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_draft_create(
   app_handle: AppHandle,
@@ -644,6 +650,12 @@ pub async fn game_install_draft_create(
 }
 
 /// 读取所有仍需恢复或取消的全新安装草稿。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub fn game_install_draft_list(
   app_handle: AppHandle,
@@ -654,6 +666,12 @@ pub fn game_install_draft_list(
 }
 
 /// 校验新安装向导选择的直接安装目录，并识别空目录或已有游戏目录。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_location_inspect(
   app_handle: AppHandle,
@@ -680,6 +698,12 @@ pub async fn game_install_location_inspect(
 }
 
 /// 为安装草稿请求 main 分支、语音资源和渠道 SDK，并持久化 Full 计划。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_plan(
   app_handle: AppHandle,
@@ -721,7 +745,11 @@ pub async fn game_install_plan(
 /// 若该安装仍有资源任务在运行，先请求取消并等待其完全退出，再清理草稿，
 /// 避免任务尚未收尾时取消草稿报“该游戏安装已有资源任务正在运行”。
 /// 草稿已被取消清理（例如安装任务收尾时已删除）时视为取消完成，返回 `None`。
-/// @since Beta v0.13.0
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_draft_cancel(
   app_handle: AppHandle,
@@ -753,6 +781,12 @@ pub async fn game_install_draft_cancel(
 }
 
 /// 启动全新安装下载；资源下载完成后自动进入 staging、发布和最终登记。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_start(
   app_handle: AppHandle,
@@ -803,6 +837,12 @@ pub async fn game_install_start(
 }
 
 /// 读取尚未登记安装的任务投影。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_status(
   app_handle: AppHandle,
@@ -820,7 +860,11 @@ pub async fn game_install_status(
 
 /// 恢复全新安装的下载、发布或最终登记阶段；回滚时 `keep_downloads` 决定是否
 /// 把已下载分片转入共享缓存而不是随任务删除。
-/// @since Beta v0.13.0
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_recover(
   app_handle: AppHandle,
@@ -996,7 +1040,11 @@ pub async fn game_install_recover(
 
 /// 请求取消未发布的全新安装任务，并在安全边界外清理草稿暂存目录。
 /// 安装任务收尾时可能已自行取消并清理草稿；此时跳过重复清理，视为取消完成。
-/// @since Beta v0.13.0
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_cancel(
   app_handle: AppHandle,
@@ -1030,6 +1078,12 @@ pub async fn game_install_cancel(
 }
 
 /// 暂停全新安装的资源下载，保留安装草稿以便继续安装。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_install_pause(
   app_handle: AppHandle,
@@ -1252,6 +1306,12 @@ pub async fn game_package_audio_plan(
 }
 
 /// 评估官服与 B 服之间的同资源家族渠道转换；只生成计划，不修改游戏目录。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_switch_plan(
   app_handle: AppHandle,
@@ -1275,6 +1335,12 @@ pub async fn game_package_switch_plan(
 }
 
 /// 执行已评估的官服 ↔ B 服渠道转换：先缓存 SDK，再写前 journal 提交，最后改渠道配置。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_switch(
   app_handle: AppHandle,
@@ -1292,6 +1358,12 @@ pub async fn game_package_switch(
 }
 
 /// 统计应用数据目录中的资源分片与渠道 SDK 缓存占用。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_cache_status(
   app_handle: AppHandle,
@@ -1303,6 +1375,12 @@ pub async fn game_package_cache_status(
 }
 
 /// 从该安装最近完成的预下载计划核对共享分片，不依赖当前任务投影。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_pre_download_cache_status(
   app_handle: AppHandle,
@@ -1340,6 +1418,12 @@ pub async fn game_package_pre_download_cache_status(
 }
 
 /// 清理资源分片与渠道 SDK 缓存；仍被未完成任务引用的文件会保留。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_cache_clear(
   app_handle: AppHandle,
@@ -1368,6 +1452,12 @@ pub async fn game_package_cache_clear(
 }
 
 /// 启动或恢复安装完整性校验；扫描在后台继续，页面刷新后可重连进度。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_verify(
   app_handle: AppHandle,
@@ -1385,6 +1475,12 @@ pub async fn game_package_verify(
 }
 
 /// 读取已持久化或正在运行的完整性校验进度。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_verify_status(
   app_handle: AppHandle,
@@ -1395,6 +1491,12 @@ pub async fn game_package_verify_status(
 }
 
 /// 请求停止正在运行的完整性校验；已完成的文件进度会保留。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub fn game_package_verify_cancel(
   manager: tauri::State<'_, GamePackageManager>,
@@ -1404,6 +1506,12 @@ pub fn game_package_verify_cancel(
 }
 
 /// 清除完整性校验进度：停止正在运行的扫描，并删除可恢复会话。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub fn game_package_verify_clear(
   app_handle: AppHandle,
@@ -1414,7 +1522,11 @@ pub fn game_package_verify_clear(
 }
 
 /// 按不可变计划启动可恢复资源下载任务。正式更新边下边组装；预下载只写分片缓存。
-/// @since Beta v0.13.0
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_start(
   app_handle: AppHandle,
@@ -1466,6 +1578,12 @@ pub async fn game_package_start(
 }
 
 /// 按当前游戏盘剩余空间检查应用门槛，不依赖评估时的计划摘要。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_apply_space(
   app_handle: AppHandle,
@@ -1480,6 +1598,12 @@ pub async fn game_package_apply_space(
 }
 
 /// 消费 ReadyToApply 的正式更新，完整校验后最后提交版本号。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_apply(
   app_handle: AppHandle,
@@ -1504,6 +1628,12 @@ pub async fn game_package_apply(
 }
 
 /// 在下一个下载安全边界请求取消资源任务；无活动 worker 时收尸空转日志。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub fn game_package_cancel(
   app_handle: AppHandle,
@@ -1514,6 +1644,12 @@ pub fn game_package_cancel(
 }
 
 /// 暂停资源任务的下载或组装，保留已完成缓存以便安全恢复。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_pause(
   app_handle: AppHandle,
@@ -1526,6 +1662,12 @@ pub async fn game_package_pause(
 }
 
 /// 从 journal 重新读取当前资源任务，供页面重新挂载恢复投影。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_task_list(
   app_handle: AppHandle,
@@ -1536,6 +1678,12 @@ pub async fn game_package_task_list(
 }
 
 /// 扫描磁盘上的全部游戏资源任务记录，并合并仍在运行的任务投影。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_task_history_list(
   app_handle: AppHandle,
@@ -1546,6 +1694,12 @@ pub async fn game_package_task_history_list(
 
 /// 删除一个已结束的游戏资源任务记录，并回收该任务自己的游戏目录事务目录；
 /// 不触碰游戏资源文件与共享缓存。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub fn game_package_task_remove(
   app_handle: AppHandle,
@@ -1568,7 +1722,7 @@ pub fn game_package_task_cleanup(
 
 /// 启动清理：回收没有任务记录或运行中任务引用的游戏目录事务目录。
 ///
-/// @since Beta v0.12.3
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `app_handle`: 应用句柄。
@@ -1576,6 +1730,10 @@ pub fn game_package_task_cleanup(
 /// # 返回
 /// - `Ok(PackageTaskCleanupSummary)`: 回收的目录数与字节数。
 /// - `Err(String)`: 读取安装记录或清理目录失败的错误描述。
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 启动时调用，其他平台保留共享实现的类型检查")
+)]
 pub(crate) async fn sweep_orphan_transactions(
   app_handle: &AppHandle,
 ) -> Result<PackageTaskCleanupSummary, String> {
@@ -1608,6 +1766,12 @@ pub(crate) async fn sweep_orphan_transactions(
 }
 
 /// 恢复中断的下载/提交，或安全回滚任务拥有的临时文件与游戏备份。
+///
+/// @since Beta v0.14.2
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
+)]
 #[tauri::command]
 pub async fn game_package_recover(
   app_handle: AppHandle,

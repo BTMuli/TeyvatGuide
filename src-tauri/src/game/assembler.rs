@@ -1,5 +1,5 @@
 //! 将已验证的 manifest-diff 计划流式组装到任务 staging 目录。
-//! @since Beta v0.13.0
+//! @since Beta v0.14.2
 
 use super::{
   model::PackagePlanStrategy,
@@ -2612,6 +2612,9 @@ fn hash_exact_file(file: &mut File, size: u64, canceled: &AtomicBool) -> Result<
 }
 
 /// 计算 patch 原文件 MD5，并将读取期间的 EOF 视为源内容不匹配。
+///
+/// @since Beta v0.14.2
+#[cfg(windows)]
 fn hash_source_file(
   file: &mut File,
   size: u64,

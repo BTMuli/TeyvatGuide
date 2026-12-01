@@ -1,5 +1,5 @@
 //! 内容寻址游戏资源缓存、并发下载、限速与完整性校验。
-//! @since Beta v0.12.1
+//! @since Beta v0.14.2
 
 use super::{
   hoyoplay::network_error,
@@ -1227,7 +1227,7 @@ fn download_lock(cache_key: &str) -> Result<Arc<AsyncMutex<()>>, String> {
 
 /// 拒绝已存在路径为符号链接、目录或重解析点。
 ///
-/// @since Beta v0.12.1
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `path`: 目标路径。
@@ -1250,6 +1250,8 @@ async fn reject_existing_link(path: &Path) -> Result<(), String> {
           return Err("游戏资源缓存目标不能是重解析点".to_string());
         }
       }
+      #[cfg(not(target_os = "windows"))]
+      let _ = metadata;
       Ok(())
     }
     Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),

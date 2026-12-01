@@ -1,5 +1,5 @@
 //! 游戏安装、渠道方案与检测状态数据模型。
-//! @since Beta v0.12.0
+//! @since Beta v0.14.2
 
 use serde::{Deserialize, Serialize};
 
@@ -52,8 +52,14 @@ pub struct GameInstallation {
 }
 
 /// 自动发现安装的来源。
+///
+/// @since Beta v0.14.2
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(
+  not(target_os = "windows"),
+  expect(dead_code, reason = "安装发现来源仅在 Windows 构造，其他平台保留响应类型")
+)]
 pub enum InstallationDiscoverySource {
   HoyoPlayRegistry,
   UnityLog,

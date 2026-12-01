@@ -1,6 +1,6 @@
 //! 可恢复资源下载任务编排、安装互斥、取消与事件投影。
 //! 分片回收与资源作废由编排任务串行推进；资源 worker 不得并发作废回收候选。
-//! @since Beta v0.13.0
+//! @since Beta v0.14.2
 
 mod events;
 mod metrics;
@@ -2392,6 +2392,12 @@ impl GamePackageManager {
   }
 
   /// 应用启动后，页面内存引用已失效；只保留草稿、换服与正式任务仍引用的计划。
+  ///
+  /// @since Beta v0.14.2
+  #[cfg_attr(
+    not(target_os = "windows"),
+    expect(dead_code, reason = "仅在 Windows 启动时调用，其他平台保留共享实现的类型检查")
+  )]
   pub(crate) fn cleanup_expired_plans(
     &self,
     task_root: &Path,

@@ -468,6 +468,8 @@ pub struct ClearAppLogsResult {
 }
 
 /// 返回系统文件管理器可直接访问的路径。
+///
+/// @since Beta v0.14.2
 #[tauri::command]
 pub fn resolve_external_path(app_handle: AppHandle, path: String) -> Result<String, String> {
   let path = path.trim();
@@ -478,6 +480,9 @@ pub fn resolve_external_path(app_handle: AppHandle, path: String) -> Result<Stri
   if !source.is_absolute() {
     return Err("路径必须是绝对路径".to_string());
   }
+
+  #[cfg(not(target_os = "windows"))]
+  let _ = &app_handle;
 
   #[cfg(target_os = "windows")]
   if let Ok(package_family_name) = crate::loopback::get_package_family_name() {
@@ -830,7 +835,7 @@ pub fn is_msix() -> bool {
 
 /// 判断指定名称的进程是否正在运行。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `process_name`: 进程名。
@@ -841,6 +846,7 @@ pub fn is_msix() -> bool {
 pub fn is_process_running(process_name: String) -> bool {
   #[cfg(not(target_os = "windows"))]
   {
+    let _ = &process_name;
     false
   }
   #[cfg(target_os = "windows")]

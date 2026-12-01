@@ -1,11 +1,14 @@
 //! 国服游戏安装候选发现：合并 HoYoPlay 登记与 Unity 日志来源。
-//! @since Beta v0.12.0
+//! @since Beta v0.14.2
 
+use super::model::GameInstallationDiscovery;
+
+#[cfg(target_os = "windows")]
 use super::{
   installation::inspect_executable,
   model::{
-    GameInstallation, GameInstallationCandidate, GameInstallationDiscovery,
-    InstallationDiscoveryNotice, InstallationDiscoverySource,
+    GameInstallation, GameInstallationCandidate, InstallationDiscoveryNotice,
+    InstallationDiscoverySource,
   },
 };
 

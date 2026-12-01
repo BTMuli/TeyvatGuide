@@ -3,7 +3,7 @@
 //! 评估阶段只写 `switch/<installation-id>/plan.json`。目标渠道存在 SDK 时，执行阶段先把
 //! SDK zip 写入 `cache/sdks/<md5>`，安全解压到任务 staging 并按 `sdk_pkg_version` 校验，
 //! 再复用写前 journal 提交文件，最后才改 `channel/sub_channel`。
-//! @since Beta v0.12.4
+//! @since Beta v0.14.2
 
 use super::{
   committer::{SwitchApplyRequest, SwitchFileStep},
@@ -46,7 +46,9 @@ const SAFETY_MARGIN_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_SDK_ZIP_ENTRIES: usize = 512;
 const MAX_SDK_PKG_VERSION_BYTES: u64 = 256 * 1024;
 const MAX_SDK_PKG_VERSION_FILES: usize = 512;
+#[cfg(target_os = "windows")]
 const ATOMIC_REPLACE_RETRIES: usize = 10;
+#[cfg(target_os = "windows")]
 const ATOMIC_REPLACE_RETRY_INTERVAL: Duration = Duration::from_millis(100);
 /// 渠道 SDK 解压硬顶。HoyoPlay `decompressed_size` 可能低于 zip 未压缩总和（B 服 CEF 包约高出 15%）。
 const MAX_SDK_DECOMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
