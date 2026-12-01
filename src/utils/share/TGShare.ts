@@ -1,6 +1,6 @@
 /**
  * 生成分享截图并保存到本地
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -258,6 +258,39 @@ function waitShareMs(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+/**
+ * 将 Canvas 编码为 PNG ArrayBuffer，不经过 Base64 中间态
+ * @since Beta v0.14.2
+ * @param canvas - 截图画布
+ * @returns PNG 图片数据
+ */
+function canvasToPngArrayBuffer(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob === null) {
+        reject(new Error("无法转换图片为 PNG"));
+        return;
+      }
+      try {
+        void blob.arrayBuffer().then(resolve, reject);
+      } catch (e) {
+        reject(e);
+      }
+    }, "image/png");
+  });
+}
+
+/**
+ * 释放 Canvas backing store
+ * @since Beta v0.14.2
+ * @param canvas - 截图画布
+ * @returns 无返回值
+ */
+function releaseShareCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0;
+  canvas.height = 0;
 }
 
 /**
@@ -1996,7 +2029,7 @@ async function handleShareBuffer(
 
 /**
  * 生成分享截图
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  * @param fileName - 文件名
  * @param element - 元素
  * @param scale - 缩放比例
@@ -2028,7 +2061,7 @@ export async function generateShareImg(
       opts.height = Math.ceil(contentHeight) + padding * 2;
     },
   };
-  let canvasData;
+  let canvasData: HTMLCanvasElement | undefined;
   try {
     const { default: html2canvas } = await import("html2canvas");
     // @ts-expect-error This expression is not callable.
@@ -2040,12 +2073,18 @@ export async function generateShareImg(
   } finally {
     if (scrollable) element.style.maxHeight = maxHeight;
   }
-  const bf = new Uint8Array(
-    atob(canvasData.toDataURL("image/png").split(",")[1])
-      .split("")
-      .map((item) => item.charCodeAt(0)),
-  );
-  await handleShareBuffer("generateShareImg", fileName, bf.buffer);
+  let buffer: ArrayBuffer;
+  try {
+    if (canvasData === undefined) throw new Error("html2canvas 未返回画布");
+    buffer = await canvasToPngArrayBuffer(canvasData);
+  } catch (e) {
+    await TGLogger.Error(`[generateShareImg][${fileName}] PNG 编码失败 ${e}`);
+    showSnackbar.error(`生成分享截图失败: ${e}`);
+    return;
+  } finally {
+    if (canvasData !== undefined) releaseShareCanvas(canvasData);
+  }
+  await handleShareBuffer("generateShareImg", fileName, buffer);
 }
 
 /**
