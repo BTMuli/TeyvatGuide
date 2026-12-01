@@ -129,7 +129,16 @@ import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
 import { A11y, Autoplay } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/vue";
-import { computed, nextTick, onMounted, ref, shallowRef, useId, useTemplateRef } from "vue";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+  useId,
+  useTemplateRef,
+} from "vue";
 
 import PhPoolItemOverlay, {
   type PhPoolItemOverlayItem,
@@ -148,6 +157,7 @@ type PhPoolDetail = {
 
 // eslint-disable-next-line no-undef
 let timer: NodeJS.Timeout | null = null;
+let isMounted = false;
 
 const swiperModules = [Autoplay, A11y];
 const { poolCover } = storeToRefs(useHomeStore());
@@ -205,7 +215,9 @@ const poolItems = computed<Array<PhPoolItemOverlayItem>>(() => {
 });
 
 onMounted(async () => {
+  isMounted = true;
   await loadCover();
+  if (!isMounted) return;
   const avTmp: Array<PhPoolAvatar> = [];
   for (const av of props.pool.pool) {
     const contentId = av.url.match(/(?<=content\/)\d+/)?.[0];
@@ -216,9 +228,14 @@ onMounted(async () => {
   }
   avatars.value = avTmp;
   if (restTs.value > 0) {
-    if (timer !== null) clearInterval(timer);
+    stopTimer();
     timer = setInterval(handlePosition, 1000);
   }
+});
+
+onUnmounted(() => {
+  isMounted = false;
+  stopTimer();
 });
 
 async function loadCover(): Promise<void> {
@@ -256,12 +273,17 @@ async function loadCover(): Promise<void> {
 
 function handlePosition(): void {
   if (restTs.value < 1) {
-    if (timer !== null) clearInterval(timer);
-    timer = null;
+    stopTimer();
     restTs.value = 0;
     return;
   }
   restTs.value = endTs.value - Date.now();
+}
+
+function stopTimer(): void {
+  if (timer === null) return;
+  clearInterval(timer);
+  timer = null;
 }
 
 async function toAvatar(avatar: PhPoolAvatar): Promise<void> {

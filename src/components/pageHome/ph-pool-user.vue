@@ -71,7 +71,7 @@ import gameEnum from "@enum/game.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import { getWikiBrief } from "@utils/game/wikiBrief.js";
 import TGShare from "@utils/share/TGShare.js";
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from "vue";
 
 import PhPoolItemOverlay, {
   type PhPoolItemOverlayItem,
@@ -169,19 +169,26 @@ onMounted(() => {
   restTs.value = endTs.value - Date.now();
   durationTs.value = endTs.value - Number(props.pool.start_timestamp) * 1000;
   if (restTs.value > 0) {
-    if (timer !== null) clearInterval(timer);
+    stopTimer();
     timer = setInterval(handlePosition, 1000);
   }
 });
 
+onUnmounted(stopTimer);
+
 function handlePosition(): void {
   if (restTs.value < 1) {
-    if (timer !== null) clearInterval(timer);
-    timer = null;
+    stopTimer();
     restTs.value = 0;
     return;
   }
   restTs.value = endTs.value - Date.now();
+}
+
+function stopTimer(): void {
+  if (timer === null) return;
+  clearInterval(timer);
+  timer = null;
 }
 
 async function toAvatar(avatar: TGApp.Game.ActCalendar.ActPoolAvatar): Promise<void> {
