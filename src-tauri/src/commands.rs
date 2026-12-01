@@ -1,5 +1,5 @@
 // 命令模块，负责处理命令
-// @since Beta v0.12.0
+// @since Beta v0.14.2
 
 use crate::utils;
 use serde::{Deserialize, Serialize};
@@ -137,6 +137,11 @@ pub struct SqlStatement {
 }
 
 /// 在同一 SQLite 连接中执行一组 SQL 语句。
+///
+/// 语句由内部迁移脚本生成，SQL 为固定模板，动态值统一走绑定参数；
+/// 此处按 SQLx 0.9 的要求显式声明动态 SQL 已完成审计。
+///
+/// @since Beta v0.14.2
 #[tauri::command]
 pub async fn execute_sql_transaction(
   db_instances: tauri::State<'_, DbInstances>,
@@ -162,7 +167,7 @@ pub async fn execute_sql_transaction(
 
   let execute_result: Result<(), String> = async {
     for statement in statements {
-      let mut query = sqlx::query(&statement.query);
+      let mut query = sqlx::query(sqlx::AssertSqlSafe(statement.query));
       for value in statement.values {
         query = match value {
           Value::Null => query.bind(None::<String>),
