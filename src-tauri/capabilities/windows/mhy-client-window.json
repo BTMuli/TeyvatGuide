@@ -1,21 +1,21 @@
 {
-  "$schema": "./schemas/desktop-schema.json",
-  "identifier": "Mys",
-  "description": "Capability for the mys client window",
+  "$schema": "../../gen/schemas/desktop-schema.json",
+  "identifier": "mhy-client-window",
+  "description": "米游社客户端及其受信远程来源权限",
+  "platforms": ["windows", "macOS", "linux"],
   "windows": ["mhy_client"],
+  "remote": {
+    "urls": ["https://*.mihoyo.com/*", "https://*.miyoushe.com/*", "https://*.genshinnet.com/*"]
+  },
   "permissions": [
-    "dialog:allow-message",
-    "dialog:default",
     "core:event:allow-emit",
-    "http:allow-fetch",
-    "core:webview:allow-set-webview-zoom",
-    "core:webview:default",
-    "core:window:allow-center",
-    "core:window:default",
-    "core:path:allow-resolve-directory",
     "core:path:default",
+    "core:webview:default",
+    "core:webview:allow-set-webview-zoom",
+    "core:window:default",
+    "core:window:allow-center",
     "connector:default",
-    "opener:default",
+    "dialog:default",
     { "identifier": "fs:allow-exists", "allow": [{ "path": "**" }] },
     { "identifier": "fs:allow-mkdir", "allow": [{ "path": "**" }] },
     { "identifier": "fs:allow-read-dir", "allow": [{ "path": "**" }] },
@@ -30,10 +30,8 @@
         { "url": "https://*.mihoyo.com/*" },
         { "url": "https://*.genshinnet.com/*" }
       ]
-    }
-  ],
-  "remote": {
-    "urls": ["https://*.mihoyo.com/*", "https://*.miyoushe.com/*", "https://*.genshinnet.com/*"]
-  },
-  "platforms": ["windows", "macOS", "linux"]
+    },
+    "http:allow-fetch",
+    "opener:default"
+  ]
 }

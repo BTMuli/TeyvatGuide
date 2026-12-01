@@ -46,7 +46,17 @@
         "visible": false
       }
     ],
-    "security": { "capabilities": ["TeyvatGuide", "Mys", "SubWindow", "DevJson"] }
+    "security": {
+      "capabilities": [
+        "main-window",
+        "sub-window",
+        "dev-json-window",
+        "mhy-client-window",
+        "main-desktop",
+        "main-windows",
+        "clipboard-macos"
+      ]
+    }
   },
   "plugins": {
     "deep-link": { "desktop": { "schemes": ["teyvatguide"] }, "mobile": [] },

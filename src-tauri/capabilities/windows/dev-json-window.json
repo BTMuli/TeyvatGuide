@@ -1,0 +1,38 @@
+{
+  "$schema": "../../gen/schemas/desktop-schema.json",
+  "identifier": "dev-json-window",
+  "description": "JSON 查看窗口权限",
+  "platforms": ["windows", "macOS", "linux"],
+  "windows": ["Dev_JSON"],
+  "permissions": [
+    "core:app:default",
+    "core:event:default",
+    "core:path:default",
+    "core:webview:default",
+    "core:webview:allow-set-webview-zoom",
+    "core:window:default",
+    "core:window:allow-center",
+    "core:window:allow-close",
+    "core:window:allow-destroy",
+    "core:window:allow-set-always-on-top",
+    "core:window:allow-set-focus",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-set-position",
+    "core:window:allow-set-size",
+    "core:window:allow-set-title",
+    "core:window:allow-show",
+    "connector:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://*.miyoushe.com/*" },
+        { "url": "https://*.mihoyo.com/*" },
+        { "url": "https://*.hoyoverse.com/*" }
+      ]
+    },
+    "http:allow-fetch",
+    "log:default",
+    "sql:default",
+    "sql:allow-execute"
+  ]
+}

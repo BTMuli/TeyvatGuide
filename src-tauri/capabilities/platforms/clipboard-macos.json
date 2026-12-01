@@ -1,0 +1,8 @@
+{
+  "$schema": "../../gen/schemas/desktop-schema.json",
+  "identifier": "clipboard-macos",
+  "description": "macOS 主窗口与子窗口图片剪贴板权限",
+  "platforms": ["macOS"],
+  "windows": ["TeyvatGuide", "Sub_window"],
+  "permissions": ["clipboard-manager:allow-write-image"]
+}

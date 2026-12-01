@@ -1,7 +1,4 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "identifier": "Teyvat.Guide",
-  "app": {
-    "security": { "capabilities": ["Teyvat.Guide", "Mys", "SubWindow", "DevJson"] }
-  }
+  "identifier": "Teyvat.Guide"
 }
