@@ -16,3 +16,6 @@ package-lock.json
 
 # Local Remotion video templates
 /remotion/
+
+# temp
+/temp/
