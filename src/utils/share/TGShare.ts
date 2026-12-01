@@ -218,12 +218,56 @@ const SHARE_FONT_SPECS: ReadonlyArray<ShareFontSpec> = [
   { family: MDI_FONT_FAMILY, url: mdiWoff2Url, format: "woff2" },
 ];
 
-/** 缓存的分享字体 \@font-face CSS（data URL） */
-let shareFontFaceCss: string | undefined;
-/** 进行中的字体嵌入，避免并发重复拉取 */
-let shareFontEmbedTask: Promise<string | undefined> | undefined;
-/** SVG foreignObject 字体是否已预热（避免首次截图文字空白） */
-let shareSvgFontsWarmed = false;
+/**
+ * 一组分享字体的缓存项
+ * @since Beta v0.14.2
+ */
+type ShareFontEmbed = {
+  /** 用于缓存去重的键 */
+  key: string;
+  /** SVG 中使用的 \@font-face CSS */
+  css: string;
+  /** 本次嵌入实际使用的字体 */
+  specs: ReadonlyArray<ShareFontSpec>;
+  /** 由本模块加入 document.fonts 的字体 */
+  fontFaces: Array<FontFace>;
+  /** 正在使用该缓存的截图数量 */
+  refs: number;
+  /** 空闲清理定时器 */
+  cleanupTimer?: ReturnType<typeof setTimeout>;
+  /** 空闲清理延迟；冷启动测速为 0 */
+  idleMs: number;
+  /** SVG 字体预热状态 */
+  svgWarmed: boolean;
+  /** 并发截图共享的预热任务 */
+  svgWarmupTask?: Promise<void>;
+};
+
+/**
+ * 字体嵌入结果
+ * @since Beta v0.14.2
+ */
+type ShareFontEmbedResult = Pick<ShareFontEmbed, "css" | "fontFaces">;
+
+/**
+ * 一次分享截图持有的字体租约
+ * @since Beta v0.14.2
+ */
+type ShareFontLease = {
+  /** SVG 中使用的 \@font-face CSS */
+  css: string;
+  /** 预热 SVG 字体；并发调用共享同一任务 */
+  warmup: () => Promise<void>;
+  /** 释放一次截图引用，幂等 */
+  release: () => void;
+};
+
+/** 连续截图复用字体的短暂空闲窗口；到期后释放 data URL 与显式 FontFace */
+const SHARE_FONT_CACHE_IDLE_MS = 15_000;
+/** 已完成的字体嵌入缓存，引用归零后延迟清理 */
+const shareFontCache = new Map<string, ShareFontEmbed>();
+/** 进行中的字体嵌入，避免冷启动/并发截图重复拉取 */
+const shareFontEmbedTasks = new Map<string, Promise<ShareFontEmbed | undefined>>();
 
 /**
  * Blob 转 data URL
@@ -295,16 +339,17 @@ function releaseShareCanvas(canvas: HTMLCanvasElement): void {
 
 /**
  * 构建 \@font-face CSS，并用 FontFace 解码进 document.fonts
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  * @param specs - 字体列表
  * @param logTag - 日志标签
- * @returns \@font-face CSS；全部失败时为 undefined
+ * @returns 字体嵌入结果；全部失败时为 undefined
  */
 async function embedShareFontSpecs(
   specs: ReadonlyArray<ShareFontSpec>,
   logTag: string,
-): Promise<string | undefined> {
+): Promise<ShareFontEmbedResult | undefined> {
   const cssParts: Array<string> = [];
+  const fontFaces: Array<FontFace> = [];
 
   for (const spec of specs) {
     try {
@@ -331,7 +376,12 @@ async function embedShareFontSpecs(
         });
         await face.load();
         document.fonts.add(face);
-        await document.fonts.load(`normal 16px "${spec.family}"`, "字UID Aa1");
+        fontFaces.push(face);
+        try {
+          await document.fonts.load(`normal 16px "${spec.family}"`, "字UID Aa1");
+        } catch (e) {
+          await TGLogger.Warn(`${logTag} FontFace ${spec.family} 检测失败: ${e}`);
+        }
       } catch (e) {
         await TGLogger.Warn(`${logTag} FontFace ${spec.family} 失败: ${e}`);
       }
@@ -351,23 +401,209 @@ async function embedShareFontSpecs(
   } catch {
     // 字体就绪检测失败时仍继续
   }
-  return cssParts.join("\n");
+  return { css: cssParts.join("\n"), fontFaces };
 }
 
 /**
- * 拉取并缓存分享用字体（正文字体 + MDI），转为 data URL \@font-face
- * @since Beta v0.12.0
- * @returns \@font-face CSS；全部失败时为 undefined
+ * 规范化 computed font-family 中的字体族名
+ * @since Beta v0.14.2
+ * @param family - 字体族名
+ * @returns 规范化后的字体族名
  */
-async function ensureShareFontEmbed(): Promise<string | undefined> {
-  if (shareFontFaceCss !== undefined) return shareFontFaceCss;
-  if (shareFontEmbedTask !== undefined) return await shareFontEmbedTask;
-  shareFontEmbedTask = embedShareFontSpecs(SHARE_FONT_SPECS, "[TGShare][ensureShareFontEmbed]");
+function normalizeShareFontFamily(family: string): string {
+  return family
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .toLowerCase();
+}
+
+/**
+ * 收集 computed style 中的字体族名（包括生成伪元素）
+ * @since Beta v0.14.2
+ * @param root - 分享截图根节点
+ * @returns 字体族名集合；读取失败时为 undefined
+ */
+function collectShareFontFamilies(root: HTMLElement): Set<string> | undefined {
+  const families = new Set<string>();
+  const elements: Array<Element> = [root, ...Array.from(root.querySelectorAll("*"))];
+  for (const element of elements) {
+    const styles: Array<CSSStyleDeclaration> = [];
+    try {
+      styles.push(getComputedStyle(element));
+      for (const pseudo of ["::before", "::after"]) {
+        const style = getComputedStyle(element, pseudo);
+        if (style.content !== "" && style.content !== "none") styles.push(style);
+      }
+    } catch {
+      // 个别 WebView 不支持 computed style 时保守使用完整字体集合
+      return undefined;
+    }
+    for (const style of styles) {
+      for (const family of style.fontFamily.split(",")) {
+        const normalized = normalizeShareFontFamily(family);
+        if (normalized !== "") families.add(normalized);
+      }
+    }
+  }
+  return families;
+}
+
+/**
+ * 按分享根节点实际引用的字体族选择嵌入字体，并保留中文 fallback
+ * @since Beta v0.14.2
+ * @param root - 分享截图根节点
+ * @returns 需要嵌入的字体规格
+ */
+function resolveShareFontSpecs(root: HTMLElement): ReadonlyArray<ShareFontSpec> {
+  const families = collectShareFontFamilies(root);
+  if (families === undefined) return SHARE_FONT_SPECS;
+  const selected = new Set<string>();
+  for (const spec of SHARE_FONT_SPECS) {
+    if (families.has(normalizeShareFontFamily(spec.family))) selected.add(spec.family);
+  }
+
+  // 全局 --font-text/--font-title 的 fallback 必须和首选等宽字体一起保留。
+  if (families.has(normalizeShareFontFamily("JetBrians mono"))) {
+    selected.add("Genshin-Light");
+  }
+  if (families.has(normalizeShareFontFamily("JetBrians mono Bold"))) {
+    selected.add("Genshin");
+  }
+
+  // 无法可靠读取 computed style 时沿用完整集合，避免分享图缺字或缺图标。
+  if (selected.size === 0) return SHARE_FONT_SPECS;
+  return SHARE_FONT_SPECS.filter((spec) => selected.has(spec.family));
+}
+
+/**
+ * 为字体规格生成稳定缓存键
+ * @since Beta v0.14.2
+ * @param specs - 字体规格
+ * @returns 缓存键
+ */
+function getShareFontCacheKey(specs: ReadonlyArray<ShareFontSpec>): string {
+  return specs.map((spec) => `${spec.family}\u0000${spec.url}\u0000${spec.format}`).join("\u0001");
+}
+
+/**
+ * 清理一次字体缓存引用
+ * @since Beta v0.14.2
+ * @param entry - 字体缓存
+ * @returns 无返回值
+ */
+function releaseShareFontEntry(entry: ShareFontEmbed): void {
+  if (entry.refs <= 0) return;
+  entry.refs -= 1;
+  if (entry.refs !== 0) return;
+  trimIdleShareFontEntries(entry);
+  const dispose = (): void => {
+    if (entry.refs !== 0 || shareFontCache.get(entry.key) !== entry) return;
+    if (entry.cleanupTimer !== undefined) {
+      clearTimeout(entry.cleanupTimer);
+      entry.cleanupTimer = undefined;
+    }
+    shareFontCache.delete(entry.key);
+    for (const face of entry.fontFaces) document.fonts.delete(face);
+  };
+  if (entry.idleMs === 0) {
+    dispose();
+    return;
+  }
+  if (entry.cleanupTimer !== undefined) clearTimeout(entry.cleanupTimer);
+  entry.cleanupTimer = setTimeout(dispose, entry.idleMs);
+}
+
+/**
+ * 只保留一个闲置字体组合，避免不同分享根节点组合累计驻留
+ * @since Beta v0.14.2
+ * @param except - 保留的闲置项
+ * @returns 无返回值
+ */
+function trimIdleShareFontEntries(except?: ShareFontEmbed): void {
+  for (const entry of shareFontCache.values()) {
+    if (entry !== except && entry.refs === 0) {
+      if (entry.cleanupTimer !== undefined) clearTimeout(entry.cleanupTimer);
+      shareFontCache.delete(entry.key);
+      for (const face of entry.fontFaces) document.fonts.delete(face);
+    }
+  }
+}
+
+/**
+ * 创建带幂等释放的字体租约
+ * @since Beta v0.14.2
+ * @param entry - 字体缓存
+ * @returns 字体租约
+ */
+function createShareFontLease(entry: ShareFontEmbed): ShareFontLease {
+  let released = false;
+  return {
+    css: entry.css,
+    warmup: () => warmupShareSvgFonts(entry),
+    release: () => {
+      if (released) return;
+      released = true;
+      releaseShareFontEntry(entry);
+    },
+  };
+}
+
+/**
+ * 拉取并短暂缓存分享用字体，转为 data URL \@font-face
+ * @since Beta v0.14.2
+ * @param specs - 需要嵌入的字体规格
+ * @param logTag - 日志标签
+ * @param idleMs - 引用归零后的缓存保留时间，0 表示立即释放
+ * @returns 字体租约；全部失败时为 undefined
+ */
+async function acquireShareFontEmbed(
+  specs: ReadonlyArray<ShareFontSpec>,
+  logTag: string,
+  idleMs: number = SHARE_FONT_CACHE_IDLE_MS,
+): Promise<ShareFontLease | undefined> {
+  if (specs.length === 0) return undefined;
+  const key = getShareFontCacheKey(specs);
+  const cached = shareFontCache.get(key);
+  if (cached !== undefined) {
+    if (cached.cleanupTimer !== undefined) {
+      clearTimeout(cached.cleanupTimer);
+      cached.cleanupTimer = undefined;
+    }
+    cached.refs += 1;
+    return createShareFontLease(cached);
+  }
+  trimIdleShareFontEntries();
+
+  let task = shareFontEmbedTasks.get(key);
+  if (task === undefined) {
+    task = (async () => {
+      const result = await embedShareFontSpecs(specs, logTag);
+      if (result === undefined) return undefined;
+      const entry: ShareFontEmbed = {
+        key,
+        ...result,
+        specs,
+        refs: 0,
+        idleMs,
+        svgWarmed: false,
+      };
+      return entry;
+    })();
+    shareFontEmbedTasks.set(key, task);
+  }
+
   try {
-    shareFontFaceCss = await shareFontEmbedTask;
-    return shareFontFaceCss;
+    const entry = await task;
+    if (entry === undefined) return undefined;
+    if (entry.cleanupTimer !== undefined) {
+      clearTimeout(entry.cleanupTimer);
+      entry.cleanupTimer = undefined;
+    }
+    entry.refs += 1;
+    shareFontCache.set(key, entry);
+    return createShareFontLease(entry);
   } finally {
-    shareFontEmbedTask = undefined;
+    if (shareFontEmbedTasks.get(key) === task) shareFontEmbedTasks.delete(key);
   }
 }
 
@@ -395,7 +631,7 @@ async function loadShareWarmupImage(url: string): Promise<HTMLImageElement> {
 
 /**
  * 判断图片是否画出浅色像素（预热 SVG 白字是否已出现）
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  * @param img - 图片
  * @returns 是否已有文字墨迹
  */
@@ -405,7 +641,11 @@ function shareWarmupImageHasInk(img: HTMLImageElement): boolean {
   canvas.width = img.naturalWidth;
   canvas.height = img.naturalHeight;
   const ctx = canvas.getContext("2d");
-  if (ctx === null) return false;
+  if (ctx === null) {
+    canvas.width = 0;
+    canvas.height = 0;
+    return false;
+  }
   try {
     ctx.drawImage(img, 0, 0);
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -415,6 +655,9 @@ function shareWarmupImageHasInk(img: HTMLImageElement): boolean {
     }
   } catch {
     return false;
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
   return false;
 }
@@ -423,42 +666,53 @@ function shareWarmupImageHasInk(img: HTMLImageElement): boolean {
  * 预热 SVG foreignObject 内的 \@font-face。
  * Chromium 把 SVG 当 Image 绘制时，onload 早于字体解码；font-display:block
  * 会让首次截图文字空白，第二次才命中字体缓存。
- * @since Beta v0.12.0
- * @param css - \@font-face CSS
+ * @since Beta v0.14.2
+ * @param entry - 字体缓存
  * @returns 无返回值
  */
-async function warmupShareSvgFonts(css: string): Promise<void> {
-  if (shareSvgFontsWarmed) return;
+async function warmupShareSvgFonts(entry: ShareFontEmbed): Promise<void> {
+  if (entry.svgWarmed) return;
+  if (entry.svgWarmupTask !== undefined) return await entry.svgWarmupTask;
 
-  const spans = SHARE_FONT_SPECS.map(
-    (spec) =>
-      `<span style="font-family:'${spec.family}';font-size:24px;color:#ffffff">字Aa1</span>`,
-  ).join("");
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="36">` +
-    `<foreignObject width="100%" height="100%">` +
-    `<div xmlns="http://www.w3.org/1999/xhtml" style="background:#000000;display:flex">` +
-    `<style>${css}</style>${spans}</div></foreignObject></svg>`;
-  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-  const deadline = Date.now() + 4000;
+  const task = (async () => {
+    const spans = entry.specs
+      .map((spec) => {
+        const probe = spec.family === MDI_FONT_FAMILY ? "\u{f0003}" : "字Aa1";
+        return `<span style="font-family:'${spec.family}';font-size:24px;color:#ffffff">${probe}</span>`;
+      })
+      .join("");
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="36">` +
+      `<foreignObject width="100%" height="100%">` +
+      `<div xmlns="http://www.w3.org/1999/xhtml" style="background:#000000;display:flex">` +
+      `<style>${entry.css}</style>${spans}</div></foreignObject></svg>`;
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const deadline = Date.now() + 4000;
 
-  while (Date.now() < deadline) {
-    const url = URL.createObjectURL(blob);
-    try {
-      const img = await loadShareWarmupImage(url);
-      if (shareWarmupImageHasInk(img)) {
-        shareSvgFontsWarmed = true;
-        await TGLogger.Info(`[TGShare][warmupShareSvgFonts] SVG 字体已就绪`);
-        return;
+    while (Date.now() < deadline) {
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = await loadShareWarmupImage(url);
+        if (shareWarmupImageHasInk(img)) {
+          entry.svgWarmed = true;
+          await TGLogger.Info(`[TGShare][warmupShareSvgFonts] SVG 字体已就绪`);
+          return;
+        }
+      } finally {
+        URL.revokeObjectURL(url);
       }
-    } finally {
-      URL.revokeObjectURL(url);
+      await waitShareMs(80);
     }
-    await waitShareMs(80);
-  }
 
-  shareSvgFontsWarmed = true;
-  await TGLogger.Warn(`[TGShare][warmupShareSvgFonts] 预热超时，继续截图`);
+    entry.svgWarmed = true;
+    await TGLogger.Warn(`[TGShare][warmupShareSvgFonts] 预热超时，继续截图`);
+  })();
+  entry.svgWarmupTask = task;
+  try {
+    await task;
+  } finally {
+    if (entry.svgWarmupTask === task) entry.svgWarmupTask = undefined;
+  }
 }
 
 /**
@@ -2216,7 +2470,7 @@ async function captureMacShareBlob(
 
 /**
  * 仅生成 modern-screenshot Blob（不含保存/剪贴板）
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 async function captureModernBlob(
   element: HTMLElement,
@@ -2230,40 +2484,40 @@ async function captureModernBlob(
   const maxHeight = element.style?.maxHeight;
   if (scrollable) element.style.maxHeight = "100%";
 
-  let shareCss: string | undefined;
-  if (fontUrlBust !== undefined) {
-    // 冷启动：不走模块缓存，强制重新 fetch 字体
-    const prev = shareFontFaceCss;
-    shareFontFaceCss = undefined;
-    shareSvgFontsWarmed = false;
-    const specs = SHARE_FONT_SPECS.map((spec) => ({
-      ...spec,
-      url: bustShareFontUrl(spec.url, fontUrlBust),
-    }));
-    shareCss = await embedShareFontSpecs(specs, "[TGShare][captureModernBlob][cold]");
-    shareFontFaceCss = prev;
-  } else {
-    shareCss = await ensureShareFontEmbed();
-    if (shareCss === undefined) {
-      showSnackbar.warn("分享字体嵌入失败，文本样式可能异常");
-    }
-  }
-  if (shareCss !== undefined) {
-    await warmupShareSvgFonts(shareCss);
-  }
-
   const restoreIconFonts = patchShareIconFonts(element);
-  const restoreBackdrop = await prepareShareBackdrops(
-    element,
-    options?.bakeBackdrop ?? "auto",
-    options?.onProgress,
-    options?.backdropBlurScale ?? 1,
-  );
-  const imageCount = element.querySelectorAll("img").length;
-  const workerNumber = resolveShareWorkerNumber(element);
-  const captureStarted = performance.now();
-  const redrawOnMac = platform() === "macos";
+  let restoreBackdrop: () => void = () => undefined;
+  let fontLease: ShareFontLease | undefined;
   try {
+    const specs = resolveShareFontSpecs(element);
+    const captureSpecs =
+      fontUrlBust === undefined
+        ? specs
+        : specs.map((spec) => ({
+            ...spec,
+            url: bustShareFontUrl(spec.url, fontUrlBust),
+          }));
+    fontLease = await acquireShareFontEmbed(
+      captureSpecs,
+      `[TGShare][captureModernBlob]${fontUrlBust === undefined ? "" : "[cold]"}`,
+      fontUrlBust === undefined ? SHARE_FONT_CACHE_IDLE_MS : 0,
+    );
+    const shareCss = fontLease?.css;
+    if (fontLease === undefined || shareCss === undefined) {
+      if (fontUrlBust === undefined) showSnackbar.warn("分享字体嵌入失败，文本样式可能异常");
+    } else {
+      await fontLease.warmup();
+    }
+
+    restoreBackdrop = await prepareShareBackdrops(
+      element,
+      options?.bakeBackdrop ?? "auto",
+      options?.onProgress,
+      options?.backdropBlurScale ?? 1,
+    );
+    const imageCount = element.querySelectorAll("img").length;
+    const workerNumber = resolveShareWorkerNumber(element);
+    const captureStarted = performance.now();
+    const redrawOnMac = platform() === "macos";
     const captureOptions: ModernScreenshotOptions = {
       backgroundColor: getShareRootBgColor(element),
       scale,
@@ -2297,9 +2551,19 @@ async function captureModernBlob(
     );
     return blob;
   } finally {
-    restoreBackdrop();
-    restoreIconFonts();
-    if (scrollable) element.style.maxHeight = maxHeight;
+    try {
+      restoreBackdrop();
+    } finally {
+      try {
+        fontLease?.release();
+      } finally {
+        try {
+          restoreIconFonts();
+        } finally {
+          if (scrollable) element.style.maxHeight = maxHeight;
+        }
+      }
+    }
   }
 }
 
