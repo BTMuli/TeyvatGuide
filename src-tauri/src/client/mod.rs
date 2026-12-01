@@ -1,7 +1,9 @@
 //! 客户端模块，负责操作米游社客户端
-//! @since Beta v0.14.1
+//! @since Beta v0.14.2
 
 mod account_cookies;
+#[cfg(target_os = "macos")]
+mod cookies_macos;
 #[cfg(windows)]
 mod cookies_windows;
 mod menu;
@@ -198,19 +200,28 @@ fn rotate_web_account_cookies(
   cookies_windows::rotate_web_account_cookies(webview, cookies, write_cookies)
 }
 
+/// 清理并写入米游社两个根域下的网页认证 Cookie。
+///
+/// 清理后复查 Cookie 存储：新凭据未确认写入或仍存在旧认证 Cookie 时返回错误，
+/// 避免不同账号的网页会话混用。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `webview`: 米游社客户端窗口。
+/// - `cookies`: 当前账号的六项网页 V2 Cookie。
+/// - `write_cookies`: 是否允许写入新凭据。
+///
+/// # 返回
+/// - `Ok(())`: 认证 Cookie 已完成清理与写入。
+/// - `Err(String)`: Cookie 读写或清理结果复查失败。
 #[cfg(not(windows))]
 fn rotate_web_account_cookies(
   webview: &WebviewWindow,
   cookies: Option<&WebAccountCookies>,
   write_cookies: bool,
 ) -> Result<(), String> {
-  let existing = webview.cookies().map_err(|error| format!("读取网页 Cookie 失败：{error}"))?;
-  for cookie in existing.into_iter().filter(|cookie| {
-    let domain = cookie.domain().unwrap_or_default();
-    should_delete_cookie(cookie.name(), domain)
-  }) {
-    webview.delete_cookie(cookie).map_err(|error| format!("删除网页 Cookie 失败：{error}"))?;
-  }
+  delete_web_account_cookies(webview)?;
 
   let specs = web_cookie_specs(if write_cookies { cookies } else { None });
   for spec in &specs {
@@ -237,15 +248,61 @@ fn rotate_web_account_cookies(
   if specs.iter().any(|spec| !stored.iter().any(|cookie| matches_spec(cookie, spec))) {
     return Err("写入网页 Cookie 后未能确认保存完成".into());
   }
-  if stored
+  let residual: Vec<String> = stored
     .iter()
     .filter(|cookie| {
       let domain = cookie.domain().unwrap_or_default();
       should_delete_cookie(cookie.name(), domain)
     })
-    .any(|cookie| !specs.iter().any(|spec| matches_spec(cookie, spec)))
-  {
-    return Err("清理网页认证 Cookie 后仍有残留".into());
+    .filter(|cookie| !specs.iter().any(|spec| matches_spec(cookie, spec)))
+    .map(|cookie| {
+      format!(
+        "{}({}{})",
+        cookie.name(),
+        cookie.domain().unwrap_or_default(),
+        cookie.path().unwrap_or_default()
+      )
+    })
+    .collect();
+  if !residual.is_empty() {
+    return Err(format!("清理网页认证 Cookie 后仍有残留：{}", residual.join("、")));
+  }
+  Ok(())
+}
+
+/// 删除米游社客户端窗口中的认证 Cookie。
+///
+/// macOS 需要保留 Cookie 的分区标识，交由 WKHTTPCookieStore 直接删除。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `webview`: 米游社客户端窗口。
+///
+/// # 返回
+/// 认证 Cookie 删除结果。
+#[cfg(target_os = "macos")]
+fn delete_web_account_cookies(webview: &WebviewWindow) -> Result<(), String> {
+  cookies_macos::delete_auth_cookies(webview)
+}
+
+/// 删除米游社客户端窗口中的认证 Cookie。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `webview`: 米游社客户端窗口。
+///
+/// # 返回
+/// 认证 Cookie 删除结果。
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn delete_web_account_cookies(webview: &WebviewWindow) -> Result<(), String> {
+  let existing = webview.cookies().map_err(|error| format!("读取网页 Cookie 失败：{error}"))?;
+  for cookie in existing.into_iter().filter(|cookie| {
+    let domain = cookie.domain().unwrap_or_default();
+    should_delete_cookie(cookie.name(), domain)
+  }) {
+    webview.delete_cookie(cookie).map_err(|error| format!("删除网页 Cookie 失败：{error}"))?;
   }
   Ok(())
 }
