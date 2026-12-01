@@ -18,6 +18,7 @@
           :src="localLink"
           :style="imgStyle"
           alt="图片"
+          decoding="async"
           @click="onImgClick"
           @load="onImgLoad"
           @mousedown="onImgMouseDown"

@@ -1,6 +1,12 @@
 <!-- 瀑布流布局 -->
 <template>
-  <ol ref="flowEl" :style="{ height: layout.height + 'px' }" class="masonry-flow" role="list">
+  <ol
+    ref="flowEl"
+    :class="{ 'masonry-flow-overlay-open': isOverlayOpen }"
+    :style="{ height: layout.height + 'px' }"
+    class="masonry-flow"
+    role="list"
+  >
     <li
       v-for="item in layout.positions"
       :key="item.id"
@@ -22,6 +28,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useOverlayOpenState } from "@hooks/useOverlayState.js";
 import { getRankMasonryTimings, layoutRankMasonry } from "@utils/bbs/forumRankMasonry.js";
 import type { MasonryItem } from "@utils/bbs/forumRankMasonry.js";
 import {
@@ -55,6 +62,7 @@ const emits = defineEmits<{ layout: [lowestBottom: number | undefined] }>();
 defineSlots<VpMasonryFlowSlots>();
 const visibilityThreshold = 0.25;
 const flowEl = useTemplateRef<HTMLOListElement>("flowEl");
+const isOverlayOpen = useOverlayOpenState();
 const width = ref<number>(0);
 const sizes = shallowReactive(new Map<string, { width: number; height: number }>());
 const visibleIds = shallowReactive(new Set<string>());
@@ -235,6 +243,15 @@ defineExpose({ getLowestColumnBottom });
   .masonry-flow-content,
   .masonry-flow-cell-visible > .masonry-flow-content {
     animation: none;
+    transition: none;
+  }
+}
+
+.masonry-flow-overlay-open {
+  .masonry-flow-cell .masonry-flow-content,
+  .masonry-flow-cell-visible > .masonry-flow-content {
+    // 遮罩显示期间冻结进场动画与过渡，避免背景逐帧重绘拖慢遮罩合成
+    animation-play-state: paused;
     transition: none;
   }
 }

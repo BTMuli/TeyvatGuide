@@ -15,6 +15,7 @@
   </transition>
 </template>
 <script lang="ts" setup>
+import { useOverlayVisibility } from "@hooks/useOverlayState.js";
 import { onWatcherCleanup, ref, watch } from "vue";
 
 type TolProps = {
@@ -46,6 +47,9 @@ const emits = defineEmits<TolEmits>();
 const model = defineModel<boolean>({ default: false });
 const showTolo = ref<boolean>(false);
 const showToli = ref<boolean>(false);
+
+// 让页面级动效在遮罩显示期间暂停，避免背景持续重绘拖慢遮罩合成
+useOverlayVisibility(() => showTolo.value);
 
 watch(
   () => model.value,
@@ -81,24 +85,37 @@ function toClick(): void {
 </script>
 <style lang="scss" scoped>
 .tolo-enter-active,
-.tolo-leave-active,
+.tolo-leave-active {
+  transition: opacity 0.3s;
+}
+
 .toli-enter-active {
-  transition: all 0.3s;
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
 }
 
 .toli-leave-active {
-  transition: all 0.5s ease-in-out;
+  transition:
+    opacity 0.5s ease-in-out,
+    transform 0.5s ease-in-out;
 }
 
 .tolo-enter-from,
 .toli-enter-from {
   opacity: 0;
+}
+
+.toli-enter-from {
   transform: scale(1.5);
 }
 
 .tolo-enter-to,
 .toli-enter-to {
   opacity: 1;
+}
+
+.toli-enter-to {
   transform: scale(1);
 }
 
@@ -131,7 +148,6 @@ function toClick(): void {
   height: calc(100% - v-bind(topOffset)); /* stylelint-disable-line value-keyword-case */
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
   -webkit-backdrop-filter: blur(v-bind(blurVal)); /* stylelint-disable-line value-keyword-case */
   backdrop-filter: blur(v-bind(blurVal)); /* stylelint-disable-line value-keyword-case */
   background: #00000080;

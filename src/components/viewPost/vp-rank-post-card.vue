@@ -206,7 +206,6 @@ function handleCoverError(): void {
 
 function previewCover(): void {
   if (!coverSource.value) return;
-  coverUsesOriginal.value = true;
   emits("imageClick", {
     url: getPostImageOriginalUrl(coverSource.value)?.href ?? coverSource.value,
     width: cover.value?.width ?? 0,
