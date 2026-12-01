@@ -67,9 +67,9 @@ import PhPoolItemOverlay, {
 import gameEnum from "@enum/game.js";
 import TSUserGacha from "@Sqlm/userGacha.js";
 import { createPost } from "@utils/app/TGWindow.js";
-import { getWikiBrief } from "@utils/common/toolFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import { toGachaPeriodEndBound, toGachaPeriodStartBound } from "@utils/gacha/version.js";
+import { getWikiBrief } from "@utils/game/wikiBrief.js";
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 
 type UgHisCardProps = {

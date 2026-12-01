@@ -18,7 +18,8 @@
 <script lang="ts" setup>
 import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
 import gameEnum from "@enum/game.js";
-import { getRcStar, getWikiBrief, getZhElement } from "@utils/common/toolFunc.js";
+import { getRcStar, getZhElement } from "@utils/common/toolFunc.js";
+import { getWikiBrief } from "@utils/game/wikiBrief.js";
 import { computed } from "vue";
 
 type TucAvatarsProps = { modelValue: Array<TGApp.Game.Combat.Avatar> };

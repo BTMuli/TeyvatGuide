@@ -129,8 +129,9 @@
 </template>
 <script lang="ts" setup>
 import gameEnum from "@enum/game.js";
-import { compareVersions, getWikiBrief } from "@utils/common/toolFunc.js";
+import { compareVersions } from "@utils/common/toolFunc.js";
 import { getGachaVersion } from "@utils/gacha/version.js";
+import { getWikiBrief } from "@utils/game/wikiBrief.js";
 import { computed, ref, watch } from "vue";
 import type { DataTableHeader } from "vuetify/lib/components/VDataTable/types.js";
 

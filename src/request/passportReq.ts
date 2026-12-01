@@ -7,7 +7,7 @@ import { getDeviceInfo, getRandomString } from "@utils/common/toolFunc.js";
 import { getDS4JS, getRequestHeader } from "@utils/network/getRequestHeader.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import Md5 from "js-md5";
-import { JSEncrypt } from "jsencrypt";
+import type { JSEncrypt } from "jsencrypt";
 import { v4 } from "uuid";
 
 /* PassportApiBaseUrl => pAbu */
@@ -37,8 +37,22 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDDvekdPMHN3AYhm/vktJT+YJr7cI5DcsNKqdsx5DZX
 9ExXCdvqrn51qELbqj0XxtMTIpaCHFSI50PfPpTFV9Xt/hmyVwokoOXFlAEgCn+Q
 CgGs52bFoYMtyi+xEQIDAQAB
 -----END PUBLIC KEY-----`;
-const encrypt = new JSEncrypt();
-encrypt.setPublicKey(PUB_KEY_STR);
+let encryptPromise: Promise<JSEncrypt> | undefined;
+
+/**
+ * 获取惰性初始化的 RSA 加密器
+ * @since Beta v0.14.2
+ * @returns RSA 加密器
+ */
+function getEncrypt(): Promise<JSEncrypt> {
+  encryptPromise ??= (async () => {
+    const { JSEncrypt: JSEncryptClass } = await import("jsencrypt");
+    const instance = new JSEncryptClass();
+    instance.setPublicKey(PUB_KEY_STR);
+    return instance;
+  })();
+  return encryptPromise;
+}
 
 /**
  * rsa 加密
@@ -46,8 +60,9 @@ encrypt.setPublicKey(PUB_KEY_STR);
  * @param data - 待加密数据
  * @returns 加密后数据
  */
-function rsaEncrypt(data: string): string {
-  const res = encrypt.encrypt(data.toString());
+async function rsaEncrypt(data: string): Promise<string> {
+  const encryptor = await getEncrypt();
+  const res = encryptor.encrypt(data.toString());
   if (res === false) return "";
   return res;
 }
@@ -91,7 +106,8 @@ async function createLoginCaptcha(
   phone: string,
   aigis?: string,
 ): Promise<TGApp.App.Response.Resp<TGApp.BBS.CaptchaLogin.CaptchaResp>> {
-  const body = { area_code: rsaEncrypt("+86"), mobile: rsaEncrypt(phone) };
+  const [areaCode, mobile] = await Promise.all([rsaEncrypt("+86"), rsaEncrypt(phone)]);
+  const body = { area_code: areaCode, mobile };
   const header: Record<string, string> = {
     "x-rpc-aigis": aigis || "",
     "x-rpc-app_version": TGBbs.version,
@@ -255,9 +271,10 @@ async function loginByMobileCaptcha(
   action_type: string,
   aigis?: string,
 ): Promise<TGApp.App.Response.Resp<TGApp.BBS.CaptchaLogin.LoginResp>> {
+  const [areaCode, mobile] = await Promise.all([rsaEncrypt("+86"), rsaEncrypt(phone)]);
   const body = {
-    area_code: rsaEncrypt("+86"),
-    mobile: rsaEncrypt(phone),
+    area_code: areaCode,
+    mobile,
     action_type,
     captcha,
   };

@@ -5,13 +5,11 @@
 
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
-import bbsReq from "@req/bbsReq.js";
-import passportReq from "@req/passportReq.js";
 import { path } from "@tauri-apps/api";
 import { formatAccountCookie, normalizeAccountCookie } from "@utils/account/accountCookie.js";
-import fmtUtil from "@utils/display/fmtUtil.js";
+import { formatDateTime } from "@utils/display/fmtLite.js";
 import { maskUidTail } from "@utils/display/TGUid.js";
-import TGHttps from "@utils/network/TGHttps.js";
+import { getErrorMessage } from "@utils/network/errorMessage.js";
 import appFs from "@utils/system/appFs.js";
 import TGLogger from "@utils/system/TGLogger.js";
 
@@ -43,7 +41,7 @@ function transUser(data: TGApp.App.Account.User): TGApp.Sqlite.Account.User {
     uid: data.uid,
     brief: JSON.stringify(data.brief),
     cookie: JSON.stringify(data.cookie),
-    updated: fmtUtil.dateTime(new Date().getTime()),
+    updated: formatDateTime(Date.now()),
   };
 }
 
@@ -117,7 +115,7 @@ async function saveCookie(uid: string, cookie: TGApp.App.Account.Cookie): Promis
   const db = await TGSqlite.getDB();
   const result = await db.execute(
     "UPDATE UserAccount SET cookie = $1, updated = $2 WHERE uid = $3;",
-    [JSON.stringify(cookie), fmtUtil.dateTime(new Date().getTime()), uid],
+    [JSON.stringify(cookie), formatDateTime(Date.now()), uid],
   );
   if (result.rowsAffected !== 1) {
     throw new Error("更新账号 Cookie 失败，账号不存在或已变更");
@@ -159,6 +157,10 @@ async function updateAllAccountCk(): Promise<void> {
  * @returns 是否更新成功
  */
 async function updateAccountCk(data: TGApp.App.Account.User): Promise<boolean> {
+  const [{ default: passportReq }, { default: bbsReq }] = await Promise.all([
+    import("@req/passportReq.js"),
+    import("@req/bbsReq.js"),
+  ]);
   const ck = { ...data.cookie };
   await showLoading.update("正在获取 LToken");
   try {
@@ -171,7 +173,7 @@ async function updateAccountCk(data: TGApp.App.Account.User): Promise<boolean> {
     }
     ck.ltoken_v2 = ltokenRes.data.ltoken_v2;
   } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
+    const errMsg = getErrorMessage(e);
     await showLoading.end();
     showSnackbar.error(`获取LToken失败：${errMsg}`);
     await TGLogger.Error(`获取LToken异常：${errMsg}`);
@@ -190,7 +192,7 @@ async function updateAccountCk(data: TGApp.App.Account.User): Promise<boolean> {
     }
     ck.cookie_token_v2 = cookieTokenRes.data.cookie_token_v2;
   } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
+    const errMsg = getErrorMessage(e);
     await showLoading.end();
     showSnackbar.error(`获取CookieToken失败：${errMsg}`);
     await TGLogger.Error(`获取CookieToken异常：${errMsg}`);
@@ -213,7 +215,7 @@ async function updateAccountCk(data: TGApp.App.Account.User): Promise<boolean> {
       desc: briefRes.data.user_info.introduce,
     };
   } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
+    const errMsg = getErrorMessage(e);
     await showLoading.end();
     showSnackbar.error(`获取用户信息失败：${errMsg}`);
     await TGLogger.Error(`获取用户信息异常：${errMsg}`);
@@ -224,7 +226,7 @@ async function updateAccountCk(data: TGApp.App.Account.User): Promise<boolean> {
     showSnackbar.error("获取用户信息失败");
     return false;
   }
-  const updated = fmtUtil.dateTime(new Date().getTime());
+  const updated = formatDateTime(Date.now());
   await showLoading.update("正在写入数据库");
   try {
     await TGSqlite.executeTransaction([
@@ -338,7 +340,7 @@ async function getGameAccountByGid(
  */
 async function switchGameAccount(uid: string, gameUid: string): Promise<void> {
   await TGSqlite.getDB();
-  const updated = fmtUtil.dateTime(new Date().getTime());
+  const updated = formatDateTime(Date.now());
   await TGSqlite.executeTransaction([
     {
       query: "UPDATE GameAccount SET isChosen = 0, updated = $1 WHERE uid = $2;",
@@ -382,7 +384,7 @@ async function saveGameAccount(
   for (const account of accounts) {
     const isChosen = account.is_chosen ? 1 : 0;
     const isOfficial = account.is_official ? 1 : 0;
-    const timeNow = fmtUtil.dateTime(new Date().getTime());
+    const timeNow = formatDateTime(Date.now());
     await db.execute(
       `
           INSERT INTO GameAccount(uid, gameBiz, gameUid, isChosen, isOfficial,

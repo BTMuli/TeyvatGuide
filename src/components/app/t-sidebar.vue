@@ -524,14 +524,11 @@
       </div>
     </v-list>
   </v-navigation-drawer>
-  <VpOverlayFollow v-model="showFollow" />
-  <ToGameLogin v-model="showLoginQr" @success="tryGetTokens" />
+  <VpOverlayFollow v-if="followMounted" v-model="showFollow" />
+  <ToGameLogin v-if="loginMounted" v-model="showLoginQr" @success="tryGetTokens" />
 </template>
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
-import ToGameLogin from "@comp/pageConfig/tco-gameLogin.vue";
-import VpOverlayFollow from "@comp/viewPost/vp-overlay-follow.vue";
-import { useLoginFlow } from "@hooks/useLoginFlow.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
 import useAppStore from "@store/app.js";
 import useBBSStore from "@store/bbs.js";
@@ -541,14 +538,20 @@ import { event, webviewWindow } from "@tauri-apps/api";
 import { invoke } from "@tauri-apps/api/core";
 import type { Event, UnlistenFn } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
-import mhyClient from "@utils/app/TGClient.js";
 import { defaultCommunityGid } from "@utils/bbs/browsing.js";
 import { maskUid, maskUidTail } from "@utils/display/TGUid.js";
-import { tryCallYae } from "@utils/game/TGGame.js";
-import TGHttps from "@utils/network/TGHttps.js";
+import { getErrorMessage } from "@utils/network/errorMessage.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 
 const userStore = useUserStore();
 const { sidebar, theme, isLogin } = storeToRefs(useAppStore());
@@ -572,8 +575,78 @@ let themeListener: UnlistenFn | null = null;
 const isDevEnv = import.meta.env.DEV;
 const isWindows = platform() === "windows";
 const showFollow = ref<boolean>();
-const { showLoginQr, isTryLogin, tryGetTokens, tryCaptchaLogin, tryCodeLogin, addByCookie } =
-  useLoginFlow();
+const VpOverlayFollow = defineAsyncComponent(() => import("@comp/viewPost/vp-overlay-follow.vue"));
+const ToGameLogin = defineAsyncComponent(() => import("@comp/pageConfig/tco-gameLogin.vue"));
+type LoginFlow = ReturnType<(typeof import("@hooks/useLoginFlow.js"))["useLoginFlow"]>;
+
+const showLoginQr = ref<boolean>(false);
+const isTryLogin = ref<boolean>(false);
+let loginFlow: LoginFlow | undefined;
+let loginFlowPromise: Promise<LoginFlow> | undefined;
+
+async function ensureLoginFlow(): Promise<LoginFlow> {
+  if (loginFlow !== undefined) return loginFlow;
+  loginFlowPromise ??= import("@hooks/useLoginFlow.js").then(({ useLoginFlow }) => {
+    const flow = useLoginFlow();
+    loginFlow = flow;
+    watch(
+      flow.showLoginQr,
+      (value) => {
+        showLoginQr.value = value;
+      },
+      { immediate: true },
+    );
+    watch(
+      flow.isTryLogin,
+      (value) => {
+        isTryLogin.value = value;
+      },
+      { immediate: true },
+    );
+    watch(showLoginQr, (value) => {
+      if (flow.showLoginQr.value !== value) flow.showLoginQr.value = value;
+    });
+    return flow;
+  });
+  return loginFlowPromise;
+}
+
+async function tryGetTokens(ck: TGApp.App.Account.Cookie): Promise<void> {
+  const flow = await ensureLoginFlow();
+  await flow.tryGetTokens(ck);
+}
+
+async function tryCaptchaLogin(): Promise<void> {
+  const flow = await ensureLoginFlow();
+  await flow.tryCaptchaLogin();
+}
+
+async function tryCodeLogin(): Promise<void> {
+  const flow = await ensureLoginFlow();
+  await flow.tryCodeLogin();
+}
+
+async function addByCookie(): Promise<void> {
+  const flow = await ensureLoginFlow();
+  await flow.addByCookie();
+}
+const followMounted = ref<boolean>(false);
+const loginMounted = ref<boolean>(false);
+
+watch(
+  showFollow,
+  (value) => {
+    if (value) followMounted.value = true;
+  },
+  { immediate: true },
+);
+watch(
+  showLoginQr,
+  (value) => {
+    if (value) loginMounted.value = true;
+  },
+  { immediate: true },
+);
 const isOpeningTravelersTales = ref<boolean>(false);
 const bagMenuOpen = ref<boolean>(false);
 const challengeMenuOpen = ref<boolean>(false);
@@ -603,7 +676,10 @@ onMounted(async () => {
   themeListener = await event.listen<string>("readTheme", (e: Event<string>) => {
     theme.value = e.payload === "default" ? "default" : "dark";
   });
-  if (webviewWindow.getCurrentWebviewWindow().label === "TeyvatGuide") await mhyClient.run();
+  if (webviewWindow.getCurrentWebviewWindow().label === "TeyvatGuide") {
+    const { default: mhyClient } = await import("@utils/app/TGClient.js");
+    await mhyClient.run();
+  }
 });
 
 onUnmounted(() => {
@@ -636,7 +712,7 @@ async function trySwitchGameAccount(ac: TGApp.Sqlite.Account.Game): Promise<void
     if (!res) return;
     await TGLogger.Info(`[ToSwitchAc] 切换到用户${uid.value}的游戏UID${ac.gameUid}成功`);
   } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
+    const errMsg = getErrorMessage(e);
     showSnackbar.error(`切换游戏账户失败：${errMsg}`);
     await TGLogger.Error(`[ToSwitchAc] 切换游戏UID${ac.gameUid}失败：${errMsg}`);
   }
@@ -647,12 +723,15 @@ async function switchTheme(): Promise<void> {
 }
 
 async function tryImportBag(): Promise<void> {
+  const { tryCallYae } = await import("@utils/game/TGGame.js");
   await tryCallYae(account.value.gameUid || undefined);
 }
 
 async function openClient(func: string): Promise<void> {
-  if (isLogin.value) await mhyClient.open(func);
-  else showSnackbar.warn("请前往设置页面登录！");
+  if (isLogin.value) {
+    const { default: mhyClient } = await import("@utils/app/TGClient.js");
+    await mhyClient.open(func);
+  } else showSnackbar.warn("请前往设置页面登录！");
 }
 
 async function openTravelersTales(): Promise<void> {
@@ -662,7 +741,7 @@ async function openTravelersTales(): Promise<void> {
     await invoke<void>("create_travelers_tales");
     await TGLogger.Info("[TSidebar][openTravelersTales] 打开游逸旅闻");
   } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
+    const errMsg = getErrorMessage(e);
     showSnackbar.error(`打开游逸旅闻失败：${errMsg}`);
     await TGLogger.Error(`[TSidebar][openTravelersTales] 打开游逸旅闻失败：${errMsg}`);
   } finally {

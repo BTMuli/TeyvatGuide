@@ -13,17 +13,11 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { platform } from "@tauri-apps/plugin-os";
 import type { Options } from "html2canvas";
-import html2canvas from "html2canvas";
-import {
-  createContext,
-  destroyContext,
-  domToBlob,
-  type Options as ModernScreenshotOptions,
-} from "modern-screenshot";
+import type { Options as ModernScreenshotOptions } from "modern-screenshot";
 import workerUrl from "modern-screenshot/worker?url&no-inline";
 import { storeToRefs } from "pinia";
 
-import fmtUtil from "../display/fmtUtil.js";
+import { formatByteSize } from "../display/fmtLite.js";
 import TGHttps from "../network/TGHttps.js";
 import TGLogger from "../system/TGLogger.js";
 
@@ -39,6 +33,18 @@ import fontGenshinLightUrl from "@/assets/fonts/HYWenHei-55W.ttf?url";
 import fontJetbrainsBoldUrl from "@/assets/fonts/JetBrainsMono-Bold.ttf?url";
 import fontJetbrainsUrl from "@/assets/fonts/JetBrainsMono-Regular.ttf?url";
 import fontGenshinUrl from "@/assets/fonts/zh-cn.ttf?url";
+
+let modernScreenshotLoader: Promise<typeof import("modern-screenshot")> | undefined;
+
+/**
+ * 按需加载 modern-screenshot，避免截图依赖进入页面初始包
+ * @since Beta v0.14.2
+ * @returns modern-screenshot 模块
+ */
+function loadModernScreenshot(): Promise<typeof import("modern-screenshot")> {
+  modernScreenshotLoader ??= import("modern-screenshot");
+  return modernScreenshotLoader;
+}
 
 /**
  * 保存图片-canvas
@@ -75,7 +81,7 @@ export async function saveBufferFile(
   await writeFile(res, bf);
   const realName = res.split(sep()).pop();
   await TGLogger.Info(`[saveCanvasImg][${realName}] 已将图像保存到本地`);
-  showSnackbar.success(`已将 ${realName} 保存到本地，大小为 ${fmtUtil.size(bf.length)}`);
+  showSnackbar.success(`已将 ${realName} 保存到本地，大小为 ${formatByteSize(bf.length)}`);
 }
 
 /**
@@ -296,7 +302,7 @@ async function embedShareFontSpecs(
       } catch (e) {
         await TGLogger.Warn(`${logTag} FontFace ${spec.family} 失败: ${e}`);
       }
-      await TGLogger.Info(`${logTag} 已嵌入 ${spec.family} ${fmtUtil.size(blob.size)}`);
+      await TGLogger.Info(`${logTag} 已嵌入 ${spec.family} ${formatByteSize(blob.size)}`);
     } catch (e) {
       await TGLogger.Warn(`${logTag} ${spec.family} 失败: ${e}`);
     }
@@ -1424,6 +1430,7 @@ async function rebakeNestedShareBackdropElements(
   progressTotal: number,
   onProgress?: TGApp.App.Share.ProgressCallback,
 ): Promise<void> {
+  const { domToBlob } = await loadModernScreenshot();
   for (let index = 0; index < nestedTargets.length; index += 1) {
     const { target, host } = nestedTargets[index];
     const previousMarker = target.el.getAttribute(SHARE_BACKDROP_HIDE_ATTR);
@@ -1633,6 +1640,7 @@ async function bakeShareBackdropFiltersLocal(
   reportShareProgress(onProgress, { phase: "bake", current: 0, total: targets.length });
   let completed = 0;
   await runPool(baseTargets.length, 4, async (index) => {
+    const { domToBlob } = await loadModernScreenshot();
     try {
       const target = baseTargets[index];
       const host = target.el.parentElement;
@@ -1832,6 +1840,7 @@ async function bakeShareBackdropFilters(
 
   let snapshot: HTMLImageElement;
   let snapshotUrl: string | undefined;
+  const { domToBlob } = await loadModernScreenshot();
   try {
     reportShareProgress(onProgress, { phase: "snapshot", current: 0, total: 1 });
     const scale =
@@ -1964,7 +1973,7 @@ async function handleShareBuffer(
   buffer: ArrayBuffer,
 ): Promise<void> {
   const size = buffer.byteLength;
-  const sizeStr = fmtUtil.size(size);
+  const sizeStr = formatByteSize(size);
   await TGLogger.Info(`[${tag}][${fileName}] 图像大小为 ${sizeStr}`);
   const { shareDefaultFile } = storeToRefs(useAppStore());
   if (shareDefaultFile.value === 0) {
@@ -2021,6 +2030,7 @@ export async function generateShareImg(
   };
   let canvasData;
   try {
+    const { default: html2canvas } = await import("html2canvas");
     // @ts-expect-error This expression is not callable.
     canvasData = await html2canvas(element, opts);
   } catch (e) {
@@ -2150,6 +2160,7 @@ async function captureMacShareBlob(
   element: HTMLElement,
   options: ModernScreenshotOptions,
 ): Promise<Blob> {
+  const { createContext, destroyContext, domToBlob } = await loadModernScreenshot();
   const context = await createContext(element, options);
   try {
     const onCreateSvg = context.onCreateForeignObjectSvg;
@@ -2176,6 +2187,7 @@ async function captureModernBlob(
   options?: ShareModernOptions,
 ): Promise<Blob> {
   await waitForShareImages(element);
+  const { domToBlob } = await loadModernScreenshot();
   const maxHeight = element.style?.maxHeight;
   if (scrollable) element.style.maxHeight = "100%";
 

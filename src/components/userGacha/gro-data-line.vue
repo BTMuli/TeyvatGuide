@@ -33,7 +33,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { getWikiBrief } from "@utils/common/toolFunc.js";
+import { getWikiBrief } from "@utils/game/wikiBrief.js";
 import { computed } from "vue";
 
 /**

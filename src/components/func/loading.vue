@@ -28,8 +28,7 @@
 </template>
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
-import bbsReq from "@req/bbsReq.js";
-import TGHttps from "@utils/network/TGHttps.js";
+import { getErrorMessage } from "@utils/network/errorMessage.js";
 import {
   onMounted,
   onUnmounted,
@@ -102,6 +101,7 @@ async function getRandomEmoji(): Promise<void> {
     } else {
       let resp: TGApp.BBS.Emoji.Resp | undefined;
       try {
+        const { default: bbsReq } = await import("@req/bbsReq.js");
         resp = await bbsReq.emojis();
         if (resp.retcode !== 0) {
           console.error(resp);
@@ -111,7 +111,7 @@ async function getRandomEmoji(): Promise<void> {
         }
       } catch (e) {
         console.error(e);
-        showSnackbar.error(`获取表情包失败：${TGHttps.getErrMsg(e)}`);
+        showSnackbar.error(`获取表情包失败：${getErrorMessage(e)}`);
         iconUrl.value = defaultIcon;
         return;
       }

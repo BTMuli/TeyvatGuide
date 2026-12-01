@@ -19,25 +19,16 @@
   </v-app>
 </template>
 <script lang="ts" setup>
-import TBackTop from "@comp/app/t-backTop.vue";
 import TSidebar from "@comp/app/t-sidebar.vue";
 import showDialog from "@comp/func/dialog.js";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import gameEnum from "@enum/game.js";
-import OtherApi from "@req/otherReq.js";
-import type { FeedbackInternalOptions, Integration } from "@sentry/core";
-import * as Sentry from "@sentry/vue";
+import type { FeedbackInternalOptions } from "@sentry/core";
 import { commands } from "@skipperndt/plugin-machine-uid";
 import TGSqlite from "@Sql/index.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
-import TSUserAchi from "@Sqlm/userAchi.js";
-import TSUserBagAvatar from "@Sqlm/userBagAvatar.js";
-import TSUserBagMaterial from "@Sqlm/userBagMaterial.js";
-import TSUserBagRelic from "@Sqlm/userBagRelic.js";
-import TSUserBagWeapon from "@Sqlm/userBagWeapon.js";
 import useAppStore from "@store/app.js";
-import useGameLauncherStore from "@store/gameLauncher.js";
 import useUserStore from "@store/user.js";
 import { app, core, event, webviewWindow } from "@tauri-apps/api";
 import type { Event, UnlistenFn } from "@tauri-apps/api/event";
@@ -46,17 +37,21 @@ import { type CliMatches, getMatches } from "@tauri-apps/plugin-cli";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { resizeWindow, setWindowPos } from "@utils/app/TGWindow.js";
 import { maskUid } from "@utils/display/TGUid.js";
-import { launchInstallation, migrateLegacyGameInstallation } from "@utils/game/TGGame.js";
-import { listGameInstallations } from "@utils/game/TGGameLauncher.js";
 import TGLogger from "@utils/system/TGLogger.js";
+import {
+  addSentryFeedbackIntegration,
+  logSentryInfo,
+  reportSentryUser,
+} from "@utils/system/TGSentry.js";
 import { storeToRefs } from "pinia";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useTheme } from "vuetify";
 
+const TBackTop = defineAsyncComponent(() => import("@comp/app/t-backTop.vue"));
+
 const router = useRouter();
 const appStore = useAppStore();
-const gameLauncherStore = useGameLauncherStore();
 const {
   theme,
   needResize,
@@ -129,7 +124,7 @@ onMounted(async () => {
     await win.show();
   }
   if (showFeedback.value) {
-    Sentry.addIntegration(getSentryFeedback());
+    void addSentryFeedbackIntegration(getSentryFeedbackOptions());
   }
 });
 
@@ -174,6 +169,7 @@ async function revealMainWindow(): Promise<void> {
 async function handleTrayLaunch(): Promise<void> {
   let installations: Array<TGApp.Game.Installation.Item>;
   try {
+    const { listGameInstallations } = await import("@utils/game/TGGameLauncher.js");
     installations = await listGameInstallations();
   } catch (error) {
     showSnackbar.error(`读取游戏安装失败：${error}`);
@@ -191,11 +187,13 @@ async function handleTrayLaunch(): Promise<void> {
     isLogin.value &&
     account.value.isOfficial !== 1;
   if (needsSchemeSwitch) {
-    gameLauncherStore.requestLaunch();
+    const { default: useGameLauncherStore } = await import("@store/gameLauncher.js");
+    useGameLauncherStore().requestLaunch();
     if (router.currentRoute.value.path !== "/game") await router.push("/game");
     await revealMainWindow();
     return;
   }
+  const { launchInstallation } = await import("@utils/game/TGGame.js");
   const launched = isLogin.value
     ? await launchInstallation(installation, account.value, cookie.value)
     : await launchInstallation(installation);
@@ -204,8 +202,8 @@ async function handleTrayLaunch(): Promise<void> {
   }
 }
 
-function getSentryFeedback(): Integration {
-  return Sentry.feedbackAsyncIntegration(<FeedbackInternalOptions>{
+function getSentryFeedbackOptions(): FeedbackInternalOptions {
+  return <FeedbackInternalOptions>{
     // 🌗 主题与注入行为
     colorScheme: "system",
     autoInject: true,
@@ -234,7 +232,7 @@ function getSentryFeedback(): Integration {
     highlightToolText: "标记重点区域",
     removeHighlightText: "移除标记",
     hideToolText: "遮挡敏感信息",
-  });
+  };
 }
 
 /**
@@ -297,6 +295,7 @@ async function loadYaeAchi(uid: string, data: TGApp.Plugins.Yae.AchiListRes): Pr
   await showLoading.start("正在导入成就数据", `UID:${maskUid(uid)},数量:${data.length}`);
   await TGLogger.Info(`[App][loadYaeAchi] 开始处理 ${uid} 的 ${data.length} 条成就数据`);
   try {
+    const TSUserAchi = (await import("@Sqlm/userAchi.js")).default;
     await TSUserAchi.mergeUiaf(data, Number(uid));
     showSnackbar.success(`成功导入 ${maskUid(uid)} 的 ${data.length}条成就数据`);
     await TGLogger.Info(`[App][loadYaeAchi] 成功导入 ${uid} 的 ${data.length} 条成就数据`);
@@ -345,6 +344,7 @@ async function loadYaeBagMaterial(
   uid: string,
   list: Array<TGApp.Plugins.Yae.BagItemMaterial>,
 ): Promise<void> {
+  const TSUserBagMaterial = (await import("@Sqlm/userBagMaterial.js")).default;
   const result = await TSUserBagMaterial.saveYaeData(Number(uid), list);
   const changed = result.total - result.skip;
   await TGLogger.Info(
@@ -364,6 +364,7 @@ async function loadYaeBagWeapon(
   list: Array<TGApp.Plugins.Yae.BagItemWeapon>,
 ): Promise<void> {
   if (list.length === 0) return;
+  const TSUserBagWeapon = (await import("@Sqlm/userBagWeapon.js")).default;
   await TSUserBagWeapon.saveYaeData(Number(uid), list);
   await TGLogger.Info(`[App][loadYaeBagWeapon] UID:${uid}，len:${list.length}`);
   showSnackbar.success(`成功导入 ${list.length} 条武器数据`);
@@ -380,6 +381,7 @@ async function loadYaeBagRelic(
   list: Array<TGApp.Plugins.Yae.BagItemRelic>,
 ): Promise<void> {
   if (list.length === 0) return;
+  const TSUserBagRelic = (await import("@Sqlm/userBagRelic.js")).default;
   await TSUserBagRelic.saveYaeData(Number(uid), list);
   await TGLogger.Info(`[App][loadYaeBagRelic] UID:${uid}，len:${list.length}`);
   showSnackbar.success(`成功导入 ${list.length} 条圣遗物数据`);
@@ -392,6 +394,7 @@ async function loadYaeBagRelic(
  * @returns 无返回值
  */
 async function loadYaeProp(uid: string, data: TGApp.Plugins.Yae.PropRes): Promise<void> {
+  const TSUserBagMaterial = (await import("@Sqlm/userBagMaterial.js")).default;
   for (const [k, v] of Object.entries(data)) {
     await TSUserBagMaterial.saveYaeCoin(Number(uid), Number(k), v);
   }
@@ -409,6 +412,7 @@ async function loadYaeAvatar(uid: string, data: TGApp.Plugins.Yae.AvatarListRes)
   await showLoading.start("正在导入角色数据", `UID:${maskUid(uid)},数量:${data.length}`);
   await TGLogger.Info(`[App][loadYaeAvatar] 开始处理 ${uid} 的 ${data.length} 个角色`);
   try {
+    const TSUserBagAvatar = (await import("@Sqlm/userBagAvatar.js")).default;
     const count = await TSUserBagAvatar.saveYaeData(Number(uid), data);
     if (count === 0) {
       showSnackbar.warn("未识别到已拥有的角色，已跳过角色导入");
@@ -451,8 +455,9 @@ async function handleResizeListen(event: Event<string>): Promise<void> {
 async function listenOnInit(): Promise<void> {
   console.info("[App][listenOnInit] 监听初始化事件！");
   await event.listen<void>("initApp", async () => {
-    await setSentryUser();
+    void setSentryUser();
     await checkAppLoad();
+    const { migrateLegacyGameInstallation } = await import("@utils/game/TGGame.js");
     await migrateLegacyGameInstallation(gameDir.value);
     await checkDeviceFp();
     try {
@@ -473,7 +478,7 @@ async function listenOnInit(): Promise<void> {
 
 async function setSentryUser(): Promise<void> {
   const deviceRes = await commands.getMachineUid();
-  if (deviceRes.status === "ok") Sentry.setUser({ id: deviceRes.data.id! });
+  if (deviceRes.status === "ok") await reportSentryUser({ id: deviceRes.data.id! });
 }
 
 async function checkAppLoad(): Promise<void> {
@@ -500,6 +505,7 @@ async function checkDeviceFp(): Promise<void> {
   const deviceFind = appData.find((item) => item.key === "deviceInfo");
   if (typeof deviceFind === "undefined") {
     if (deviceInfo.value.device_fp === "0000000000000") {
+      const { default: OtherApi } = await import("@req/otherReq.js");
       deviceInfo.value = await OtherApi.fp(deviceInfo.value);
     }
     await TGSqlite.saveAppData("deviceInfo", JSON.stringify(deviceInfo.value));
@@ -658,7 +664,7 @@ async function handleWindowClose(): Promise<void> {
 // 处理命令行参数
 async function handleCommands(cmds: CliMatches): Promise<void> {
   if (cmds.subcommand === null) return;
-  Sentry.logger.info(`捕获到启动参数:${JSON.stringify(cmds)}`);
+  void logSentryInfo(`捕获到启动参数:${JSON.stringify(cmds)}`);
   // 用户脚本
   if (cmds.subcommand.name === "us") {
     const usMatch = cmds.subcommand.matches;

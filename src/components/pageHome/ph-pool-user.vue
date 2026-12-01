@@ -68,8 +68,8 @@
 import TItemBox, { TItemBoxData } from "@comp/app/t-itemBox.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import gameEnum from "@enum/game.js";
-import { getWikiBrief } from "@utils/common/toolFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
+import { getWikiBrief } from "@utils/game/wikiBrief.js";
 import TGShare from "@utils/share/TGShare.js";
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from "vue";
 
