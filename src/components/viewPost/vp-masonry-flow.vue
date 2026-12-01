@@ -82,7 +82,29 @@ const lowestColumnBottom = computed<number | undefined>(() => {
   }
   return Math.min(...bottoms);
 });
-watch(lowestColumnBottom, (value) => emits("layout", value), { flush: "post", immediate: true });
+const layoutReady = computed<boolean>(() => {
+  const current = layout.value;
+  if (items.length === 0) return true;
+  if (current.width <= 0 || current.positions.length !== items.length) return false;
+  return current.positions.every(({ id }) => {
+    const cell = cells.get(id);
+    const size = sizes.get(id);
+    return (
+      cell !== undefined &&
+      size !== undefined &&
+      size.height > 0 &&
+      Math.abs(size.width - current.width) < 1
+    );
+  });
+});
+watch(
+  [lowestColumnBottom, layoutReady],
+  ([value, ready]) => {
+    if (ready || items.length === 0) emits("layout", ready ? value : undefined);
+  },
+  { flush: "post", immediate: true },
+);
+watch([() => items, () => width.value], measureCells, { flush: "post" });
 let resizeObserver: ResizeObserver | undefined;
 let intersectionObserver: IntersectionObserver | undefined;
 let headerOffset = -1;
@@ -152,7 +174,7 @@ function updateVisibility(entries: Array<IntersectionObserverEntry>): void {
     if (isIntersecting && (intersectionRect.height >= visibleHeight || tallerThanViewport)) {
       if (!visibleIds.has(id)) entering.add(id);
       visibleIds.add(id);
-    } else {
+    } else if (!isIntersecting || intersectionRect.height <= 0) {
       entering.delete(id);
       visibleIds.delete(id);
       entryStyles.delete(id);
@@ -179,6 +201,7 @@ function observeCell(id: string, element: unknown): void {
     intersectionObserver?.unobserve(previous);
     cells.delete(id);
     cellIds.delete(previous);
+    sizes.delete(id);
   }
   if (element instanceof Element) {
     cells.set(id, element);
@@ -188,13 +211,30 @@ function observeCell(id: string, element: unknown): void {
   }
 }
 
+function measureCells(): void {
+  const element = flowEl.value;
+  if (!element || element.hasAttribute("data-masonry-flow-leaving")) return;
+  const current = layout.value;
+  if (current.width <= 0 || current.positions.length === 0) return;
+  for (const { id } of current.positions) {
+    const cell = cells.get(id);
+    if (!cell) continue;
+    const rect = cell.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    const last = sizes.get(id);
+    if (last?.height !== rect.height || last.width !== rect.width) {
+      sizes.set(id, { width: rect.width, height: rect.height });
+    }
+  }
+}
+
 /**
  * 获取最矮一列的内容底部，用于判断瀑布流首屏是否仍有未铺满空间。
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  * @returns 最矮列底部；尚未完成布局时为 undefined
  */
 function getLowestColumnBottom(): number | undefined {
-  return lowestColumnBottom.value;
+  return layoutReady.value ? lowestColumnBottom.value : undefined;
 }
 
 defineExpose({ getLowestColumnBottom });
@@ -230,6 +270,7 @@ defineExpose({ getLowestColumnBottom });
 .masonry-flow-cell-visible > .masonry-flow-content {
   animation: masonry-flow-appear var(--masonry-flow-entry-duration, 520ms)
     cubic-bezier(0.2, 0.65, 0.3, 1) var(--masonry-flow-entry-delay, 0ms) backwards;
+  transition: none;
 }
 
 .masonry-flow-cell-visible > .masonry-flow-content,
@@ -260,11 +301,6 @@ defineExpose({ getLowestColumnBottom });
   0% {
     opacity: 0;
     transform: translateY(36px) scale(0.94);
-  }
-
-  66% {
-    opacity: 1;
-    transform: translateY(-4px) scale(1.008);
   }
 
   100% {

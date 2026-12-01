@@ -18,7 +18,6 @@
           decoding="async"
           loading="lazy"
           @error="handleCoverError"
-          @load="handleCoverLoad"
         />
         <img
           ref="coverImg"
@@ -174,7 +173,6 @@ const coverImg = useTemplateRef<HTMLImageElement>("coverImg");
 const coverUsesOriginal = ref<boolean>(false);
 const imageFailed = ref<boolean>(false);
 const sharing = ref<boolean>(false);
-const naturalRatio = ref<number>(0);
 const shareDate = ref<string>("");
 const isUntitled = computed<boolean>(() => post.post.subject.trim() === "");
 const title = computed<string>(() => (isUntitled.value ? "无标题帖子" : post.post.subject));
@@ -182,10 +180,7 @@ const canOpenAuthor = computed<boolean>(() => /^[1-9]\d*$/.test(post.user?.uid ?
 const cover = computed(() => getPostCover(post));
 const coverSource = computed<string>(() => cover.value?.url ?? "");
 
-const coverRatio = computed<number>(() => {
-  if (!coverSource.value || imageFailed.value) return 69 / 32;
-  return naturalRatio.value > 0 ? naturalRatio.value : getPostCoverRatio(post);
-});
+const coverRatio = computed<number>(() => getPostCoverRatio(post));
 const coverUrl = computed<string>(() =>
   getPostCoverUrl(
     coverSource.value,
@@ -204,7 +199,7 @@ const coverTruncated = computed<boolean>(
 );
 const coverStyle = computed<{ aspectRatio: number; maxHeight: string | undefined }>(() => ({
   aspectRatio: coverRatio.value,
-  maxHeight: showCoverImage.value ? `${POST_COVER_MAX_HEIGHT}px` : undefined,
+  maxHeight: `${POST_COVER_MAX_HEIGHT}px`,
 }));
 const imageCount = computed<number>(() => post.post.images.length || post.image_list.length);
 const idBg = computed<string>(() => frostColor(post.post.post_id, 0));
@@ -271,9 +266,6 @@ const dates = computed<Array<{ label: string; icon: string; full: string; short:
       return { label, icon, full, short: full.slice(5, 16) };
     });
 });
-watch(coverSource, () => {
-  naturalRatio.value = 0;
-});
 watch(coverUrl, () => {
   imageFailed.value = false;
 });
@@ -284,13 +276,6 @@ function frostColor(value: string, adjustment: number): string {
 
 async function openPost(): Promise<void> {
   await createPost({ postId: post.post.post_id, title: title.value });
-}
-
-function handleCoverLoad(event: Event): void {
-  const image = event.currentTarget;
-  if (!(image instanceof HTMLImageElement)) return;
-  if (image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
-  naturalRatio.value = image.naturalWidth / image.naturalHeight;
 }
 
 function handleCoverError(): void {

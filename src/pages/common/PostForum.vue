@@ -761,7 +761,16 @@ async function fillPostListIfNeeded(): Promise<void> {
   if (isReq.value || posts.value.length === 0) return;
   if (isPostListFilled()) return;
   if (postRaw.value.isLast) {
-    if (blankRefreshUsed) return;
+    const scrollTop = window.scrollY || document.documentElement.scrollTop;
+    const gridBottom = postsGridEl.value?.getBoundingClientRect().bottom;
+    // 仅首屏整体确实未铺满时重试，避免最短列或滚动后的末页触发刷新
+    if (
+      scrollTop > 0 ||
+      blankRefreshUsed ||
+      gridBottom === undefined ||
+      gridBottom >= window.innerHeight * (1 - POST_BLANK_RATIO)
+    )
+      return;
     blankRefreshUsed = true;
     await freshPostData(true);
     return;
