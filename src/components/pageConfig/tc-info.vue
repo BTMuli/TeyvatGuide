@@ -63,7 +63,13 @@
           </button>
         </template>
       </TcInfoItem>
-      <TcInfoItem :icon="iconPlatform" :title="osPlatform" subtitle="系统平台" />
+      <TcInfoItem
+        :icon="iconPlatform"
+        :iconBadge="isMsStore ? '/platforms/other/microsoft-store.webp' : undefined"
+        :title="osPlatform"
+        iconBadgeAlt="Microsoft Store"
+        subtitle="系统平台"
+      />
       <TcInfoItem :title="osVersion" icon="mdi-monitor-dashboard" subtitle="系统版本" />
       <TcInfoItem
         :subtitle="`更新于${dbInfo.find((item) => item.key === 'appVersion')?.updated ?? ''}`"
@@ -86,6 +92,7 @@ import { commands } from "@skipperndt/plugin-machine-uid";
 import TGSqlite from "@Sql/index.js";
 import TSUserAchi from "@Sqlm/userAchi.js";
 import { app } from "@tauri-apps/api";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { platform, version } from "@tauri-apps/plugin-os";
 import TGBbs from "@utils/bbs/TGBbs.js";
@@ -101,6 +108,7 @@ const latestAchiVersion = TSUserAchi.getLatestAchiVersion();
 const osPlatform = platform();
 const osVersion = version();
 
+const isMsStore = ref<boolean>(false);
 const machineId = ref<string>("");
 const machineIdVisible = ref<boolean>(false);
 const machineIdDisplay = computed<string>(() =>
@@ -124,6 +132,15 @@ async function copyMachineId(): Promise<void> {
 function toggleMachineIdVisibility(): void {
   machineIdVisible.value = !machineIdVisible.value;
 }
+
+onMounted(async () => {
+  if (osPlatform !== "windows") return;
+  try {
+    isMsStore.value = await invoke<boolean>("is_msix");
+  } catch (error) {
+    await TGLogger.Warn(`[Config][Info] 检测 MS Store 来源失败: ${String(error)}`);
+  }
+});
 
 onMounted(async () => {
   versionApp.value = await app.getVersion();

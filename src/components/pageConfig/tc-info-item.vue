@@ -3,6 +3,9 @@
     <div :class="{ pad }" class="info-icon">
       <img v-if="!icon.startsWith('mdi-')" :src="icon" alt="" />
       <v-icon v-else :icon />
+      <span v-if="iconBadge" class="info-icon-badge">
+        <img :alt="iconBadgeAlt" :src="iconBadge" />
+      </span>
     </div>
     <div class="info-content">
       <span class="info-heading">
@@ -17,15 +20,29 @@
   </div>
 </template>
 <script lang="ts" setup>
+/**
+ * 信息项属性
+ * @since Beta v0.14.2
+ */
 type InfoItemProps = {
   pad?: boolean;
   title: string;
   subtitle: string;
   icon: string;
+  iconBadge?: string;
+  iconBadgeAlt?: string;
   append?: string;
 };
 
-const { title, subtitle, icon, append, pad = false } = defineProps<InfoItemProps>();
+const {
+  title,
+  subtitle,
+  icon,
+  iconBadge,
+  iconBadgeAlt = "",
+  append,
+  pad = false,
+} = defineProps<InfoItemProps>();
 </script>
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
@@ -50,6 +67,7 @@ const { title, subtitle, icon, append, pad = false } = defineProps<InfoItemProps
 }
 
 .info-icon {
+  position: relative;
   display: flex;
   overflow: hidden;
   width: 36px;
@@ -63,6 +81,21 @@ const { title, subtitle, icon, append, pad = false } = defineProps<InfoItemProps
   &.pad {
     padding: 4px;
   }
+}
+
+.info-icon-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 4px;
+  background: var(--box-bg-1);
 }
 
 .info-icon img {
