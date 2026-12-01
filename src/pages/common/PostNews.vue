@@ -228,7 +228,7 @@ function selectNewsType(value: unknown): void {
   if (route.params.type) {
     void router.replace({
       name: "资讯",
-      params: { gid: currentGid.value, type: "" },
+      params: { gid: currentGid.value, type: null },
       query: route.query,
       hash: route.hash,
     });

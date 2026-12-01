@@ -41,7 +41,7 @@
           <v-list :nav="true" class="side-list-menu sub" density="compact">
             <v-list-item
               :link="true"
-              :to="{ name: '资讯', params: { gid: newsGid, type: '' }, query: {} }"
+              :to="{ name: '资讯', params: { gid: newsGid, type: null }, query: {} }"
               class="side-item-menu"
               title="资讯"
             >
@@ -51,7 +51,7 @@
             </v-list-item>
             <v-list-item
               :link="true"
-              :to="{ name: '酒馆', params: { gid: '', forum: '' }, query: {} }"
+              :to="{ name: '酒馆', query: {} }"
               class="side-item-menu"
               title="帖子"
             >
