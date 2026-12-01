@@ -215,7 +215,7 @@ function observeCell(id: number, element: unknown): void {
 .card-wiki-grid {
   display: grid;
   justify-content: center;
-  padding: 12px 24px 0;
+  padding: 12px 0 0;
   margin: 0;
   gap: 16px 36px;
   grid-template-columns: repeat(auto-fit, min(140px, 100%));

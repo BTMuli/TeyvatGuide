@@ -254,20 +254,17 @@ function retryActive(): void {
 <style lang="scss" scoped>
 .gcg-collection {
   display: flex;
-  min-height: 360px;
+  min-width: 0;
+  min-height: 100%;
   flex-direction: column;
   color: var(--box-text-1);
   gap: 16px;
 }
 
-.gcg-panel {
-  min-height: 240px;
-}
-
 .gcg-card-grid {
   display: grid;
   justify-content: center;
-  padding: 12px 24px 0;
+  padding: 12px 0 0;
   margin: 0;
   gap: 16px 36px;
   grid-template-columns: repeat(auto-fit, min(140px, 100%));
@@ -280,8 +277,11 @@ function retryActive(): void {
 
 .gcg-back-grid {
   display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  justify-content: center;
+  padding: 12px 0 0;
+  margin: 0;
+  gap: 16px 36px;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 140px));
 }
 
 .gcg-back-tile {
@@ -331,12 +331,5 @@ function retryActive(): void {
   align-items: center;
   gap: 12px;
   text-align: center;
-}
-
-@media (width <= 600px) {
-  .gcg-back-grid {
-    gap: 8px;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  }
 }
 </style>

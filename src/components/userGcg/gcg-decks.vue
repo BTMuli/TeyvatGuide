@@ -12,6 +12,7 @@
 
   <TopOverlay
     v-model="showDeck"
+    class="gcg-deck-overlay"
     :showShare="false"
     :titleId
     closeAriaLabel="关闭牌组详情"
@@ -20,7 +21,9 @@
     topOffset="var(--v-layout-top, 0px)"
   >
     <template #header>
-      <h2 :id="titleId" class="gcg-deck-title">{{ currentDeck?.name || "牌组详情" }}</h2>
+      <h2 :id="titleId" :title="currentDeck?.name || '牌组详情'" class="gcg-deck-title">
+        {{ currentDeck?.name || "牌组详情" }}
+      </h2>
     </template>
     <div v-if="currentDeck" class="gcg-deck-detail">
       <p v-if="detailLoading" role="status">正在加载牌组详情…</p>
@@ -31,11 +34,7 @@
         <p v-if="group.cards.length === 0 && !detailLoading && !detailError">
           暂无{{ group.title }}
         </p>
-        <ul
-          v-else-if="group.cards.length > 0"
-          :class="{ 'action-cards': group.title === '行动牌' }"
-          class="gcg-deck-cards"
-        >
+        <ul v-else-if="group.cards.length > 0" class="gcg-deck-cards">
           <li v-for="card in group.cards" :key="card.id" @click="openCard(card)">
             <TwgCardTile :card showDetails @open-details="openCard(card)">
               <template v-if="card.num !== undefined" #detailsMeta>
@@ -174,11 +173,19 @@ async function copyShareCode(): Promise<void> {
 }
 
 .gcg-deck-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   align-items: flex-start;
   justify-content: center;
   gap: 16px;
+  grid-template-columns: repeat(auto-fit, min(240px, 100%));
+}
+
+.gcg-deck-overlay {
+  :deep(.tolp-header) {
+    min-height: 48px;
+    flex-shrink: 0;
+    padding: 4px 12px;
+  }
 }
 
 .gcg-deck-detail {
@@ -187,9 +194,15 @@ async function copyShareCode(): Promise<void> {
 }
 
 .gcg-deck-title {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
   font-family: var(--font-title);
   font-size: 20px;
   font-weight: normal;
+  line-height: 32px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gcg-deck-detail {
@@ -209,22 +222,6 @@ async function copyShareCode(): Promise<void> {
   li {
     min-width: 0;
     cursor: pointer;
-  }
-}
-
-.gcg-deck-cards.action-cards {
-  grid-template-columns: repeat(4, minmax(0, 140px));
-}
-
-@media (width <= 720px) {
-  .gcg-deck-cards.action-cards {
-    grid-template-columns: repeat(3, minmax(0, 140px));
-  }
-}
-
-@media (width <= 520px) {
-  .gcg-deck-cards.action-cards {
-    grid-template-columns: repeat(2, minmax(0, 140px));
   }
 }
 </style>

@@ -1,11 +1,11 @@
 <template>
-  <div v-if="loading" class="card-wiki-status" role="status">
+  <div v-if="isLoading" class="card-wiki-status" role="status">
     <v-progress-circular indeterminate size="24" />
     <p>正在加载卡牌…</p>
   </div>
   <div v-else-if="error" class="card-wiki-status" role="status">
     <p>{{ error }}</p>
-    <v-btn type="button" variant="outlined" @click="retry">重试</v-btn>
+    <v-btn :disabled="isLoading" type="button" variant="outlined" @click="retry">重试</v-btn>
   </div>
   <p v-else-if="cards.length === 0" class="card-wiki-status" role="status">暂无符合条件的卡牌</p>
   <template v-else>
@@ -21,17 +21,20 @@ import cardSquareReq from "@req/cardSquareReq.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 
-/** 图鉴筛选与搜索条件。 @since Beta v0.14.1 */
+/** 图鉴筛选与搜索条件。 @since Beta v0.14.2 */
 type GcgCatalogProps = {
   tab: TGApp.Game.CardSquare.CardTab;
   search: string;
   selection: TGApp.Game.CardSquare.CatalogSelection;
+  /** 父页面刷新序号。 @since Beta v0.14.2 */
+  revision: number;
 };
 
-const { tab, search, selection } = defineProps<GcgCatalogProps>();
+const { revision, search, selection, tab } = defineProps<GcgCatalogProps>();
 const filters = defineModel<TGApp.Game.CardSquare.Filters | undefined>("filters", {
   required: true,
 });
+const loading = defineModel<boolean>("loading", { required: true });
 const roles = shallowRef<Array<TGApp.Game.CardSquare.RoleCard>>([]);
 const actions = shallowRef<Array<TGApp.Game.CardSquare.ActionCard>>([]);
 const catalogLoading = ref<boolean>(true);
@@ -40,6 +43,7 @@ const actionLoading = ref<boolean>(false);
 const actionError = ref<string>("");
 const actionOpened = ref<boolean>(false);
 const actionRetry = ref<number>(0);
+let catalogRequestId = 0;
 const selectedCard = shallowRef<TGApp.Game.CardSquare.Card>();
 const showDetail = ref<boolean>(false);
 
@@ -63,11 +67,19 @@ const cards = computed<Array<TGApp.Game.CardSquare.Card>>(() => {
   if (!search) return filteredCards.value;
   return filteredCards.value.filter((card) => card.basic.name.toLocaleLowerCase().includes(search));
 });
-const loading = computed<boolean>(
+const isLoading = computed<boolean>(
   () => catalogLoading.value || (tab === "action" && actionLoading.value),
 );
 const error = computed<string>(
   () => catalogError.value || (tab === "action" ? actionError.value : ""),
+);
+
+watch(
+  isLoading,
+  (value) => {
+    loading.value = value;
+  },
+  { immediate: true },
 );
 
 onMounted(loadCatalog);
@@ -78,6 +90,11 @@ watch(
     if (value === "action") actionOpened.value = true;
   },
   { immediate: true },
+);
+
+watch(
+  () => revision,
+  () => void loadCatalog(),
 );
 
 watch([actionQuery, actionRetry], async ([query], _, onCleanup) => {
@@ -100,6 +117,7 @@ watch([actionQuery, actionRetry], async ([query], _, onCleanup) => {
 });
 
 async function loadCatalog(): Promise<void> {
+  const requestId = ++catalogRequestId;
   catalogLoading.value = true;
   catalogError.value = "";
   try {
@@ -107,12 +125,15 @@ async function loadCatalog(): Promise<void> {
       cardSquareReq.roles(),
       cardSquareReq.filters(),
     ]);
+    if (requestId !== catalogRequestId) return;
     roles.value = roleCards;
     filters.value = filterOptions;
   } catch (cause) {
-    catalogError.value = `加载卡牌图鉴失败：${TGHttps.getErrMsg(cause)}`;
+    if (requestId === catalogRequestId) {
+      catalogError.value = `加载卡牌图鉴失败：${TGHttps.getErrMsg(cause)}`;
+    }
   } finally {
-    catalogLoading.value = false;
+    if (requestId === catalogRequestId) catalogLoading.value = false;
   }
 }
 
