@@ -38,18 +38,20 @@ import Bili from "@Bili/index.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import TGHttps from "@utils/network/TGHttps.js";
-import { saveImgBlob } from "@utils/share/TGShare.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { onMounted, onUnmounted, ref, shallowRef } from "vue";
+
+import useImageObjectUrl from "@/hooks/useImageObjectUrl.js";
 
 type TpVideo = { insert: { video: string } };
 type TpVideoProps = { data: TpVideo };
 
 const props = defineProps<TpVideoProps>();
 const videoAspectRatio = ref<number>(16 / 9);
-const videoCover = ref<string>();
-const videoCoverLink = ref<string>();
+const imageUrl = useImageObjectUrl();
+const videoCover = imageUrl.url;
 const videoData = shallowRef<TGApp.Plugins.Bili.Video.ViewRes>();
+let alive: boolean = true;
 
 console.log("tpVideo", props.data.insert.video);
 
@@ -59,6 +61,7 @@ onMounted(async () => {
   const bvid = url.searchParams.get("bvid") ?? undefined;
   try {
     const viewResp = await Bili.video.view(aid, bvid);
+    if (!alive) return;
     videoData.value = viewResp.data;
   } catch (e) {
     const errMsg = TGHttps.getErrMsg(e);
@@ -71,14 +74,11 @@ onMounted(async () => {
   const meta = videoData.value.dimension;
   if (meta.width > meta.height) videoAspectRatio.value = meta.width / meta.height;
   else videoAspectRatio.value = meta.height / meta.width;
-  videoCoverLink.value = videoData.value.pic;
-  videoCover.value = await saveImgBlob(videoCoverLink.value);
+  await imageUrl.load(videoData.value.pic);
 });
 
 onUnmounted(() => {
-  if (videoCover.value && videoCover.value !== videoCoverLink.value) {
-    URL.revokeObjectURL(videoCover.value);
-  }
+  alive = false;
 });
 </script>
 <style lang="scss" scoped>

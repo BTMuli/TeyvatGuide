@@ -24,11 +24,12 @@
   />
 </template>
 <script lang="ts" setup>
-import { saveImgBlob } from "@utils/share/TGShare.js";
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, ref, useTemplateRef } from "vue";
 
 import type { TpImage } from "./tp-image.vue";
 import VpOverlayImage from "./vp-overlay-image.vue";
+
+import useImageObjectUrl from "@/hooks/useImageObjectUrl.js";
 
 /**
  * 自定义表情组件数据
@@ -47,7 +48,8 @@ type TpEmoticonProps = {
 
 const props = defineProps<TpEmoticonProps>();
 
-const localUrl = ref<string>();
+const imageUrl = useImageObjectUrl();
+const localUrl = imageUrl.url;
 const linkUrl = ref<string>(props.data.insert.custom_emoticon.url);
 const showOverlay = ref<boolean>(false);
 const bgColor = ref<string>("transparent");
@@ -72,11 +74,7 @@ console.log("tp-emoticon", props.data.insert.custom_emoticon);
 
 onMounted(async () => {
   linkUrl.value = props.data.insert.custom_emoticon.url;
-  localUrl.value = await saveImgBlob(linkUrl.value);
-});
-
-onUnmounted(() => {
-  if (localUrl.value && localUrl.value !== linkUrl.value) URL.revokeObjectURL(localUrl.value);
+  await imageUrl.load(linkUrl.value);
 });
 
 function getImageExt(): string {
@@ -86,10 +84,10 @@ function getImageExt(): string {
 
 async function handleEmoticonClick(): Promise<void> {
   if (loadErr.value) {
-    localUrl.value = undefined;
+    imageUrl.clear();
     await nextTick();
     linkUrl.value = props.data.insert.custom_emoticon.url;
-    localUrl.value = await saveImgBlob(linkUrl.value);
+    await imageUrl.load(linkUrl.value);
     loadErr.value = false;
     return;
   }

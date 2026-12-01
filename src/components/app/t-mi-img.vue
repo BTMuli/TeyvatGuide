@@ -6,9 +6,9 @@
 </template>
 <script lang="ts" setup>
 import useAppStore from "@store/app.js";
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { watch } from "vue";
 
-import { saveImgBlob } from "@/utils/share/TGShare.js";
+import useImageObjectUrl from "@/hooks/useImageObjectUrl.js";
 
 type TMiImgProps = {
   src: string;
@@ -23,40 +23,26 @@ const props = withDefaults(defineProps<TMiImgProps>(), { size: 25 });
 const emits = defineEmits<TMiImgEmits>();
 
 const appStore = useAppStore();
-const localUrl = ref<string>();
-const link = ref<string>(getRemoteLink());
+const imageUrl = useImageObjectUrl();
+const localUrl = imageUrl.url;
 
-onMounted(async () => {
-  if (!props.src) return;
-  if (!props.src.startsWith("http")) {
-    localUrl.value = props.src;
-    return;
-  }
-  link.value = getRemoteLink();
-  localUrl.value = await saveImgBlob(link.value);
-});
+watch(() => props.src, loadSource, { immediate: true });
 
 function getRemoteLink(): string {
   return props.ori ? props.src : appStore.getImageUrl(props.src);
 }
 
-watch(
-  () => props.src,
-  async () => {
-    if (!props.src) return;
-    if (localUrl.value && localUrl.value !== link.value) URL.revokeObjectURL(localUrl.value);
-    localUrl.value = undefined;
-    if (!props.src.startsWith("http")) localUrl.value = props.src;
-    else {
-      link.value = getRemoteLink();
-      localUrl.value = await saveImgBlob(link.value);
-    }
-  },
-);
-
-onUnmounted(() => {
-  if (localUrl.value && localUrl.value !== link.value) URL.revokeObjectURL(localUrl.value);
-});
+async function loadSource(): Promise<void> {
+  if (!props.src) {
+    imageUrl.clear();
+    return;
+  }
+  if (!props.src.startsWith("http")) {
+    imageUrl.set(props.src);
+    return;
+  }
+  await imageUrl.load(getRemoteLink());
+}
 </script>
 <style lang="scss" scoped>
 .progress {

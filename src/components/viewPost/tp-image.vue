@@ -29,11 +29,12 @@
 import showLoading from "@comp/func/loading.js";
 import useAppStore from "@store/app.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
-import { saveImgBlob } from "@utils/share/TGShare.js";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 
 import VpOverlayImage from "./vp-overlay-image.vue";
+
+import useImageObjectUrl from "@/hooks/useImageObjectUrl.js";
 
 export type TpImage = {
   insert: { image: string | TGApp.BBS.Post.Image };
@@ -52,8 +53,8 @@ const { imageQualityPercent } = storeToRefs(appStore);
 const props = defineProps<TpImageProps>();
 const showOverlay = ref<boolean>(false);
 
-const localUrl = ref<string>();
-const linkUrl = ref<string>("");
+const imageUrl = useImageObjectUrl();
+const localUrl = imageUrl.url;
 const bgColor = ref<string>("transparent");
 
 const oriUrl = ref<string>(miniImgUrl());
@@ -70,8 +71,7 @@ console.log("tp-image", props.data.insert.image, props.data.attributes);
 
 onMounted(async () => {
   oriUrl.value = miniImgUrl();
-  linkUrl.value = getLinkUrl();
-  localUrl.value = await saveImgBlob(linkUrl.value);
+  await imageUrl.load(getLinkUrl());
 });
 
 watch(
@@ -79,18 +79,16 @@ watch(
   async () => {
     if (!showOri.value) return;
     await showLoading.start("正在加载原图", oriUrl.value);
-    if (localUrl.value) URL.revokeObjectURL(localUrl.value);
-    const ext = getImageExt();
-    if (!["png", "jpg", "jpeg", "gif", "webp"].includes(ext.toLowerCase())) {
-      localUrl.value = await saveImgBlob(`${oriUrl.value}?format=jpg`);
-    } else localUrl.value = await saveImgBlob(oriUrl.value);
-    await showLoading.end();
+    try {
+      const ext = getImageExt();
+      if (!["png", "jpg", "jpeg", "gif", "webp"].includes(ext.toLowerCase())) {
+        await imageUrl.load(`${oriUrl.value}?format=jpg`);
+      } else await imageUrl.load(oriUrl.value);
+    } finally {
+      await showLoading.end();
+    }
   },
 );
-
-onUnmounted(() => {
-  if (localUrl.value && localUrl.value !== linkUrl.value) URL.revokeObjectURL(localUrl.value);
-});
 
 function miniImgUrl(): string {
   let url: string;
