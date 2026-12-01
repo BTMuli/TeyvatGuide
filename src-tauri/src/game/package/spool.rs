@@ -1,5 +1,5 @@
 //! 安装任务私有分片的生命周期、完成游标与磁盘回收。
-//! @since Beta v0.13.0
+//! @since Beta v0.14.2
 
 use crate::game::{
   installer,
@@ -19,7 +19,7 @@ struct ResidentSpoolFile {
 }
 
 /// 全新安装私有 spool 的增量记账。
-/// @since Beta v0.13.0
+/// @since Beta v0.14.2
 ///
 /// 每个资源证据落盘后立即扣减其对象消费者；乱序完成不会再被连续游标阻塞释放。
 /// `spool_bytes` 在 `from_disk` 时计入目录内全部普通文件，之后只对已知对象做加减，
@@ -32,6 +32,10 @@ pub(super) struct InstallSpoolTracker {
   /// 分片 id → 引用它的全部资源下标；释放时按“当前完成集合”实时判定，
   /// 避免“证据失效重做”的资源被当作已完成、其分片被提前释放。
   consumers: HashMap<String, Vec<usize>>,
+  /// 下载 cache_key → 计划中首个下载下标；重复 key 保持旧线性查找的首项语义。
+  /// 索引仅适用于构造 tracker 时的同一不可变计划。
+  /// @since Beta v0.14.2
+  download_index: HashMap<String, usize>,
   completed_count: usize,
   completed_bytes: u64,
   contiguous_cursor: usize,
@@ -51,13 +55,17 @@ pub(super) struct InstallCompletionSnapshot {
 
 impl InstallSpoolTracker {
   /// 从磁盘现状构建：一次扫描 spool 目录与共享缓存，之后只做增量更新。
-  /// @since Beta v0.13.0
+  /// @since Beta v0.14.2
   pub(super) fn from_disk(
     plan: &PersistedPlan,
     spool_root: &Path,
     shared_cache_root: &Path,
     completed_assets: HashSet<usize>,
   ) -> Self {
+    let mut download_index = HashMap::with_capacity(plan.downloads.len());
+    for (index, download) in plan.downloads.iter().enumerate() {
+      download_index.entry(download.cache_key.clone()).or_insert(index);
+    }
     let mut resident = HashMap::new();
     let mut spool_bytes = 0_u64;
     if let Ok(entries) = fs::read_dir(spool_root) {
@@ -75,7 +83,8 @@ impl InstallSpoolTracker {
           continue;
         }
         spool_bytes = spool_bytes.saturating_add(metadata.len());
-        if let Some(download) = plan.downloads.iter().find(|download| download.cache_key == name) {
+        if let Some(&download_index) = download_index.get(&name) {
+          let download = &plan.downloads[download_index];
           resident
             .insert(name, ResidentSpoolFile { id: download.id.clone(), bytes: metadata.len() });
         }
@@ -125,6 +134,7 @@ impl InstallSpoolTracker {
       resident,
       completed_assets,
       consumers,
+      download_index,
       completed_count,
       completed_bytes,
       contiguous_cursor,
@@ -261,7 +271,7 @@ impl InstallSpoolTracker {
 /// fs 探测与删除放在 `InstallSpoolTracker` 锁外执行，避免单个文件操作卡住时
 /// 让所有 tokio 工作线程排队等锁、导致整个下载流水线饿死。
 /// `preserve_chunks` 为真时先把分片转入共享缓存再清理 spool。
-/// @since Beta v0.13.0
+/// @since Beta v0.14.2
 fn release_spool_unneeded(
   tracker: &Arc<Mutex<InstallSpoolTracker>>,
   plan: &PersistedPlan,
@@ -284,11 +294,11 @@ fn release_spool_unneeded(
         // 避免“证据失效重做”资产的分片被提前删除导致组装时缓存复验失败。
         guard.releasable_file(&file.id) && sdk_key != Some(key.as_str())
       })
-      .map(|(key, file)| (key.clone(), file.id.clone()))
+      .map(|(key, file)| (key.clone(), file.id.clone(), guard.download_index.get(key).copied()))
       .collect::<Vec<_>>()
   };
   let mut released = 0_u64;
-  for (key, id) in candidates {
+  for (key, id, download_index) in candidates {
     let path = spool_root.join(&key);
     let metadata = match fs::symlink_metadata(&path) {
       Ok(metadata) => metadata,
@@ -316,7 +326,9 @@ fn release_spool_unneeded(
       continue;
     }
     if preserve_chunks {
-      let Some(download) = plan.downloads.iter().find(|download| download.cache_key == key) else {
+      let Some(download_index) =
+        download_index.filter(|download_index| *download_index < plan.downloads.len())
+      else {
         if fs::remove_file(&path).is_err() {
           continue;
         }
@@ -324,6 +336,7 @@ fn release_spool_unneeded(
         forget_released_spool_file(tracker, &key, &id);
         continue;
       };
+      let download = &plan.downloads[download_index];
       match installer::adopt_spool_chunk(shared_cache_root, spool_root, download, &plan.plan_id) {
         Ok(_) => {
           // adopt 成功或跳过（目标已存在/校验不符）后，确保 spool 残留文件被清理。
