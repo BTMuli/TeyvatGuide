@@ -91,7 +91,7 @@
             </div>
           </div>
           <span class="ucb-tab-time">
-            {{ item.startTime.slice(0, 10) }} ~ {{ item.endTime.slice(0, 10) }}
+            {{ formatPeriodRange(item) }}
           </span>
         </div>
       </v-tab>
@@ -108,7 +108,9 @@
             <div class="ucw-title">
               <span>{{ item.name }}</span>
               <div class="ucw-times">
-                <span>{{ item.startTime }} ~ {{ item.endTime }}</span>
+                <span>
+                  {{ formatPeriodTime(item.startTime) }} ~ {{ formatPeriodTime(item.endTime) }}
+                </span>
                 <span>更新于 {{ item.updated }}</span>
               </div>
             </div>
@@ -164,6 +166,7 @@ import TSUserChallenge from "@Sqlm/userChallenge.js";
 import useUserStore from "@store/user.js";
 import { getVersion } from "@tauri-apps/api/app";
 import { getRfAc } from "@utils/account/acUtils.js";
+import fmtUtil from "@utils/display/fmtUtil.js";
 import {
   maskUid,
   maskUidName,
@@ -192,6 +195,7 @@ const version = ref<string>();
 const userTab = ref<number>(0);
 const isRefresh = ref<boolean>(false);
 const showPopOverlay = ref<boolean>(false);
+const periodNow = ref<number>(Date.now());
 const uidCur = ref<string>();
 const uidList = shallowRef<Array<string>>();
 const localChallenge = shallowRef<Array<TGApp.Sqlite.Challenge.TableTrans>>([]);
@@ -225,20 +229,38 @@ const tocItems = computed<Array<FloatingTocItem>>(() => {
   }
   return items;
 });
-const currentPeriod = computed<TGApp.Sqlite.Challenge.TableTrans | undefined>(() => {
-  const now = Date.now();
-  const ongoing = localChallenge.value.find((item) => {
-    const start = Date.parse(item.startTime);
-    const end = Date.parse(item.endTime);
-    return !Number.isNaN(start) && !Number.isNaN(end) && now >= start && now <= end;
-  });
-  return ongoing ?? localChallenge.value[0];
+const currentPeriod = computed<TGApp.Sqlite.Challenge.TableTrans | undefined>(() =>
+  localChallenge.value.find((item) => {
+    // 旧记录没有来源时区，保留原日期展示，但不据此给榜单或分享标注当前期。
+    const start = parsePeriodTime(item.startTime);
+    const end = parsePeriodTime(item.endTime);
+    const now = periodNow.value;
+    return start !== undefined && end !== undefined && start < end && now >= start && now <= end;
+  }),
+);
+const periodRange = computed<string | undefined>(() =>
+  currentPeriod.value ? formatPeriodRange(currentPeriod.value) : undefined,
+);
+
+watch(showPopOverlay, (opened) => {
+  if (opened) periodNow.value = Date.now();
 });
-const periodRange = computed<string | undefined>(() => {
-  const item = currentPeriod.value;
-  if (!item) return undefined;
-  return `${item.startTime.slice(0, 10)} ~ ${item.endTime.slice(0, 10)}`;
-});
+
+function parsePeriodTime(value: string): number | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return undefined;
+  const date = new Date(value);
+  const time = date.getTime();
+  return Number.isFinite(time) && date.toISOString() === value ? time : undefined;
+}
+
+function formatPeriodTime(value: string): string {
+  const time = parsePeriodTime(value);
+  return time === undefined ? value : fmtUtil.dateTime(time);
+}
+
+function formatPeriodRange(item: TGApp.Sqlite.Challenge.TableTrans): string {
+  return `${formatPeriodTime(item.startTime).slice(0, 10)} ~ ${formatPeriodTime(item.endTime).slice(0, 10)}`;
+}
 const tabRecords = computed<Partial<Record<number, TabRecordView>>>(() => {
   const result: Partial<Record<number, TabRecordView>> = {};
   for (const item of localChallenge.value) {

@@ -1,6 +1,6 @@
 /**
  * 祈愿记录页的 UIGF 导入导出与数据维护。
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  */
 
 import showDialog from "@comp/func/dialog.js";
@@ -164,8 +164,8 @@ export function useGachaUigfFiles(deps: GachaUigfFilesDeps) {
   }
 
   /**
-   * 检测并补充遗漏的 itemId。
-   * @since Beta v0.13.0
+   * 补录旧导入或同步记录中缺失的道具 ID。
+   * @since Beta v0.14.2
    */
   async function checkData(): Promise<void> {
     let cnt = 0;
@@ -175,7 +175,7 @@ export function useGachaUigfFiles(deps: GachaUigfFilesDeps) {
       `UID:${maskUid(uidCur.value)}，共${gachaListCur.value.length}条祈愿数据`,
     );
     for (const data of gachaListCur.value) {
-      if (data.itemId === "") {
+      if (!data.itemId) {
         // TODO: 如果有名字重复的需要注意
         const find = AppCalendarData.find((i) => i.name === data.name);
         if (find) {

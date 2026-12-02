@@ -1,12 +1,16 @@
 {
   "$schema": "../../gen/schemas/desktop-schema.json",
   "identifier": "main-desktop",
-  "description": "Windows 与 macOS 主窗口定位、文件复制和元数据访问权限",
+  "description": "Windows 与 macOS 主窗口定位、文件访问、记录拉取和同步凭据管理权限",
   "platforms": ["windows", "macOS"],
   "windows": ["TeyvatGuide"],
   "permissions": [
     "core:window:allow-set-position",
     { "identifier": "fs:allow-copy-file", "allow": [{ "path": "**" }] },
-    { "identifier": "fs:allow-stat", "allow": [{ "path": "**" }] }
+    { "identifier": "fs:allow-stat", "allow": [{ "path": "**" }] },
+    "record-sync:allow-credential-status",
+    "record-sync:allow-forget-credential",
+    "record-sync:allow-pull",
+    "record-sync:allow-save-credential"
   ]
 }
