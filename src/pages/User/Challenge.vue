@@ -231,7 +231,7 @@ const tocItems = computed<Array<FloatingTocItem>>(() => {
 });
 const currentPeriod = computed<TGApp.Sqlite.Challenge.TableTrans | undefined>(() =>
   localChallenge.value.find((item) => {
-    // 旧记录没有来源时区，保留原日期展示，但不据此给榜单或分享标注当前期。
+    // 历史写入器保存本机时间；UTC 新记录保留绝对时刻，两者分别按原存储约定解析。
     const start = parsePeriodTime(item.startTime);
     const end = parsePeriodTime(item.endTime);
     const now = periodNow.value;
@@ -246,11 +246,19 @@ watch(showPopOverlay, (opened) => {
   if (opened) periodNow.value = Date.now();
 });
 
+/**
+ * 兼容 UTC 期次与历史写入器的本机时间格式，不推断或回写来源时区。
+ * @since Beta v0.14.2
+ */
 function parsePeriodTime(value: string): number | undefined {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return undefined;
-  const date = new Date(value);
+  const isUtc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value);
+  const isLocal = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value);
+  if (!isUtc && !isLocal) return undefined;
+  const date = new Date(isLocal ? value.replace(" ", "T") : value);
   const time = date.getTime();
-  return Number.isFinite(time) && date.toISOString() === value ? time : undefined;
+  if (!Number.isFinite(time)) return undefined;
+  const formatted = isUtc ? date.toISOString() : fmtUtil.dateTime(time);
+  return formatted === value ? time : undefined;
 }
 
 function formatPeriodTime(value: string): string {
