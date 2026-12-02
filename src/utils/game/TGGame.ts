@@ -1,6 +1,6 @@
 /**
  * 游戏文件相关功能
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 
 import showDialog from "@comp/func/dialog.js";
@@ -10,15 +10,7 @@ import passportReq from "@req/passportReq.js";
 import TSGameInstallation from "@Sqlm/gameInstallation.js";
 import { invoke } from "@tauri-apps/api/core";
 import { documentDir, resourceDir, sep } from "@tauri-apps/api/path";
-import {
-  exists,
-  mkdir,
-  readDir,
-  readFile,
-  readTextFile,
-  stat,
-  writeFile,
-} from "@tauri-apps/plugin-fs";
+import { exists, mkdir, readDir, readFile, readTextFile, writeFile } from "@tauri-apps/plugin-fs";
 import { platform } from "@tauri-apps/plugin-os";
 import {
   inspectGameInstallation,
@@ -46,8 +38,6 @@ export const YAE_GAME_VER: Readonly<string> = "7.2.0";
  */
 export const YAE_AVATAR_AVAILABLE: Readonly<boolean> =
   Number(yaeConf?.nativeConfig?.avatarCmdId) > 0;
-// Yae.Lib 5.5.0 更新时间
-const YAE_DLL_UPDATE_TIME = Date.parse("2026-08-26");
 
 /**
  * 从旧 gameDir 设置迁移当前游戏安装。
@@ -244,23 +234,30 @@ export async function isRunInAdmin(): Promise<boolean> {
 }
 
 /**
- * 尝试移动dll
- * @since Beta v0.12.3
+ * 同步 MSIX 资源中的 Yae DLL 到用户目录。
+ *
+ * 通过内容比较判断缓存是否需要更新，避免依赖文件修改时间。
+ * @since Beta v0.14.2
  * @returns 是否存在 YaeAchievementLib.dll
  */
 export async function tryCopyYae(): Promise<boolean> {
   const targetDir = `${await documentDir()}${sep()}TeyvatGuide`;
   const targetPath = `${targetDir}${sep()}YaeAchievementLib.dll`;
-  const check = await exists(targetPath);
-  if (check) {
-    const dllModifiedTime = (await stat(targetPath)).mtime?.getTime();
-    if (dllModifiedTime !== undefined && dllModifiedTime >= YAE_DLL_UPDATE_TIME) return true;
-  }
-  await mkdir(targetDir, { recursive: true });
   const srcDllPath = `${await resourceDir()}${sep()}resources${sep()}YaeAchievementLib.dll`;
   // MSIX 资源可能带有加密属性，copyFile 会尝试保留该属性并触发 Windows 错误 6000。
   // 只读取和写入 DLL 内容，避免将安装目录的加密属性复制到用户目录。
   const dllContent = await readFile(srcDllPath);
+  const check = await exists(targetPath);
+  if (check) {
+    const targetContent = await readFile(targetPath);
+    if (
+      targetContent.length === dllContent.length &&
+      targetContent.every((value, index) => value === dllContent[index])
+    ) {
+      return true;
+    }
+  }
+  await mkdir(targetDir, { recursive: true });
   await writeFile(targetPath, dllContent);
   const check2 = await exists(targetPath);
   if (!check2) {

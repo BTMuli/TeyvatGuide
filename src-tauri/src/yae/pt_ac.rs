@@ -1,14 +1,15 @@
 //! Yae 成就信息的 Protobuf 定义&解析
-//! @since Beta v0.8.9
+//! @since Beta v0.14.2
 #![cfg(target_os = "windows")]
 
 use crate::yae::read_conf;
 use prost::DecodeError;
 use prost::Message;
-use prost::encoding::{WireType, decode_key};
+use prost::bytes::Buf;
+use prost::encoding::{DecodeContext, WireType, decode_key, decode_varint, skip_field};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 
 #[allow(dead_code)]
 #[derive(Clone, PartialEq, Message, Serialize)]
@@ -121,7 +122,7 @@ pub struct UiafAchiItem {
 
 /// 从 Yae 导出的成就字节流解析出成就列表。
 ///
-/// @since Beta v0.8.9
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `bytes`: 成就信息的原始字节。
@@ -130,51 +131,86 @@ pub struct UiafAchiItem {
 /// - `Ok(Vec<UiafAchiItem>)`: 过滤掉 `status` 为 0 后的成就条目。
 /// - `Err(DecodeError)`: Protobuf 解码失败。
 pub fn parse_achi_list(bytes: &[u8]) -> Result<Vec<UiafAchiItem>, DecodeError> {
+  let id = read_conf("id") as u32;
+  let status = read_conf("status") as u32;
+  let total_progress = read_conf("totalProgress") as u32;
+  let current = read_conf("currentProgress") as u32;
+  let timestamp = read_conf("finishTimestamp") as u32;
   let mut cursor = Cursor::new(bytes);
   let mut dicts: Vec<HashMap<u32, u32>> = Vec::new();
+  let mut entry_errors = 0;
 
-  while let Ok((_, wire_type)) = decode_key(&mut cursor) {
-    if wire_type == WireType::LengthDelimited {
-      let len = prost::encoding::decode_varint(&mut cursor)? as usize;
-      let mut buf = vec![0u8; len];
-      if cursor.read_exact(&mut buf).is_err() {
-        continue;
-      }
+  while cursor.remaining() > 0 {
+    let (tag, wire_type) = decode_key(&mut cursor)?;
+    if wire_type != WireType::LengthDelimited {
+      skip_field(wire_type, tag, &mut cursor, DecodeContext::default())?;
+      continue;
+    }
 
-      let mut inner = Cursor::new(&buf);
-      let mut dict = HashMap::new();
+    let mut entry = Vec::new();
+    prost::encoding::bytes::merge(wire_type, &mut entry, &mut cursor, DecodeContext::default())?;
 
-      while let Ok((tag, wire_type)) = decode_key(&mut inner) {
-        if wire_type != WireType::Varint {
-          break;
-        }
-        let value = prost::encoding::decode_varint(&mut inner)? as u32;
-        dict.insert(tag, value);
+    match parse_achievement_entry(&entry, id, status, total_progress, current, timestamp) {
+      Ok(Some(dict)) => dicts.push(dict),
+      Ok(None) => {}
+      Err(_error) if entry_errors == 0 => {
+        // 奖励 ID 列表并非子消息，按上游约定最多容忍一次候选解码失败。
+        entry_errors += 1;
       }
-      // 输出 dict
-      // println!("{:?}", dict);
-      // dict 至少需要两个 key
-      if dict.len() > 2 {
-        dicts.push(dict)
-      }
+      Err(error) => return Err(error),
     }
   }
-
-  let _id = read_conf("id") as u32;
-  let _status = read_conf("status") as u32;
-  let _cur = read_conf("currentProgress") as u32;
-  let _ts = read_conf("finishTimestamp") as u32;
 
   let achievements = dicts
     .into_iter()
     .map(|d| UiafAchiItem {
-      id: d.get(&_id).copied().unwrap_or(0),
-      status: d.get(&_status).copied().unwrap_or(0),
-      current: d.get(&_cur).copied().unwrap_or(0),
-      timestamp: d.get(&_ts).copied().unwrap_or(0),
+      id: d.get(&id).copied().unwrap_or(0),
+      status: d.get(&status).copied().unwrap_or(0),
+      current: d.get(&current).copied().unwrap_or(0),
+      timestamp: d.get(&timestamp).copied().unwrap_or(0),
     })
     .filter(|a| a.status != 0)
     .collect();
 
   Ok(achievements)
+}
+
+/// 解析单个动态字段映射，跳过未知字段和非 varint 字段。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `bytes`: 单个顶层 length-delimited 字段的内容。
+/// - `id`: 成就 ID 字段编号。
+/// - `status`: 成就状态字段编号。
+/// - `total_progress`: 成就目标进度字段编号。
+/// - `current`: 当前进度字段编号。
+/// - `timestamp`: 完成时间字段编号。
+///
+/// # 返回
+/// 同时包含 ID、状态和目标进度字段时返回字段映射，否则返回 `None`。
+fn parse_achievement_entry(
+  bytes: &[u8],
+  id: u32,
+  status: u32,
+  total_progress: u32,
+  current: u32,
+  timestamp: u32,
+) -> Result<Option<HashMap<u32, u32>>, DecodeError> {
+  let valid_fields = [id, status, total_progress, current, timestamp];
+  let mut cursor = Cursor::new(bytes);
+  let mut dict = HashMap::new();
+  while cursor.remaining() > 0 {
+    let (field, wire_type) = decode_key(&mut cursor)?;
+    if wire_type != WireType::Varint || !valid_fields.contains(&field) {
+      skip_field(wire_type, field, &mut cursor, DecodeContext::default())?;
+      continue;
+    }
+    dict.insert(field, decode_varint(&mut cursor)? as u32);
+  }
+  if dict.contains_key(&id) && dict.contains_key(&status) && dict.contains_key(&total_progress) {
+    Ok(Some(dict))
+  } else {
+    Ok(None)
+  }
 }
