@@ -677,7 +677,7 @@ fn decode_row(table: &Table, row: &sqlx::sqlite::SqliteRow) -> Result<Map<String
   Ok(result)
 }
 
-/// 使用同一读取事务导出四表；超出上限时不返回部分结果。
+/// 使用同一读取事务导出四表；读取结束即释放事务，超出上限时不返回部分结果。
 /// @since Beta v0.14.2
 async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
   let mut tx = pool.begin().await.map_err(|_| DATABASE.to_string())?;
@@ -720,16 +720,22 @@ async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
   if total_rows == 0 {
     return Err(EMPTY.into());
   }
-  let serialized = {
-    let root = Map::from_iter([
-      ("version".into(), Value::from(version)),
-      ("tables".into(), Value::Object(tables)),
-    ]);
-    serde_json::to_string(&root).map_err(|_| DATABASE.to_string())?
-  };
-  // 不能上传本版本自身无法安全导入的快照，以免替换掉可用的远端快照。
-  validate_snapshot(&serialized)?;
+  // 四表已在同一事务中读取完毕；后续编码和业务校验不再持有数据库连接。
   tx.commit().await.map_err(|_| DATABASE.to_string())?;
+  let root = Value::Object(Map::from_iter([
+    ("version".into(), Value::from(version)),
+    ("tables".into(), Value::Object(tables)),
+  ]));
+  let serialized = serde_json::to_string(&root).map_err(|_| DATABASE.to_string())?;
+  if serialized.len() > MAX_SNAPSHOT_BYTES {
+    return Err(LIMIT.into());
+  }
+  // 直接消费已构造的值，不重新解析刚编码的外层 JSON；仍共用节点预算和业务校验。
+  let mut budget = DecodeBudget::new(MAX_SNAPSHOT_NODES, MAX_ROWS);
+  let root = StrictDecoder { budget: &mut budget, shape: JsonShape::Snapshot }
+    .deserialize(root)
+    .map_err(|_| budget.rejection.unwrap_or(INVALID).to_string())?;
+  decode_records(root, version, &mut budget)?;
   Ok(serialized)
 }
 
@@ -2837,6 +2843,41 @@ mod tests {
       Value::Array(entries) => entries.iter().map(count_fixture_nodes).sum::<usize>(),
       Value::Object(entries) => entries.values().map(count_fixture_nodes).sum::<usize>(),
       _ => 0,
+    }
+  }
+
+  /// 已构造值与外部 JSON 使用相同的三版本规则及整包节点、行数预算。
+  /// @since Beta v0.14.2
+  #[test]
+  fn constructed_snapshot_matches_wire_validation_and_budgets() {
+    for version in [SNAPSHOT_V1, SNAPSHOT_V2, SNAPSHOT_V3] {
+      let mut root: Value = serde_json::from_str(&snapshot(
+        vec![gacha("100", "123456789", "O'Brien")],
+        vec![abyss("123456789", 1)],
+        vec![combat("123456789", 1)],
+        vec![challenge("123456789", 1, "合成期次")],
+      ))
+      .unwrap();
+      root["version"] = json!(version);
+      let wire = root.to_string();
+      let mut nodes = count_fixture_nodes(&root);
+      for table in TABLES {
+        for row in root["tables"][table.name].as_array().unwrap() {
+          for column in table.columns.iter().filter(|column| column.kind == Kind::Json) {
+            let nested: Value = serde_json::from_str(row[column.name].as_str().unwrap()).unwrap();
+            nodes += count_fixture_nodes(&nested);
+          }
+        }
+      }
+      for (max_nodes, max_rows) in [(nodes - 1, 4), (nodes, 3), (nodes, 4)] {
+        let expected = validate_snapshot_with_limits(&wire, max_nodes, max_rows);
+        let mut budget = DecodeBudget::new(max_nodes, max_rows);
+        let decoded = StrictDecoder { budget: &mut budget, shape: JsonShape::Snapshot }
+          .deserialize(root.clone())
+          .map_err(|_| budget.rejection.unwrap_or(INVALID).to_string());
+        let actual = decoded.and_then(|value| decode_records(value, version, &mut budget));
+        assert_eq!(actual, expected, "version={version}, nodes={max_nodes}, rows={max_rows}");
+      }
     }
   }
 
