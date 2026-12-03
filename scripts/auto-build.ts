@@ -1,6 +1,6 @@
 /**
  * 本地构建脚本
- * @since Beta v0.10.1
+ * @since Beta v0.14.2
  */
 import { resolve } from "path";
 import { fileURLToPath } from "node:url";
@@ -21,8 +21,11 @@ console.log(`📌 App version: ${appVersion}`);
 
 // 解析命令行参数
 const args = process.argv.slice(2);
-const skipUpload = args.includes("su");
-const buildArgs = args.filter((arg) => arg !== "su");
+const isLocalBuild = args.includes("--local");
+const skipUpload =
+  isLocalBuild || args.includes("su") || process.env.TG_SKIP_SENTRY_UPLOAD === "true";
+const buildArgs = args.filter((arg) => arg !== "su" && arg !== "--local");
+console.log(`🍄 LocalBuild:${isLocalBuild}`);
 console.log(`🍄 SkipUpload:${skipUpload}`);
 
 // 获取提交哈希
@@ -45,7 +48,19 @@ writeFileSync(envPath, stringify(envRead), "utf-8");
 console.log("✅ .env.production updated!");
 
 // 执行 pnpm build
-execSync(`pnpm tauri build ${buildArgs.join(" ")}`, { stdio: "inherit" });
+const buildEnv = {
+  ...process.env,
+  VITE_SENTRY_RELEASE: release,
+  ...(skipUpload ? { TG_SKIP_SENTRY_UPLOAD: "true" } : {}),
+  ...(isLocalBuild
+    ? {
+        CARGO_PROFILE_RELEASE_DEBUG: "1",
+        CARGO_PROFILE_RELEASE_INCREMENTAL: "true",
+        CARGO_TARGET_DIR: resolve(__dirname, "../src-tauri/target/local"),
+      }
+    : {}),
+};
+execSync(`pnpm tauri build ${buildArgs.join(" ")}`, { env: buildEnv, stdio: "inherit" });
 
 // 上传pdb
 if (isGitHubActions) {
@@ -61,21 +76,10 @@ if (skipUpload || platform !== "win32") process.exit();
 const pdbGlob = "src-tauri/target/release/TeyvatGuide.pdb";
 try {
   console.log(`📦 Uploading PDBs from ${pdbGlob}...`);
-  execSync(`sentry-cli releases new "${release}"`, { stdio: "inherit" });
   execSync(`sentry-cli debug-files upload --include-sources src-tauri/src ${pdbGlob}`, {
     stdio: "inherit",
   });
   console.log("✅ PDB upload complete!");
-  const distDir = resolve(__dirname, "../dist");
-  if (!isGitHubActions) {
-    execSync(
-      `sentry-cli sourcemaps upload -r "${release}" "${distDir}" --rewrite --url-prefix "~/"`,
-      { stdio: "inherit" },
-    );
-    console.log("✅ Frontend sourcemaps upload complete!");
-  }
-  execSync(`sentry-cli releases finalize "${release}"`, { stdio: "inherit" });
-  console.log("🎉 Sentry release finalized!");
 } catch (err) {
   console.error("❌ Failed to upload PDBs:", err);
   process.exit(1);

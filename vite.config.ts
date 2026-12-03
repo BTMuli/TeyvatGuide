@@ -1,6 +1,6 @@
 /**
  * vite 配置文件
- * @since Beta v0.10.1
+ * @since Beta v0.14.2
  */
 
 import { sentryVitePlugin } from "@sentry/vite-plugin";
@@ -27,6 +27,7 @@ export default defineConfig({
       org: "teyvat-guide",
       project: "teyvat-guide",
       authToken: process.env.SENTRY_AUTH_TOKEN ?? "",
+      disable: process.env.TG_SKIP_SENTRY_UPLOAD === "true",
       release: {
         name: sentryRelease,
         setCommits: { auto: true },
@@ -59,6 +60,7 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 8192,
+    reportCompressedSize: false,
     sourcemap: true,
   },
   css: {
