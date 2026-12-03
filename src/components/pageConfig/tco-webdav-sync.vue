@@ -14,7 +14,9 @@
 
     <div class="sync-content">
       <p class="sync-description">
-        <span v-if="isWindows">上传本机的原神祈愿、深渊、剧诗与危战记录，不含颂愿或登录信息。</span>
+        <span v-if="syncAvailable"
+          >上传本机的原神祈愿、深渊、剧诗与危战记录，不含颂愿或登录信息。</span
+        >
         拉取只导入本机缺少的祈愿与高难记录，不覆盖冲突，也不同步删除。
       </p>
       <v-text-field
@@ -167,14 +169,14 @@
       <v-btn
         :disabled="busy || waitingForSavedPassword"
         :loading="busyOperation === 'pull'"
-        :variant="isWindows ? 'outlined' : 'flat'"
+        :variant="syncAvailable ? 'outlined' : 'flat'"
         type="button"
         @click="sync('pull')"
       >
         拉取记录
       </v-btn>
       <v-btn
-        v-if="isWindows"
+        v-if="syncAvailable"
         :disabled="busy || waitingForSavedPassword"
         :loading="busyOperation === 'publish'"
         type="button"
@@ -320,7 +322,7 @@ const HistoryIdLabel = "历史快照 ID（仅拉取，可选）";
 const visible = defineModel<boolean>({ default: false });
 const titleId = useId();
 const conflictDetailsId = useId();
-const isWindows = computed<boolean>(() => platform() === "windows");
+const syncAvailable = computed<boolean>(() => ["windows", "macos"].includes(platform()));
 const appStore = useAppStore();
 const address = ref<string>(localStorage.getItem(AddressKey) ?? "");
 const username = ref<string>(localStorage.getItem(UsernameKey) ?? "");
@@ -648,7 +650,7 @@ function showPublishOutcome(outcome: PublishOutcome): void {
 }
 
 async function checkPublish(): Promise<void> {
-  if (!visible.value || !isWindows.value || busy.value || waitingForSavedPassword.value) return;
+  if (!visible.value || !syncAvailable.value || busy.value || waitingForSavedPassword.value) return;
   const snapshotId = publishedId.value;
   if (!snapshotId || !confirmationPending.value) return;
   const connection = getSyncConnection();
@@ -683,12 +685,7 @@ async function checkPublish(): Promise<void> {
  * @param operation - 同步操作方向
  */
 async function sync(operation: SyncOperation): Promise<void> {
-  if (
-    !visible.value ||
-    busy.value ||
-    waitingForSavedPassword.value ||
-    (operation === "publish" && !isWindows.value)
-  ) {
+  if (!visible.value || busy.value || waitingForSavedPassword.value || !syncAvailable.value) {
     return;
   }
   const connection = getSyncConnection();
@@ -708,7 +705,7 @@ async function sync(operation: SyncOperation): Promise<void> {
   try {
     if (operation === "publish") {
       const confirmed = await showDialog.checkF({
-        title: "上传 Windows 记录？",
+        title: "上传本机记录？",
         text: "游戏 UID 和记录会保存到你指定的 WebDAV 目录。",
         confirmLabel: "确定",
       });

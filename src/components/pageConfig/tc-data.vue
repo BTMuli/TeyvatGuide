@@ -24,7 +24,7 @@
     </TcConfigItem>
     <TcConfigItem
       v-if="syncAvailable"
-      subtitle="祈愿与高难记录：Windows 可上传，Windows 和 macOS 可拉取"
+      subtitle="通过 WebDAV 上传或拉取祈愿与高难记录"
       title="跨设备同步"
       icon="mdi-cloud-sync-outline"
       @activate="showSync = true"

@@ -9,8 +9,8 @@ kebab-case，并保持一致；`windows` 中的值仍使用实际窗口标签。
 | [windows/sub-window.json](windows/sub-window.json)               | `Sub_window`                | Windows、macOS、Linux | 帖子、公告等子窗口                     |
 | [windows/dev-json-window.json](windows/dev-json-window.json)     | `Dev_JSON`                  | Windows、macOS、Linux | JSON 查看窗口                          |
 | [windows/mhy-client-window.json](windows/mhy-client-window.json) | `mhy_client`                | Windows、macOS、Linux | 米游社客户端及其受信远程来源           |
-| [platforms/main-desktop.json](platforms/main-desktop.json)       | `TeyvatGuide`               | Windows、macOS        | 窗口定位、文件访问、记录拉取和凭据管理 |
-| [platforms/main-windows.json](platforms/main-windows.json)       | `TeyvatGuide`               | Windows               | Yae DLL 读取、记录发布和核对           |
+| [platforms/main-desktop.json](platforms/main-desktop.json)       | `TeyvatGuide`               | Windows、macOS        | 窗口定位、文件访问、记录同步和凭据管理 |
+| [platforms/main-windows.json](platforms/main-windows.json)       | `TeyvatGuide`               | Windows               | Yae DLL 资源读取                       |
 | [platforms/clipboard-macos.json](platforms/clipboard-macos.json) | `TeyvatGuide`、`Sub_window` | macOS                 | 图片剪贴板写入                         |
 
 所有 capability 都在 [tauri.conf.json](../tauri.conf.json) 的 `app.security.capabilities` 中显式启用，

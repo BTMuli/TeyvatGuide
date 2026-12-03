@@ -31,7 +31,7 @@ struct Connection {
   unsafe_http: bool,
 }
 
-/// 仅 Windows 可发布或核对发布，Windows 和 macOS 可拉取或操作本机凭据。
+/// Windows 和 macOS 主窗口支持发布、核对、拉取和本机凭据操作。
 /// @since Beta v0.14.2
 #[derive(Clone, Copy)]
 enum SyncAction {
@@ -46,7 +46,7 @@ enum SyncAction {
 fn permits_sync(os: &str, window_label: &str, action: SyncAction) -> bool {
   window_label == "TeyvatGuide"
     && match action {
-      SyncAction::Publish | SyncAction::CheckPublish => os == "windows",
+      SyncAction::Publish | SyncAction::CheckPublish => matches!(os, "windows" | "macos"),
       SyncAction::Pull | SyncAction::Credential => matches!(os, "windows" | "macos"),
     }
 }
@@ -144,7 +144,7 @@ async fn resolve_password<R: Runtime>(
   credential_task(move || sync_credentials::load(&path, &address, &username, unsafe_http)).await
 }
 
-/// Windows 主窗口发布；从连接预检到返回已验证的发布结果，整段操作互斥。
+/// Windows 和 macOS 主窗口发布；从连接预检到返回已验证的发布结果，整段操作互斥。
 /// @since Beta v0.14.2
 #[tauri::command]
 async fn publish<R: Runtime>(
@@ -153,7 +153,7 @@ async fn publish<R: Runtime>(
   connection: Connection,
 ) -> Result<PublishOutcome, String> {
   if !permits_sync(std::env::consts::OS, window.label(), SyncAction::Publish) {
-    return Err("SYNC_NOT_ALLOWED：只允许在 Windows 主窗口上传记录".into());
+    return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口上传记录".into());
   }
   let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
   let password = resolve_password(
@@ -175,7 +175,7 @@ async fn publish<R: Runtime>(
   .await
 }
 
-/// Windows 主窗口只读核对发布；沿用同步互斥锁和连接授权，不操作数据库。
+/// Windows 和 macOS 主窗口只读核对发布；沿用同步互斥锁和连接授权，不操作数据库。
 /// @since Beta v0.14.2
 #[tauri::command]
 async fn check_publish<R: Runtime>(
@@ -184,7 +184,7 @@ async fn check_publish<R: Runtime>(
   snapshot_id: String,
 ) -> Result<PublishCheck, String> {
   if !permits_sync(std::env::consts::OS, window.label(), SyncAction::CheckPublish) {
-    return Err("SYNC_NOT_ALLOWED：只允许在 Windows 主窗口核对发布结果".into());
+    return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口核对发布结果".into());
   }
   let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
   let password = resolve_password(
@@ -258,13 +258,13 @@ pub(crate) fn init<R: Runtime>() -> plugin::TauriPlugin<R> {
 mod tests {
   use super::*;
 
-  /// 核对与发布仅限 Windows 主窗口，拉取与凭据边界保持不变。
+  /// Windows 和 macOS 主窗口均可双向同步，其他平台和子窗口仍不可调用。
   /// @since Beta v0.14.2
   #[test]
   fn sync_actions_keep_the_platform_and_window_boundary() {
     for (os, publish, pull) in [
       ("windows", true, true),
-      ("macos", false, true),
+      ("macos", true, true),
       ("linux", false, false),
       ("android", false, false),
       ("ios", false, false),
