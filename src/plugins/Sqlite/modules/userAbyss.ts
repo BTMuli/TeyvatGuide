@@ -1,6 +1,6 @@
 /**
  * Sqlite-用户深渊模块
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  */
 
 import { path } from "@tauri-apps/api";
@@ -13,49 +13,66 @@ import { transCharacterData, transFloorData } from "../utils/transAbyssData.js";
 
 /**
  * 直接插入数据
- * @since Beta v0.6.8
+ * @since Beta v0.14.2
  * @param tableData - 数据
- * @returns sql
+ * @returns SQL 语句与参数
  */
-function getRestoreSql(tableData: TGApp.Sqlite.Abyss.TableTrans): string {
+function getRestoreSql(tableData: TGApp.Sqlite.Abyss.TableTrans): TGApp.App.Sqlite.SqlStatement {
   const data = data2Raw(tableData);
   const timeNow = fmtUtil.dateTime(new Date().getTime());
-  return `
+  return {
+    query: `
       INSERT INTO SpiralAbyss (uid, id, startTime, endTime, totalBattleTimes, totalWinTimes,
                                maxFloor, totalStar, isUnlock, revealRank, defeatRank, damageRank,
                                takeDamageRank, normalSkillRank, energySkillRank, floors, updated)
-      VALUES ('${data.uid}', ${data.id}, '${data.startTime}', '${data.endTime}', ${data.totalBattleTimes},
-              ${data.totalWinTimes}, '${data.maxFloor}', ${data.totalStar},
-              ${data.isUnlock}, '${data.revealRank}', '${data.defeatRank}', '${data.damageRank}',
-              '${data.takeDamageRank}', '${data.normalSkillRank}', '${data.energySkillRank}', '${data.floors}',
-              '${timeNow}')
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       ON CONFLICT(uid, id) DO UPDATE
-          SET startTime        = '${data.startTime}',
-              endTime          = '${data.endTime}',
-              totalBattleTimes = ${data.totalBattleTimes},
-              totalWinTimes    = ${data.totalWinTimes},
-              maxFloor         = '${data.maxFloor}',
-              totalStar        = ${data.totalStar},
-              isUnlock         = ${data.isUnlock},
-              revealRank       = '${data.revealRank}',
-              defeatRank       = '${data.defeatRank}',
-              damageRank       = '${data.damageRank}',
-              takeDamageRank   = '${data.takeDamageRank}',
-              normalSkillRank  = '${data.normalSkillRank}',
-              energySkillRank  = '${data.energySkillRank}',
-              floors           = '${data.floors}',
-              updated          = '${timeNow}';
-  `;
+          SET startTime        = $3,
+              endTime          = $4,
+              totalBattleTimes = $5,
+              totalWinTimes    = $6,
+              maxFloor         = $7,
+              totalStar        = $8,
+              isUnlock         = $9,
+              revealRank       = $10,
+              defeatRank       = $11,
+              damageRank       = $12,
+              takeDamageRank   = $13,
+              normalSkillRank  = $14,
+              energySkillRank  = $15,
+              floors           = $16,
+              updated          = $17;
+  `,
+    values: [
+      data.uid,
+      data.id,
+      data.startTime,
+      data.endTime,
+      data.totalBattleTimes,
+      data.totalWinTimes,
+      data.maxFloor,
+      data.totalStar,
+      data.isUnlock,
+      data.revealRank,
+      data.defeatRank,
+      data.damageRank,
+      data.takeDamageRank,
+      data.normalSkillRank,
+      data.energySkillRank,
+      data.floors,
+      timeNow,
+    ],
+  };
 }
 
 /**
  * 获取深渊数据的插入更新Sql
- * @since Beta v0.8.6
+ * @since Beta v0.14.2
  * @param uid - 用户UID
  * @param data -深渊数据
- * @returns sql
+ * @returns SQL 语句与参数
  */
-function getInsertSql(uid: string, data: TGApp.Game.Abyss.FullData): string {
+function getInsertSql(uid: string, data: TGApp.Game.Abyss.FullData): TGApp.App.Sqlite.SqlStatement {
   const startTime = fmtUtil.dateTime(Number(data.start_time) * 1000);
   const endTime = fmtUtil.dateTime(Number(data.end_time) * 1000);
   const isUnlock = data.is_unlock ? 1 : 0;
@@ -68,32 +85,51 @@ function getInsertSql(uid: string, data: TGApp.Game.Abyss.FullData): string {
   const floors = transFloorData(data.floors);
   const skippedFloor = data.skipped_floor ?? "";
   const timeNow = fmtUtil.dateTime(new Date().getTime());
-  return `
+  return {
+    query: `
       INSERT INTO SpiralAbyss (uid, id, startTime, endTime, totalBattleTimes, totalWinTimes, maxFloor,
                                totalStar, isUnlock, revealRank, defeatRank, damageRank, takeDamageRank,
                                normalSkillRank, energySkillRank, floors, skippedFloor, updated)
-      VALUES ('${uid}', ${data.schedule_id}, '${startTime}', '${endTime}', ${data.total_battle_times},
-              ${data.total_win_times}, '${data.max_floor}', ${data.total_star}, ${isUnlock},
-              '${revealRank}', '${defeatRank}', '${damageRank}', '${takeDamageRank}', '${normalSkillRank}',
-              '${energySkillRank}', '${floors}', '${skippedFloor}', '${timeNow}')
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
       ON CONFLICT(uid, id) DO UPDATE
-          SET startTime        = '${startTime}',
-              endTime          = '${endTime}',
-              totalBattleTimes = ${data.total_battle_times},
-              totalWinTimes    = ${data.total_win_times},
-              maxFloor         = '${data.max_floor}',
-              totalStar        = ${data.total_star},
-              isUnlock         = ${isUnlock},
-              revealRank       = '${revealRank}',
-              defeatRank       = '${defeatRank}',
-              damageRank       = '${damageRank}',
-              takeDamageRank   = '${takeDamageRank}',
-              normalSkillRank  = '${normalSkillRank}',
-              energySkillRank  = '${energySkillRank}',
-              floors           = '${floors}',
-              skippedFloor     = '${skippedFloor}',
-              updated          = '${timeNow}';
-  `;
+          SET startTime        = $3,
+              endTime          = $4,
+              totalBattleTimes = $5,
+              totalWinTimes    = $6,
+              maxFloor         = $7,
+              totalStar        = $8,
+              isUnlock         = $9,
+              revealRank       = $10,
+              defeatRank       = $11,
+              damageRank       = $12,
+              takeDamageRank   = $13,
+              normalSkillRank  = $14,
+              energySkillRank  = $15,
+              floors           = $16,
+              skippedFloor     = $17,
+              updated          = $18;
+  `,
+    values: [
+      uid,
+      data.schedule_id,
+      startTime,
+      endTime,
+      data.total_battle_times,
+      data.total_win_times,
+      data.max_floor,
+      data.total_star,
+      isUnlock,
+      revealRank,
+      defeatRank,
+      damageRank,
+      takeDamageRank,
+      normalSkillRank,
+      energySkillRank,
+      floors,
+      skippedFloor,
+      timeNow,
+    ],
+  };
 }
 
 /**
@@ -190,14 +226,15 @@ async function getAbyss(uid?: string): Promise<Array<TGApp.Sqlite.Abyss.TableTra
 
 /**
  * 保存深渊数据
- * @since Beta v0.6.0
+ * @since Beta v0.14.2
  * @param uid - 游戏UID
  * @param data - 深渊数据
  * @returns 无返回值
  */
 async function saveAbyss(uid: string, data: TGApp.Game.Abyss.FullData): Promise<void> {
   const db = await TGSqlite.getDB();
-  await db.execute(getInsertSql(uid, data));
+  const statement = getInsertSql(uid, data);
+  await db.execute(statement.query, statement.values);
 }
 
 /**
@@ -228,7 +265,7 @@ async function backupAbyss(dir: string): Promise<void> {
 
 /**
  * 恢复深渊数据
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  * @param dir - 备份文件目录
  * @returns 是否恢复成功
  */
@@ -241,7 +278,8 @@ async function restoreAbyss(dir: string): Promise<boolean> {
     );
     const db = await TGSqlite.getDB();
     for (const abyss of data) {
-      await db.execute(getRestoreSql(abyss));
+      const statement = getRestoreSql(abyss);
+      await db.execute(statement.query, statement.values);
     }
     return true;
   } catch (e) {

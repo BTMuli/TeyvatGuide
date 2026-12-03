@@ -1347,12 +1347,6 @@ fn safe_image(value: &Value) -> bool {
     && path.strip_prefix("upload/static-resource/").is_some_and(dated_image_path)
 }
 
-/// 深渊与剧诗的旧备份恢复会拼接单引号 SQL，故这些字段不能携带 SQL 分隔符。
-/// @since Beta v0.14.2
-fn legacy_backup_text(value: &Value) -> bool {
-  value.as_str().is_some_and(|s| !s.contains('\'')) && safe_text(value)
-}
-
 /// 约束数组大小并验证所有成员。
 /// @since Beta v0.14.2
 fn array(value: &Value, validate: impl FnMut(&Value) -> bool) -> bool {
@@ -1409,7 +1403,7 @@ fn abyss_monster(value: &Value) -> bool {
   let Some(o) = object(value, &["name", "icon", "level"], &[]) else {
     return false;
   };
-  legacy_backup_text(&o["name"]) && safe_image(&o["icon"]) && number(&o["level"], 1_000)
+  safe_text(&o["name"]) && safe_image(&o["icon"]) && number(&o["level"], 1_000)
 }
 
 /// 验证深渊战斗详情和可选历史怪物字段。
@@ -1450,7 +1444,7 @@ fn abyss_floor(value: &Value) -> bool {
     && number(&o["maxStar"], 36)
     && o["winStar"].as_f64() <= o["maxStar"].as_f64()
     && array(&o["levels"], abyss_level)
-    && o.get("buff").is_none_or(|v| array(v, legacy_backup_text))
+    && o.get("buff").is_none_or(|v| array(v, safe_text))
 }
 
 /// v2 保留危战 v1 的对象形状；只有用时的数值规则随快照版本变化。
@@ -1749,7 +1743,7 @@ impl ChallengeV1Rule {
         return Self::validate_array(value, |item| {
           if version != SNAPSHOT_V3 || !item.is_string() {
             Self::Text.validate(item, version)
-          } else if marked_game_text(item, true, false) {
+          } else if marked_game_text(item, true) {
             Ok(())
           } else {
             Err(ChallengeV1Issue::at_value(Reason::TextPolicy, item))
@@ -1799,8 +1793,8 @@ fn combat_avatar(value: &Value) -> bool {
   };
   number(&o["avatar_id"], 1_000_000_000)
     && number(&o["avatar_type"], 3)
-    && legacy_backup_text(&o["name"])
-    && legacy_backup_text(&o["element"])
+    && safe_text(&o["name"])
+    && safe_text(&o["element"])
     && safe_image(&o["image"])
     && number(&o["level"], 1_000)
     && number(&o["rarity"], 5)
@@ -1814,7 +1808,7 @@ fn combat_avatar_mini(value: &Value, version: u64) -> bool {
   };
   number(&o["avatar_id"], 1_000_000_000)
     && v3_optional_field(o.get("avatar_icon"), version, safe_image)
-    && (legacy_backup_text(&o["value"]) || number(&o["value"], 1_000_000_000))
+    && (safe_text(&o["value"]) || number(&o["value"], 1_000_000_000))
     && o.get("rarity").is_none_or(|v| number(v, 5))
 }
 
@@ -1855,7 +1849,7 @@ fn combat_card(value: &Value, version: u64) -> bool {
     return false;
   };
   safe_image(&o["icon"])
-    && legacy_backup_text(&o["name"])
+    && safe_text(&o["name"])
     && v3_optional_field(o.get("desc"), version, |v| combat_display_text(v, version))
     && v3_optional_field(o.get("is_enhanced"), version, Value::is_boolean)
     && number(&o["id"], 1_000_000_000)
@@ -1869,7 +1863,7 @@ fn combat_effect(value: &Value, version: u64) -> bool {
   };
   safe_image(&o["icon"])
     && combat_display_text(&o["name"], version)
-    && marked_game_text(&o["desc"], version == SNAPSHOT_V3, true)
+    && marked_game_text(&o["desc"], version == SNAPSHOT_V3)
     && o.get("links").is_none_or(combat_effect_links)
 }
 
@@ -1884,30 +1878,23 @@ fn combat_effect_links(value: &Value) -> bool {
         && key.len() <= 20
         && key.bytes().all(|byte| byte.is_ascii_digit())
         && number(&link["id"], 1_000_000_000)
-        && legacy_backup_text(&link["name"])
-        && legacy_backup_text(&link["desc"])
+        && safe_text(&link["name"])
+        && safe_text(&link["desc"])
     })
 }
 
 /// v3 新增已知展示位置的词条，旧版仍用原文本检查。
 /// @since Beta v0.14.2
 fn combat_display_text(value: &Value, version: u64) -> bool {
-  if version == SNAPSHOT_V3 {
-    marked_game_text(value, true, true)
-  } else {
-    legacy_backup_text(value)
-  }
+  if version == SNAPSHOT_V3 { marked_game_text(value, true) } else { safe_text(value) }
 }
 
-/// 仅允许成对的游戏词条；其余字符按颜色规则及旧备份对应的单引号限制检查。
+/// 仅允许成对的游戏词条；其余字符按颜色规则检查，SQL 值由写入器参数绑定。
 /// @since Beta v0.14.2
-fn marked_game_text(value: &Value, short_colors: bool, legacy_sql: bool) -> bool {
+fn marked_game_text(value: &Value, short_colors: bool) -> bool {
   let Some(text) = value.as_str().filter(|text| text.len() <= 16 * 1024) else {
     return false;
   };
-  if legacy_sql && text.contains('\'') {
-    return false;
-  }
   if !text.contains('{') {
     return game_color_text(value, short_colors);
   }
@@ -1949,7 +1936,7 @@ fn combat_buff(value: &Value, version: u64) -> bool {
   let Some(o) = object(value, &["name", "icon", "level", "level_effect"], &[]) else {
     return false;
   };
-  legacy_backup_text(&o["name"])
+  safe_text(&o["name"])
     && safe_image(&o["icon"])
     && number(&o["level"], 1_000)
     && array(&o["level_effect"], |effect| combat_effect(effect, version))
@@ -1975,7 +1962,7 @@ fn combat_enemy(value: &Value) -> bool {
   let Some(o) = object(value, &["name", "icon", "level"], &[]) else {
     return false;
   };
-  legacy_backup_text(&o["name"]) && safe_image(&o["icon"]) && number(&o["level"], 1_000)
+  safe_text(&o["name"]) && safe_image(&o["icon"]) && number(&o["level"], 1_000)
 }
 
 /// 验证游戏日期结构。
@@ -2414,9 +2401,9 @@ fn validate_record(
       {
         check(number(&row[field], max), field, "数值范围不受支持")?;
       }
-      check(legacy_backup_text(&row["maxFloor"]), "maxFloor", "文本格式不受支持")?;
+      check(safe_text(&row["maxFloor"]), "maxFloor", "文本格式不受支持")?;
       check(
-        row["skippedFloor"].is_null() || legacy_backup_text(&row["skippedFloor"]),
+        row["skippedFloor"].is_null() || safe_text(&row["skippedFloor"]),
         "skippedFloor",
         "文本格式不受支持",
       )?;
@@ -5359,11 +5346,12 @@ mod tests {
       "{LINK#N123}unclosed",
       "{/LINK}",
       "{LINK#N123}<img src=x>{/LINK}",
-      "{LINK#N123}D\u{27}s{/LINK}",
     ] {
-      assert!(!marked_game_text(&json!(text), false, true));
-      assert!(!marked_game_text(&json!(text), true, true));
+      assert!(!marked_game_text(&json!(text), false));
+      assert!(!marked_game_text(&json!(text), true));
     }
+    assert!(marked_game_text(&json!("{LINK#N123}D's{/LINK}"), false));
+    assert!(marked_game_text(&json!("{LINK#N123}D's{/LINK}"), true));
     // 正式 API 用 -1 标记非月谕回合，不可将其当成无效负数或改写为成绩。
     let mut round = normalized["rounds_data"][0].clone();
     round["tarot_serial_no"] = json!(-1);
@@ -5451,7 +5439,49 @@ mod tests {
     });
   }
 
-  /// 保留安全文字、颜色和换行；拒绝导入阵容外链和旧恢复路径无法安全转义的文本。
+  /// 含单引号的正常业务文本经同步和 SQLite 往返后原样保留。
+  /// @since Beta v0.14.2
+  #[test]
+  fn quoted_business_text_round_trips_without_sql_restrictions() {
+    tauri::async_runtime::block_on(async {
+      for version in [SNAPSHOT_V1, SNAPSHOT_V2, SNAPSHOT_V3] {
+        let mut spiral = abyss("123456789", 1);
+        spiral["maxFloor"] = json!("Floor's 12-3");
+        let mut floors = parse_nested(&spiral["floors"]).unwrap();
+        floors[0]["levels"][0]["upBattle"]["monsters"][0]["name"] = json!("Enemy's name");
+        spiral["floors"] = json!(floors.to_string());
+        let mut theatre = combat("123456789", 1);
+        let mut detail = parse_nested(&theatre["detail"]).unwrap();
+        detail["rounds_data"][0]["avatars"][0]["name"] = json!("Hero's name");
+        detail["rounds_data"][0]["buffs"][0]["name"] = json!("Hero's blessing");
+        detail["rounds_data"][0]["buffs"][0]["level_effect"][0]["desc"] =
+          json!("<color=#3399CC>Hero's power<br />50%</color>");
+        theatre["detail"] = json!(detail.to_string());
+        let mut wire: Value = serde_json::from_str(&snapshot(
+          vec![],
+          vec![spiral],
+          vec![theatre],
+          vec![challenge("123456789", 1, "Stage's name")],
+        ))
+        .unwrap();
+        wire["version"] = json!(version);
+        let records = validate_snapshot(&wire.to_string()).unwrap();
+        let db = pool().await;
+        let first = import_into_pool(&db, &records).await.unwrap();
+        assert_eq!(first.spiral_abyss.inserted, 1);
+        assert_eq!(first.role_combat.inserted, 1);
+        assert_eq!(first.hard_challenge.inserted, 1);
+        let exported: Value = serde_json::from_str(&export_from_pool(&db).await.unwrap()).unwrap();
+        assert_eq!(exported["tables"], wire["tables"]);
+        let second = import_into_pool(&db, &records).await.unwrap();
+        assert_eq!(second.spiral_abyss.identical, 1);
+        assert_eq!(second.role_combat.identical, 1);
+        assert_eq!(second.hard_challenge.identical, 1);
+      }
+    });
+  }
+
+  /// 保留安全文字、颜色和换行，仍拒绝不支持的 HTML 与阵容外链。
   /// @since Beta v0.14.2
   #[test]
   fn text_and_unused_link_boundaries() {
@@ -5467,7 +5497,7 @@ mod tests {
     ] {
       assert!(!safe_text(&json!(text)), "dangerous markup accepted");
     }
-    assert!(!legacy_backup_text(&json!("D's")));
+    assert!(safe_text(&json!("D's")));
     let mut row = combat("123456789", 1);
     let mut detail = parse_nested(&row["detail"]).unwrap();
     detail["lineup_link"] =
