@@ -79,6 +79,30 @@ pub(crate) struct PublishCheck {
   current_confirmed: bool,
 }
 
+/// 实际读回并校验过的快照身份；不含记录、路径或凭据。
+/// @since Beta v0.14.2
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SnapshotSource {
+  pub(crate) snapshot_id: String,
+  pub(crate) sha256: String,
+}
+
+impl SnapshotSource {
+  /// 核对用户确认的历史来源，不以之后的最新指针替换它。
+  /// @since Beta v0.14.2
+  pub(crate) fn matches(&self, snapshot_id: &str, sha256: &str) -> bool {
+    self.snapshot_id == snapshot_id && self.sha256 == sha256
+  }
+}
+
+/// 仅在后端使用的已验证内容与来源，原始记录不返回 WebView。
+/// @since Beta v0.14.2
+pub(crate) struct DownloadedSnapshot {
+  pub(crate) snapshot: String,
+  pub(crate) source: SnapshotSource,
+}
+
 /// current 未确认的原因；不能据此自动重试或回滚。
 /// @since Beta v0.14.2
 #[derive(Debug, Serialize)]
@@ -672,7 +696,7 @@ async fn read_current_metadata(
 /// ID 拉取只在独立清单确实返回 404 时改读同 ID 的 current，仍须完整校验数据。
 ///
 /// @since Beta v0.14.2
-async fn download_inner(webdav: Webdav, id: Option<Uuid>) -> SyncResult<String> {
+async fn download_inner(webdav: Webdav, id: Option<Uuid>) -> SyncResult<DownloadedSnapshot> {
   let metadata = match id {
     Some(id) => match webdav.get(&manifest_filename(id), MAX_METADATA_BYTES).await? {
       Some(resource) => parse_metadata(&resource.bytes, Some(id))?,
@@ -680,7 +704,11 @@ async fn download_inner(webdav: Webdav, id: Option<Uuid>) -> SyncResult<String> 
     },
     None => read_current_metadata(&webdav, None).await?.ok_or(NOT_FOUND)?,
   };
-  verified_snapshot(&webdav, &metadata).await
+  let snapshot = verified_snapshot(&webdav, &metadata).await?;
+  Ok(DownloadedSnapshot {
+    snapshot,
+    source: SnapshotSource { snapshot_id: metadata.snapshot_id, sha256: metadata.sha256 },
+  })
 }
 
 /// 预检通过后才导出；历史校验后的任何 current 结果（含超时）均保留已验证的 ID。
@@ -732,9 +760,10 @@ pub(crate) async fn upload_snapshot(
   })
 }
 
-/// 拉取当前或指定 ID 的快照；只有元数据、长度、摘要、UTF-8 和版本全部通过才返回内容。
+/// 测试沿用只返回内容的入口，生产拉取同时保留同次读取的来源。
 ///
 /// @since Beta v0.14.2
+#[cfg(test)]
 pub(crate) async fn download_snapshot(
   address: &str,
   username: String,
@@ -743,6 +772,21 @@ pub(crate) async fn download_snapshot(
   unsafe_http: bool,
   snapshot_id: Option<String>,
 ) -> Result<String, String> {
+  download_snapshot_with_source(address, username, password, use_proxy, unsafe_http, snapshot_id)
+    .await
+    .map(|downloaded| downloaded.snapshot)
+}
+
+/// 返回同一次已验证读取的实际 ID 和内容摘要，供后续明确采用时绑定来源。
+/// @since Beta v0.14.2
+pub(crate) async fn download_snapshot_with_source(
+  address: &str,
+  username: String,
+  password: String,
+  use_proxy: bool,
+  unsafe_http: bool,
+  snapshot_id: Option<String>,
+) -> Result<DownloadedSnapshot, String> {
   let id = match snapshot_id {
     Some(id) => Some(parse_snapshot_id(&id).ok_or(INVALID_SNAPSHOT_ID)?),
     None => None,
@@ -794,6 +838,78 @@ mod tests {
     },
     thread::{self, JoinHandle},
   };
+
+  /// 明确采用的来源必须同时绑定实际 ID 与原内容摘要。
+  /// @since Beta v0.14.2
+  #[test]
+  fn snapshot_source_requires_same_id_and_content() {
+    let source = SnapshotSource {
+      snapshot_id: "11111111-1111-4111-8111-111111111111".into(),
+      sha256: digest(b"original"),
+    };
+    assert!(source.matches(&source.snapshot_id, &source.sha256));
+    assert!(!source.matches("22222222-2222-4222-8222-222222222222", &source.sha256));
+    assert!(!source.matches(&source.snapshot_id, &digest(b"changed")));
+  }
+
+  /// 最新指针变化不改变已查看的来源；同 ID 历史内容变化必须被原摘要识别。
+  /// @since Beta v0.14.2
+  #[test]
+  fn downloaded_source_stays_bound_when_current_or_history_changes() {
+    let server = FakeServer::new();
+    let original = transport_fixture("original");
+    let id = upload_outcome(&server, &original).unwrap().snapshot_id;
+    let first = run(download_snapshot_with_source(
+      &server.url(),
+      "user".into(),
+      "secret".into(),
+      false,
+      true,
+      None,
+    ))
+    .unwrap();
+    assert_eq!(first.snapshot, original);
+    assert!(first.source.matches(&id, &digest(original.as_bytes())));
+    let latest = upload_outcome(&server, &transport_fixture("new current")).unwrap();
+    assert_ne!(latest.snapshot_id, id);
+    let historical = run(download_snapshot_with_source(
+      &server.url(),
+      "user".into(),
+      "secret".into(),
+      false,
+      true,
+      Some(id.clone()),
+    ))
+    .unwrap();
+    assert_eq!(historical.snapshot, original);
+    assert!(historical.source.matches(&first.source.snapshot_id, &first.source.sha256));
+    let changed = transport_fixture("changed history");
+    {
+      let uuid = Uuid::parse_str(&id).unwrap();
+      let metadata = SnapshotMetadata {
+        format_version: MANIFEST_FORMAT_V1,
+        snapshot_id: id.clone(),
+        snapshot_file: snapshot_filename(uuid),
+        byte_length: changed.len() as u64,
+        sha256: digest(changed.as_bytes()),
+      };
+      let mut state = server.state.lock().unwrap();
+      state.objects.get_mut(&metadata.snapshot_file).unwrap().bytes = changed.as_bytes().to_vec();
+      state.objects.get_mut(&manifest_filename(uuid)).unwrap().bytes =
+        serde_json::to_vec(&metadata).unwrap();
+    }
+    let rewritten = run(download_snapshot_with_source(
+      &server.url(),
+      "user".into(),
+      "secret".into(),
+      false,
+      true,
+      Some(id),
+    ))
+    .unwrap();
+    assert_eq!(rewritten.snapshot, changed);
+    assert!(!rewritten.source.matches(&first.source.snapshot_id, &first.source.sha256));
+  }
 
   /// 仅用于回环测试服务器的内存对象。
   ///

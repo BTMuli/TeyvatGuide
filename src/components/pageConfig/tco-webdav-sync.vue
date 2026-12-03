@@ -17,7 +17,7 @@
         <span v-if="syncAvailable"
           >上传本机的原神祈愿、深渊、剧诗与危战记录，不含颂愿或登录信息。</span
         >
-        拉取只导入本机缺少的祈愿与高难记录，不覆盖冲突，也不同步删除。
+        普通拉取只导入本机缺少的祈愿与高难记录，不覆盖冲突，也不同步删除。
       </p>
       <v-text-field
         v-model="address"
@@ -110,6 +110,34 @@
         </v-btn>
         <p v-if="pullStatusText" class="sync-result">{{ pullStatusText }}</p>
       </div>
+      <fieldset v-if="adoptionOptions.length > 0" class="sync-adoption">
+        <legend>可选：采用快照中的高难记录</legend>
+        <p class="sync-warning">
+          将替换所选类型的全部冲突（含未展示的冲突），可能换回较旧成绩；祈愿与未选类型保持不变。
+        </p>
+        <div class="sync-adoption-options">
+          <v-checkbox
+            v-for="option in adoptionOptions"
+            :key="option.table"
+            v-model="selectedAdoptionTypes"
+            :disabled="busy"
+            :label="`${conflictTableLabel(option.table)}（${option.conflicts} 条冲突）`"
+            :value="option.table"
+            density="compact"
+            hide-details
+          />
+        </div>
+        <v-btn
+          :disabled="busy || waitingForSavedPassword || selectedAdoptionTypes.length === 0"
+          :loading="busyOperation === 'adopt'"
+          size="small"
+          type="button"
+          variant="outlined"
+          @click="adoptConflicts"
+        >
+          采用所选类型的快照记录
+        </v-btn>
+      </fieldset>
       <div v-if="conflictDetails.length > 0 || omittedConflicts > 0" class="sync-conflicts">
         <button
           :aria-controls="conflictDetailsId"
@@ -262,14 +290,41 @@ type SyncConflictDetail = {
   }>;
 };
 
+/**
+ * 实际导入、采用与保留的记录数。
+ * @since Beta v0.14.2
+ */
 type SyncCount = {
   inserted: number;
   identical: number;
   conflicts: number;
+  adopted: number;
 };
 
 /**
- * 拉取结果，以及仅用于本机展示的有界冲突明细。
+ * 可手动采用的高难类型，不包含祈愿。
+ * @since Beta v0.14.2
+ */
+type SyncChallengeTable = Exclude<SyncConflictTable, "GachaRecords">;
+
+/**
+ * 各类型全部本机冲突的基线摘要；采用时只发送所选类型。
+ * @since Beta v0.14.2
+ */
+type SyncConflictBaselines = Partial<Record<SyncChallengeTable, string>>;
+
+/**
+ * 按全部冲突计数的可选采用项，不依赖有界明细。
+ * @since Beta v0.14.2
+ */
+type SyncAdoptionOption = {
+  table: SyncChallengeTable;
+  conflicts: number;
+  baseline: string;
+};
+
+/**
+ * 拉取结果、固定快照来源和完整冲突基线；明细仅用于有界展示。
  * @since Beta v0.14.2
  */
 type SyncImportStats = {
@@ -279,6 +334,8 @@ type SyncImportStats = {
   hardChallenge: SyncCount;
   conflictDetails: Array<SyncConflictDetail>;
   omittedConflicts: number;
+  conflictBaselines: SyncConflictBaselines;
+  source: { snapshotId: string; sha256: string };
 };
 
 /**
@@ -329,7 +386,7 @@ const username = ref<string>(localStorage.getItem(UsernameKey) ?? "");
 const password = ref<string>("");
 const historyId = ref<string>("");
 const unsafeHttp = ref<boolean>(false);
-const busyOperation = ref<SyncOperation | "save" | "forget" | "check" | null>(null);
+const busyOperation = ref<SyncOperation | "save" | "forget" | "check" | "adopt" | null>(null);
 const busy = computed<boolean>(() => busyOperation.value !== null);
 const credentialStatus = shallowRef<SyncCredentialStatus | null | undefined>(undefined);
 const pendingKeyCleanup = ref<boolean>(false);
@@ -338,7 +395,21 @@ const publishedId = ref<string>("");
 const confirmationPending = ref<boolean>(false);
 const pullError = ref<string>("");
 const pullStats = shallowRef<SyncImportStats | null>(null);
+const selectedAdoptionTypes = ref<Array<SyncChallengeTable>>([]);
 const conflictsExpanded = ref<boolean>(false);
+const adoptionOptions = computed<Array<SyncAdoptionOption>>(() => {
+  const stats = pullStats.value;
+  if (!syncAvailable.value || stats === null) return [];
+  const options: Array<{ table: SyncChallengeTable; conflicts: number }> = [
+    { table: "SpiralAbyss", conflicts: stats.spiralAbyss.conflicts },
+    { table: "RoleCombat", conflicts: stats.roleCombat.conflicts },
+    { table: "HardChallenge", conflicts: stats.hardChallenge.conflicts },
+  ];
+  return options.flatMap((option) => {
+    const baseline = stats.conflictBaselines[option.table];
+    return option.conflicts > 0 && baseline !== undefined ? [{ ...option, baseline }] : [];
+  });
+});
 const conflictDetails = computed<Array<SyncConflictDetail>>(
   () => pullStats.value?.conflictDetails ?? [],
 );
@@ -396,6 +467,14 @@ let panelVersion = 0;
 let endpointVersion = 0;
 let historyVersion = 0;
 let latestStatusRequest = 0;
+
+watch(
+  pullStats,
+  () => {
+    selectedAdoptionTypes.value = [];
+  },
+  { flush: "sync" },
+);
 
 watch(
   visible,
@@ -599,9 +678,11 @@ function summarize(stats: SyncImportStats): string {
     { label: "危战", ...stats.hardChallenge },
   ];
   const inserted = rows.reduce((sum, row) => sum + row.inserted, 0);
+  const adopted = rows.reduce((sum, row) => sum + row.adopted, 0);
   const identical = rows.reduce((sum, row) => sum + row.identical, 0);
   const skipped = rows.filter((row) => row.conflicts > 0);
-  const summary = `新增 ${inserted} 条，已有相同记录 ${identical} 条。`;
+  const adoption = adopted > 0 ? `，已采用快照记录 ${adopted} 条` : "";
+  const summary = `新增 ${inserted} 条${adoption}，已有相同记录 ${identical} 条。`;
   if (skipped.length === 0) return summary;
   const conflicts = skipped.map((row) => `${row.label} ${row.conflicts} 条`).join("、");
   return `${summary} 以下冲突已保留本机版本：${conflicts}。`;
@@ -680,6 +761,69 @@ async function checkPublish(): Promise<void> {
 }
 
 /**
+ * 仅在用户确认后采用所选高难类型的全部冲突，绑定已查看的来源和基线。
+ * @since Beta v0.14.2
+ */
+async function adoptConflicts(): Promise<void> {
+  if (!visible.value || busy.value || waitingForSavedPassword.value || !syncAvailable.value) return;
+  const stats = pullStats.value;
+  if (stats === null) return;
+  const selected = adoptionOptions.value.filter((option) =>
+    selectedAdoptionTypes.value.includes(option.table),
+  );
+  if (selected.length === 0) return;
+  const connection = getSyncConnection();
+  if (!connection) return;
+
+  const { snapshotId, sha256 } = stats.source;
+  const conflictBaselines: SyncConflictBaselines = {};
+  for (const option of selected) conflictBaselines[option.table] = option.baseline;
+  const scope = selected
+    .map((option) => `${conflictTableLabel(option.table)} ${option.conflicts} 条`)
+    .join("、");
+  const panelAtStart = panelVersion;
+  const endpointAtStart = endpointVersion;
+  const historyAtStart = historyVersion;
+  const selectionAtStart = selectedAdoptionTypes.value;
+  const isCurrent = (): boolean =>
+    isCurrentEndpoint(panelAtStart, endpointAtStart) &&
+    historyVersion === historyAtStart &&
+    pullStats.value === stats &&
+    selectedAdoptionTypes.value === selectionAtStart;
+  busyOperation.value = "adopt";
+  try {
+    const confirmed = await showDialog.checkF({
+      title: "采用快照中的高难记录？",
+      text: `将用快照 ${snapshotId} 中的记录，替换${scope}的全部冲突（含未展示的冲突）。可能换回较旧成绩，不按时间判断新旧。祈愿与未选类型保持不变。`,
+      confirmLabel: "采用所选记录",
+      cancelLabel: "取消",
+    });
+    if (!confirmed || !isCurrent()) return;
+    persistEndpoint(connection);
+    await TGSqlite.getDB();
+    if (!isCurrent()) return;
+    const result = await invoke<SyncImportStats>("plugin:record-sync|pull", {
+      connection,
+      snapshotId,
+      adoption: { sha256, conflictBaselines },
+    });
+    if (isCurrent()) {
+      pullError.value = "";
+      pullStats.value = result;
+    }
+  } catch (error) {
+    if (!isCurrent()) return;
+    resetResult("pull");
+    const failure = describeFailure(error, "采用失败，请检查 WebDAV 配置、网络和数据。");
+    pullError.value = failure.includes("请重新拉取")
+      ? failure
+      : `${failure} 请重新拉取后再选择并确认采用。`;
+  } finally {
+    busyOperation.value = null;
+  }
+}
+
+/**
  * 通过已经确认的连接手动发布或拉取记录。
  * @since Beta v0.14.2
  * @param operation - 同步操作方向
@@ -723,6 +867,7 @@ async function sync(operation: SyncOperation): Promise<void> {
       const stats = await invoke<SyncImportStats>("plugin:record-sync|pull", {
         connection,
         snapshotId,
+        adoption: null,
       });
       if (isCurrent()) pullStats.value = stats;
     }
@@ -757,6 +902,22 @@ async function sync(operation: SyncOperation): Promise<void> {
 
 .sync-warning {
   color: var(--tgc-od-red);
+}
+
+.sync-adoption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  gap: 8px;
+}
+
+.sync-adoption-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
 }
 
 .sync-conflicts {

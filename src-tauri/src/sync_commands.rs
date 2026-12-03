@@ -3,13 +3,14 @@
 
 use crate::sync_credentials::{self, CredentialStatus};
 use crate::sync_data::{
-  SyncImportStats, export_sync_snapshot_internal, import_sync_snapshot_internal,
+  SyncConflictBaselines, SyncImportStats, adopt_sync_snapshot_internal,
+  export_sync_snapshot_internal, import_sync_snapshot_internal,
 };
 use crate::sync_webdav::{
-  PublishCheck, PublishOutcome, check_publish as check_remote_publish, download_snapshot,
-  upload_snapshot,
+  PublishCheck, PublishOutcome, SnapshotSource, check_publish as check_remote_publish,
+  download_snapshot_with_source, upload_snapshot,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{Manager, Runtime, State, WebviewWindow, async_runtime, generate_handler, plugin};
 use tauri_plugin_sql::DbInstances;
@@ -18,6 +19,7 @@ use zeroize::Zeroizing;
 
 static SYNC_OPERATION: Mutex<()> = Mutex::const_new(());
 const SYNC_BUSY: &str = "SYNC_BUSY：已有同步或凭据操作进行中";
+const SNAPSHOT_CHANGED: &str = "SYNC_SNAPSHOT_CHANGED：快照内容已变化，请重新拉取并确认。";
 
 /// 单次操作的连接信息。不传密码时只允许使用匹配当前目录和账号的本机凭据。
 /// @since Beta v0.14.2
@@ -29,6 +31,24 @@ struct Connection {
   password: Option<String>,
   use_proxy: bool,
   unsafe_http: bool,
+}
+
+/// 只有明确采用时才携带；记录内容仍按原 ID 从 WebDAV 重新读取。
+/// @since Beta v0.14.2
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AdoptionRequest {
+  sha256: String,
+  conflict_baselines: SyncConflictBaselines,
+}
+
+/// 普通拉取与明确采用共用的结果，来源绑定本次已校验的实际快照。
+/// @since Beta v0.14.2
+#[derive(Serialize)]
+struct PullOutcome {
+  #[serde(flatten)]
+  stats: SyncImportStats,
+  source: SnapshotSource,
 }
 
 /// Windows 和 macOS 主窗口支持发布、核对、拉取和本机凭据操作。
@@ -206,7 +226,7 @@ async fn check_publish<R: Runtime>(
   .await
 }
 
-/// Windows 和 macOS 主窗口拉取；网络读取和完整校验完成后才进入 SQLite 写入事务。
+/// 普通拉取只补缺；明确采用须绑定所查看的历史内容和本机冲突基线。
 /// @since Beta v0.14.2
 #[tauri::command]
 async fn pull<R: Runtime>(
@@ -214,9 +234,13 @@ async fn pull<R: Runtime>(
   db_instances: State<'_, DbInstances>,
   connection: Connection,
   snapshot_id: Option<String>,
-) -> Result<SyncImportStats, String> {
+  adoption: Option<AdoptionRequest>,
+) -> Result<PullOutcome, String> {
   if !permits_sync(std::env::consts::OS, window.label(), SyncAction::Pull) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口拉取记录".into());
+  }
+  if adoption.is_some() && snapshot_id.is_none() {
+    return Err(SNAPSHOT_CHANGED.into());
   }
   let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
   let password = resolve_password(
@@ -227,16 +251,25 @@ async fn pull<R: Runtime>(
     connection.unsafe_http,
   )
   .await?;
-  let snapshot = download_snapshot(
+  let downloaded = download_snapshot_with_source(
     &connection.address,
     connection.username,
     password,
     connection.use_proxy,
     connection.unsafe_http,
-    snapshot_id,
+    snapshot_id.clone(),
   )
   .await?;
-  import_sync_snapshot_internal(&db_instances, &snapshot).await
+  let stats = if let Some(adoption) = adoption {
+    if !downloaded.source.matches(snapshot_id.as_deref().unwrap_or(""), &adoption.sha256) {
+      return Err(SNAPSHOT_CHANGED.into());
+    }
+    adopt_sync_snapshot_internal(&db_instances, &downloaded.snapshot, &adoption.conflict_baselines)
+      .await?
+  } else {
+    import_sync_snapshot_internal(&db_instances, &downloaded.snapshot).await?
+  };
+  Ok(PullOutcome { stats, source: downloaded.source })
 }
 
 /// 使用独立插件权限；仅本地主窗口获得调用权限，不改变普通应用命令的授权方式。
@@ -257,6 +290,34 @@ pub(crate) fn init<R: Runtime>() -> plugin::TauriPlugin<R> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// 缺省或 null 不触发采用，采用参数不能夹带祈愿、任意表或记录内容。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_requires_explicit_challenge_types() {
+    let none = serde_json::from_value::<Option<AdoptionRequest>>(serde_json::Value::Null).unwrap();
+    assert!(none.is_none());
+    let digest = "a".repeat(64);
+    let request = serde_json::from_value::<AdoptionRequest>(serde_json::json!({
+      "sha256": digest,
+      "conflictBaselines": {"SpiralAbyss": digest}
+    }))
+    .unwrap();
+    assert_eq!(request.conflict_baselines.len(), 1);
+    for table in ["GachaRecords", "UserAccount", "Unknown"] {
+      let baselines = serde_json::Map::from_iter([(table.to_owned(), serde_json::json!(digest))]);
+      let invalid = serde_json::json!({"sha256": digest, "conflictBaselines": baselines});
+      assert!(serde_json::from_value::<AdoptionRequest>(invalid).is_err());
+    }
+    assert!(
+      serde_json::from_value::<AdoptionRequest>(serde_json::json!({
+        "sha256": digest,
+        "conflictBaselines": {"SpiralAbyss": digest},
+        "records": []
+      }))
+      .is_err()
+    );
+  }
 
   /// Windows 和 macOS 主窗口均可双向同步，其他平台和子窗口仍不可调用。
   /// @since Beta v0.14.2

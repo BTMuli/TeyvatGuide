@@ -1,13 +1,14 @@
-//! 有界、只增量写入的四表同步快照。未支持的数据必须整体报错，绝不改写原值。
+//! 有界的四表同步快照；默认只补缺，明确采用时仅更新基线一致的所选高难冲突。
 //! @since Beta v0.14.2
 
 use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike};
 use futures_util::TryStreamExt;
-use serde::Serialize;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
+use sha2::{Digest, Sha256};
 use sqlx::{Connection, Row, Sqlite, SqlitePool, Transaction, pool::PoolConnection};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::time::Duration;
 use tauri_plugin_sql::{DbInstances, DbPool};
@@ -39,6 +40,7 @@ const DATABASE: &str = "SYNC_DATABASE：数据库操作失败；未应用同步�
 const LIMIT: &str = "SYNC_LIMIT：同步数据超过大小或数量限制；未更改数据库";
 const COMPARISON_LIMIT: &str = "SYNC_LIMIT：同键记录累计比对量超过限制；未更改数据库";
 const IMPORT_TIMEOUT: &str = "SYNC_TIMEOUT：本机数据库合并超时；未更改数据库";
+const CONFLICT_STALE: &str = "SYNC_CONFLICT_STALE：本机战绩已变化，请重新拉取并确认。";
 const PUBLISH_LIMIT: &str = "SYNC_LIMIT：本机记录超出快照的大小或数量限制（单包最多 16 MiB）；没有上传记录或更改本机数据库，请先保留完整备份";
 const EMPTY: &str = "SYNC_EMPTY：没有可同步的记录；未生成快照";
 const STATE: &str = "SYNC_STATE：应用数据库尚未加载或不是 SQLite";
@@ -148,12 +150,13 @@ const TABLES: &[Table] = &[
   Table { name: "HardChallenge", columns: CHALLENGE },
 ];
 
-/// 源库只读取白名单字段；目标库还须能为未同步的列提供默认值。
+/// 源库只读取白名单字段；仅补缺路径要求未同步的目标列能提供默认值。
 /// @since Beta v0.14.2
 #[derive(Clone, Copy)]
 enum SchemaUse {
   Export,
   Import,
+  Adopt,
 }
 
 /// 同一读取或写入事务内生效的、由固定协议列构成的 SQLite 投影。
@@ -171,9 +174,36 @@ pub struct SyncTableStats {
   pub inserted: u64,
   pub identical: u64,
   pub conflicts: u64,
+  pub adopted: u64,
 }
 
-/// 按表汇总的导入结果及有界的只读冲突明细；不会改写本机冲突记录。
+/// 可明确采用的高难类型白名单；Serde 名称同时作为 IPC 对象键，不接受祈愿。
+/// @since Beta v0.14.2
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
+pub(crate) enum SyncChallengeTable {
+  SpiralAbyss,
+  RoleCombat,
+  HardChallenge,
+}
+
+impl SyncChallengeTable {
+  /// 只把已知三张高难表映射为可采用类型。
+  /// @since Beta v0.14.2
+  fn from_table(table: &Table) -> Option<Self> {
+    match table.name {
+      "SpiralAbyss" => Some(Self::SpiralAbyss),
+      "RoleCombat" => Some(Self::RoleCombat),
+      "HardChallenge" => Some(Self::HardChallenge),
+      _ => None,
+    }
+  }
+}
+
+/// 每种高难类型的完整本机冲突集合摘要，不携带战绩或未同步的扩展列。
+/// @since Beta v0.14.2
+pub(crate) type SyncConflictBaselines = BTreeMap<SyncChallengeTable, String>;
+
+/// 按表汇总的导入结果、有界冲突明细及完整冲突基线。
 /// @since Beta v0.14.2
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -184,6 +214,7 @@ pub struct SyncImportStats {
   pub hard_challenge: SyncTableStats,
   conflict_details: Vec<SyncConflictDetail>,
   omitted_conflicts: u64,
+  pub(crate) conflict_baselines: SyncConflictBaselines,
 }
 
 /// 快照中冲突记录的定位信息与实际不同的业务字段，不携带原始记录。
@@ -462,6 +493,31 @@ pub(crate) async fn import_sync_snapshot_internal(
   import_into_pool(&sqlite_pool(instances).await?, &rows).await
 }
 
+/// 仅供明确确认后的采用流程；完整校验快照并在同一写事务内核对本机基线。
+/// @since Beta v0.14.2
+pub(crate) async fn adopt_sync_snapshot_internal(
+  instances: &DbInstances,
+  snapshot: &str,
+  expected: &SyncConflictBaselines,
+) -> Result<SyncImportStats, String> {
+  if expected.is_empty()
+    || expected
+      .values()
+      .any(|digest| digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()))
+  {
+    return Err(INVALID.into());
+  }
+  let rows = validate_snapshot(snapshot)?;
+  import_into_pool_with_policy(
+    &sqlite_pool(instances).await?,
+    &rows,
+    Some(expected),
+    MAX_IMPORT_COMPARISON_BYTES,
+    Instant::now() + IMPORT_DURATION,
+  )
+  .await
+}
+
 /// 只显示编译期已知的表、字段和原因，不输出实际列名、DDL 或记录。
 /// @since Beta v0.14.2
 fn schema_problem(table: &Table, field: Option<&'static str>, reason: &'static str) -> String {
@@ -534,7 +590,7 @@ async fn check_schema(
     {
       return Err(schema_problem(table, Some(expected.name), "字段类型、主键或存储方式不兼容"));
     }
-    if matches!(usage, SchemaUse::Import) && expected.nullable && not_null {
+    if !matches!(usage, SchemaUse::Export) && expected.nullable && not_null {
       required.push(expected.name);
     }
   }
@@ -2578,22 +2634,127 @@ async fn insert_record(
   Ok(())
 }
 
-/// 在同一事务内查重、插入并生成只读的冲突明细；不覆盖原值或传播删除。
+/// 只把可安全读取的本机阵容外链放回完整远端详情；不合并本机其他详情字段。
+/// @since Beta v0.14.2
+fn adopted_combat_detail(
+  existing: &Map<String, Value>,
+  incoming: &Map<String, Value>,
+) -> Result<String, String> {
+  let local = parse_nested(&existing["detail"]).ok_or(UNSUPPORTED_LINEUP)?;
+  let link = local.get("lineup_link").and_then(Value::as_str).ok_or(UNSUPPORTED_LINEUP)?;
+  if link.is_empty() {
+    return Ok(incoming["detail"].as_str().ok_or(INVALID)?.to_owned());
+  }
+  let mut detail = parse_nested(&incoming["detail"]).ok_or(INVALID)?;
+  detail.as_object_mut().ok_or(INVALID)?.insert("lineup_link".into(), Value::String(link.into()));
+  let encoded = serde_json::to_string(&detail).map_err(|_| INVALID.to_string())?;
+  if encoded.len() > MAX_FIELD_BYTES {
+    return Err(LIMIT.into());
+  }
+  Ok(encoded)
+}
+
+/// 定向更新高难的非主键协议列并保留本机外链；ABORT 禁止替换其他本机行。
+/// @since Beta v0.14.2
+async fn update_challenge_record(
+  tx: &mut Transaction<'_, Sqlite>,
+  table: &Table,
+  projection: &SchemaProjection,
+  existing: &Map<String, Value>,
+  row: &Map<String, Value>,
+) -> Result<(), String> {
+  SyncChallengeTable::from_table(table).ok_or(INVALID)?;
+  let combat_detail =
+    if table.name == "RoleCombat" { Some(adopted_combat_detail(existing, row)?) } else { None };
+  let columns: Vec<_> = table
+    .columns
+    .iter()
+    .filter(|column| column.pk == 0 && !projection.missing.contains(&column.name))
+    .collect();
+  let assignments = columns
+    .iter()
+    .enumerate()
+    .map(|(index, column)| format!("\"{}\" = ${}", column.name, index + 1))
+    .collect::<Vec<_>>()
+    .join(", ");
+  let sql = format!(
+    "UPDATE OR ABORT main.\"{}\" SET {assignments} WHERE \"uid\" = ${} AND \"id\" = ${}",
+    table.name,
+    columns.len() + 1,
+    columns.len() + 2,
+  );
+  // 标识符仅取自 TABLES；只绑定已通过原版本完整校验的战绩，不使用 REPLACE。
+  let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+  for column in columns {
+    let value = &row[column.name];
+    query = if let Some(detail) = combat_detail.as_deref().filter(|_| column.name == "detail") {
+      query.bind(detail)
+    } else if value.is_null() {
+      query.bind(None::<String>)
+    } else if let Some(text) = value.as_str() {
+      query.bind(text)
+    } else if let Some(integer) = value.as_i64() {
+      query.bind(integer)
+    } else {
+      return Err(INVALID.into());
+    };
+  }
+  let result = query
+    .bind(row["uid"].as_str().unwrap())
+    .bind(row["id"].as_i64().unwrap())
+    .execute(&mut **tx)
+    .await
+    .map_err(|_| DATABASE.to_string())?;
+  if result.rows_affected() != 1 {
+    return Err(DATABASE.into());
+  }
+  Ok(())
+}
+
+/// 对完整本机同步投影取摘要；保留原始 updated、JSON 与本机阵容外链的变化。
+/// @since Beta v0.14.2
+fn conflict_row_hash(table: &Table, existing: &Map<String, Value>) -> Result<[u8; 32], String> {
+  let values: Vec<_> = table.columns.iter().map(|column| &existing[column.name]).collect();
+  let encoded = serde_json::to_vec(&values).map_err(|_| DATABASE.to_string())?;
+  Ok(Sha256::digest(encoded).into())
+}
+
+/// 排序行摘要使基线与快照行次序无关；表名、数量和域标记防止跨集合混用。
+/// @since Beta v0.14.2
+fn conflict_baseline(table: &Table, mut rows: Vec<[u8; 32]>) -> String {
+  rows.sort_unstable();
+  let mut digest = Sha256::new();
+  digest.update(b"TeyvatGuide/conflicts/v1\0");
+  digest.update(table.name.as_bytes());
+  digest.update((rows.len() as u64).to_be_bytes());
+  for row in rows {
+    digest.update(row);
+  }
+  hex::encode(digest.finalize())
+}
+
+/// 同一事务内查重并生成完整基线；默认补缺，采用只更新所选类型的既有冲突。
 /// @since Beta v0.14.2
 async fn import_transaction(
   tx: &mut Transaction<'_, Sqlite>,
   records: &Records,
   budget: &mut ImportBudget,
+  expected: Option<&SyncConflictBaselines>,
 ) -> Result<SyncImportStats, String> {
   let mut result = SyncImportStats::default();
   let mut projections = Vec::with_capacity(TABLES.len());
   for (index, table) in TABLES.iter().enumerate() {
     budget.check_time()?;
-    let projection = check_schema(tx, table, SchemaUse::Import).await?;
+    let usage = if expected.is_some() { SchemaUse::Adopt } else { SchemaUse::Import };
+    let projection = check_schema(tx, table, usage).await?;
     check_projection_rows(table, &projection, &records[index])?;
     projections.push(projection);
   }
   for (index, (table, projection)) in TABLES.iter().zip(&projections).enumerate() {
+    let challenge = SyncChallengeTable::from_table(table);
+    let expected_baseline =
+      expected.and_then(|selected| challenge.and_then(|key| selected.get(&key)));
+    let mut conflict_rows = Vec::new();
     let stats = match table.name {
       "GachaRecords" => &mut result.gacha_records,
       "SpiralAbyss" => &mut result.spiral_abyss,
@@ -2606,25 +2767,46 @@ async fn import_transaction(
       let existing = existing_row(tx, table, projection, row).await?;
       budget.check_time()?;
       match existing {
-        None => {
+        None if expected.is_none() => {
           insert_record(tx, table, projection, row).await?;
           stats.inserted += 1;
         }
+        None => {}
         Some(existing) => {
           budget.charge_comparison(&existing, row)?;
-          let include = result.conflict_details.len() < MAX_CONFLICT_DETAILS;
+          let include =
+            expected_baseline.is_none() && result.conflict_details.len() < MAX_CONFLICT_DETAILS;
           let fields = business_differences(table, projection, &existing, row, include);
           if fields.is_empty() {
             stats.identical += 1;
           } else {
-            stats.conflicts += 1;
-            if include {
+            if challenge.is_some() {
+              conflict_rows.push(conflict_row_hash(table, &existing)?);
+            }
+            if expected_baseline.is_some() {
+              update_challenge_record(tx, table, projection, &existing, row).await?;
+              stats.adopted += 1;
+            } else if include {
+              stats.conflicts += 1;
               result.conflict_details.push(conflict_detail(table, &fields, &existing, row));
             } else {
+              stats.conflicts += 1;
               result.omitted_conflicts += 1;
             }
           }
         }
+      }
+    }
+    if let Some(challenge) = challenge {
+      let baseline = conflict_baseline(table, conflict_rows);
+      if let Some(expected) = expected_baseline {
+        // 所有更新仍未提交；任一所选完整集合变化都会由调用方回滚整包。
+        if !expected.eq_ignore_ascii_case(&baseline) {
+          return Err(CONFLICT_STALE.into());
+        }
+        result.conflict_baselines.insert(challenge, conflict_baseline(table, Vec::new()));
+      } else {
+        result.conflict_baselines.insert(challenge, baseline);
       }
     }
   }
@@ -2697,16 +2879,30 @@ async fn import_into_pool_with_limits(
   comparison_bytes: usize,
   deadline: Instant,
 ) -> Result<SyncImportStats, String> {
+  import_into_pool_with_policy(pool, records, None, comparison_bytes, deadline).await
+}
+
+/// 两种写入策略共用预算、超时、显式回滚和真实提交结果；采用先取得写锁再检查基线。
+/// @since Beta v0.14.2
+async fn import_into_pool_with_policy(
+  pool: &SqlitePool,
+  records: &Records,
+  expected: Option<&SyncConflictBaselines>,
+  comparison_bytes: usize,
+  deadline: Instant,
+) -> Result<SyncImportStats, String> {
   let mut budget = ImportBudget { comparison_bytes, deadline };
   budget.check_time()?;
   let conn = timeout_at(deadline, pool.acquire()).await.map_err(|_| IMPORT_TIMEOUT)?;
   let conn = conn.map_err(|_| DATABASE)?;
   let mut connection = ImportConnection { conn, discard: false };
   budget.check_time()?;
-  let started = timeout_at(deadline, connection.conn.begin()).await.map_err(|_| IMPORT_TIMEOUT)?;
+  let begin = if expected.is_some() { "BEGIN IMMEDIATE" } else { "BEGIN" };
+  let started =
+    timeout_at(deadline, connection.conn.begin_with(begin)).await.map_err(|_| IMPORT_TIMEOUT)?;
   let mut tx = started.map_err(|_| DATABASE)?;
   let work = async {
-    let stats = import_transaction(&mut tx, records, &mut budget).await?;
+    let stats = import_transaction(&mut tx, records, &mut budget, expected).await?;
     budget.check_time()?;
     let mut handle = tx.lock_handle().await.map_err(|_| DATABASE.to_string())?;
     budget.check_time()?;
@@ -2963,6 +3159,609 @@ mod tests {
     });
   }
 
+  /// 普通拉取只补缺并返回可复用的完整本机冲突基线，不默认采用任何战绩。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_baselines_are_stable_after_default_missing_inserts() {
+    tauri::async_runtime::block_on(async {
+      let db = pool().await;
+      let uid = "123456789";
+      let local = snapshot(vec![], vec![abyss(uid, 1)], vec![], vec![]);
+      import_into_pool(&db, &validate_snapshot(&local).unwrap()).await.unwrap();
+      let mut remote = abyss(uid, 1);
+      remote["totalStar"] = json!(30);
+      let incoming = snapshot(vec![], vec![remote.clone(), abyss(uid, 2)], vec![], vec![]);
+      let rows = validate_snapshot(&incoming).unwrap();
+      let first = serde_json::to_value(import_into_pool(&db, &rows).await.unwrap()).unwrap();
+      assert_eq!(first["spiralAbyss"]["adopted"], json!(0));
+      assert_eq!(first["spiralAbyss"]["inserted"], json!(1));
+      assert_eq!(first["spiralAbyss"]["conflicts"], json!(1));
+      let baselines = first["conflictBaselines"].as_object().unwrap();
+      assert_eq!(baselines.len(), 3);
+      for table in ["SpiralAbyss", "RoleCombat", "HardChallenge"] {
+        let digest = baselines[table].as_str().unwrap();
+        assert_eq!(digest.len(), 64);
+        assert!(digest.bytes().all(|byte| byte.is_ascii_hexdigit()));
+      }
+      assert!(!baselines.contains_key("GachaRecords"));
+      let reversed = snapshot(vec![], vec![abyss(uid, 2), remote], vec![], vec![]);
+      let second = serde_json::to_value(
+        import_into_pool(&db, &validate_snapshot(&reversed).unwrap()).await.unwrap(),
+      )
+      .unwrap();
+      assert_eq!(first["conflictBaselines"], second["conflictBaselines"]);
+      let star: i64 = sqlx::query_scalar("SELECT totalStar FROM SpiralAbyss WHERE id=1")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+      assert_eq!(star, 3);
+    });
+  }
+
+  /// 明确选择只采用该类型的既有冲突，不改祈愿、未选类型或另一 UID 的同一期次。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_updates_only_selected_existing_challenges() {
+    tauri::async_runtime::block_on(async {
+      let db = pool().await;
+      let uid = "123456789";
+      let other_uid = "987654321";
+      let local = snapshot(
+        vec![gacha("100", uid, "冷刃")],
+        vec![abyss(uid, 1), abyss(other_uid, 1)],
+        vec![combat(uid, 1)],
+        vec![challenge(uid, 1, "本机")],
+      );
+      import_into_pool(&db, &validate_snapshot(&local).unwrap()).await.unwrap();
+      let mut remote_abyss = abyss(uid, 1);
+      remote_abyss["totalStar"] = json!(30);
+      remote_abyss["updated"] = json!("2025-01-02 03:04:05");
+      let mut remote_combat = combat(uid, 1);
+      remote_combat["hasData"] = json!(0);
+      let incoming = snapshot(
+        vec![gacha("100", uid, "无锋剑")],
+        vec![remote_abyss.clone()],
+        vec![remote_combat],
+        vec![challenge(uid, 1, "远端")],
+      );
+      let baselines = import_into_pool(&db, &validate_snapshot(&incoming).unwrap())
+        .await
+        .unwrap()
+        .conflict_baselines;
+      let expected = BTreeMap::from([(
+        SyncChallengeTable::SpiralAbyss,
+        baselines[&SyncChallengeTable::SpiralAbyss].clone(),
+      )]);
+      let instances = DbInstances::default();
+      instances.0.write().await.insert(DATABASE_URL.into(), DbPool::Sqlite(db.clone()));
+      let adopted = adopt_sync_snapshot_internal(&instances, &incoming, &expected).await.unwrap();
+      assert_eq!(adopted.spiral_abyss.adopted, 1);
+      assert_eq!(adopted.spiral_abyss.conflicts, 0);
+      assert_eq!(adopted.gacha_records.conflicts, 1);
+      assert_eq!(adopted.role_combat.conflicts, 1);
+      assert_eq!(adopted.hard_challenge.conflicts, 1);
+      assert_eq!(adopted.conflict_details.len(), 3);
+      assert!(adopted.conflict_details.iter().all(|detail| detail.table != "SpiralAbyss"));
+      assert_eq!(
+        adopted.conflict_baselines[&SyncChallengeTable::SpiralAbyss],
+        conflict_baseline(&TABLES[1], vec![])
+      );
+      assert_eq!(
+        export_from_pool(&db).await.unwrap(),
+        snapshot(
+          vec![gacha("100", uid, "冷刃")],
+          vec![remote_abyss, abyss(other_uid, 1)],
+          vec![combat(uid, 1)],
+          vec![challenge(uid, 1, "本机")],
+        )
+      );
+    });
+  }
+
+  /// 采用只替换战绩详情并保留本机阵容外链、额外列和行身份，不合并其他详情键。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_preserves_extensions_and_lineup_without_merging_details() {
+    tauri::async_runtime::block_on(async {
+      let db = pool().await;
+      let uid = "123456789";
+      let local = combat(uid, 1);
+      let initial = snapshot(vec![], vec![], vec![local.clone()], vec![]);
+      import_into_pool(&db, &validate_snapshot(&initial).unwrap()).await.unwrap();
+      sqlx::query("ALTER TABLE RoleCombat ADD COLUMN local_note TEXT NOT NULL DEFAULT 'default'")
+        .execute(&db)
+        .await
+        .unwrap();
+      let link = "https://example.invalid/LOCAL_LINK_SENTINEL?quote='";
+      let mut local_detail = parse_nested(&local["detail"]).unwrap();
+      local_detail["lineup_link"] = json!(link);
+      local_detail["local_only"] = json!("DO_NOT_MERGE_SENTINEL");
+      sqlx::query("UPDATE RoleCombat SET detail=$1, local_note=$2")
+        .bind(local_detail.to_string())
+        .bind("LOCAL_COLUMN_SENTINEL")
+        .execute(&db)
+        .await
+        .unwrap();
+      let before_rowid: i64 =
+        sqlx::query_scalar("SELECT rowid FROM RoleCombat").fetch_one(&db).await.unwrap();
+      let mut remote = combat(uid, 1);
+      let mut remote_detail = parse_nested(&remote["detail"]).unwrap();
+      remote_detail["rounds_data"][0]["is_get_medal"] = json!(false);
+      remote["detail"] = json!(remote_detail.to_string());
+      remote["updated"] = json!("2025-01-02 03:04:05");
+      let incoming = snapshot(vec![], vec![], vec![remote], vec![]);
+      let rows = validate_snapshot(&incoming).unwrap();
+      let baseline = import_into_pool(&db, &rows).await.unwrap();
+      let expected = BTreeMap::from([(
+        SyncChallengeTable::RoleCombat,
+        baseline.conflict_baselines[&SyncChallengeTable::RoleCombat].clone(),
+      )]);
+      let adopted = import_into_pool_with_policy(
+        &db,
+        &rows,
+        Some(&expected),
+        MAX_IMPORT_COMPARISON_BYTES,
+        Instant::now() + IMPORT_DURATION,
+      )
+      .await
+      .unwrap();
+      assert_eq!(adopted.role_combat.adopted, 1);
+      let (rowid, detail, note): (i64, String, String) =
+        sqlx::query_as("SELECT rowid, detail, local_note FROM RoleCombat")
+          .fetch_one(&db)
+          .await
+          .unwrap();
+      remote_detail["lineup_link"] = json!(link);
+      assert_eq!(serde_json::from_str::<Value>(&detail).unwrap(), remote_detail);
+      assert_eq!(rowid, before_rowid);
+      assert_eq!(note, "LOCAL_COLUMN_SENTINEL");
+      assert!(!serde_json::to_string(&adopted).unwrap().contains("SENTINEL"));
+      let next = import_into_pool(&db, &rows).await.unwrap();
+      assert_eq!(next.role_combat.identical, 1);
+      assert_eq!(next.conflict_baselines, adopted.conflict_baselines);
+    });
+  }
+
+  /// 使用真实数据入口，仅替换 SQL 插件提供的池状态，不绕过采用参数或快照校验。
+  /// @since Beta v0.14.2
+  async fn adopt_from_pool(
+    db: &SqlitePool,
+    snapshot: &str,
+    expected: &SyncConflictBaselines,
+  ) -> Result<SyncImportStats, String> {
+    let instances = DbInstances::default();
+    instances.0.write().await.insert(DATABASE_URL.into(), DbPool::Sqlite(db.clone()));
+    adopt_sync_snapshot_internal(&instances, snapshot, expected).await
+  }
+
+  /// 完整采用不受 20 条明细限制；已补缺后又消失的各类行也绝不在采用时重插。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_covers_full_sets_without_inserting_and_replay_never_writes() {
+    tauri::async_runtime::block_on(async {
+      use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+      };
+      let db = pool().await;
+      let uid = "123456789";
+      let amount = MAX_CONFLICT_DETAILS + 3;
+      let local = snapshot(
+        vec![gacha("100", uid, "冷刃")],
+        (1..=amount).map(|id| abyss(uid, id as i64)).collect(),
+        vec![combat(uid, 1)],
+        vec![challenge(uid, 1, "本机")],
+      );
+      import_into_pool(&db, &validate_snapshot(&local).unwrap()).await.unwrap();
+      let mut remote_abyss: Vec<_> = (1..=amount)
+        .map(|id| {
+          let mut row = abyss(uid, id as i64);
+          row["totalStar"] = json!(30);
+          row
+        })
+        .collect();
+      remote_abyss.push(abyss(uid, 999));
+      let mut remote_combat = combat(uid, 1);
+      remote_combat["hasData"] = json!(0);
+      let incoming = snapshot(
+        vec![gacha("100", uid, "无锋剑"), gacha("200", uid, "新增")],
+        remote_abyss,
+        vec![remote_combat, combat(uid, 999)],
+        vec![challenge(uid, 1, "远端"), challenge(uid, 999, "新增")],
+      );
+      let rows = validate_snapshot(&incoming).unwrap();
+      let first = import_into_pool(&db, &rows).await.unwrap();
+      assert_eq!(first.conflict_details.len(), MAX_CONFLICT_DETAILS);
+      assert_eq!(first.omitted_conflicts, (amount + 3 - MAX_CONFLICT_DETAILS) as u64);
+      let mut reversed = rows.clone();
+      reversed[1].reverse();
+      let reverse = import_into_pool(&db, &reversed).await.unwrap();
+      assert_eq!(first.conflict_baselines, reverse.conflict_baselines);
+      sqlx::raw_sql(
+        "DELETE FROM GachaRecords WHERE id='200';
+        DELETE FROM SpiralAbyss WHERE id=999; DELETE FROM RoleCombat WHERE id=999;
+        DELETE FROM HardChallenge WHERE id=999;",
+      )
+      .execute(&db)
+      .await
+      .unwrap();
+      let adopted = adopt_from_pool(&db, &incoming, &first.conflict_baselines).await.unwrap();
+      assert_eq!(adopted.spiral_abyss.adopted, amount as u64);
+      assert_eq!(adopted.role_combat.adopted, 1);
+      assert_eq!(adopted.hard_challenge.adopted, 1);
+      assert_eq!(adopted.gacha_records.adopted, 0);
+      assert_eq!(adopted.gacha_records.conflicts, 1);
+      assert_eq!(adopted.conflict_details.len(), 1);
+      assert_eq!(adopted.omitted_conflicts, 0);
+      for stats in [
+        &adopted.gacha_records,
+        &adopted.spiral_abyss,
+        &adopted.role_combat,
+        &adopted.hard_challenge,
+      ] {
+        assert_eq!(stats.inserted, 0);
+      }
+      for (table, expected) in [
+        ("GachaRecords", 1),
+        ("SpiralAbyss", amount as i64),
+        ("RoleCombat", 1),
+        ("HardChallenge", 1),
+      ] {
+        let sql = format!("SELECT count(*) FROM main.\"{table}\"");
+        assert_eq!(
+          sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql)).fetch_one(&db).await.unwrap(),
+          expected
+        );
+      }
+      let after = export_from_pool(&db).await.unwrap();
+      let writes = Arc::new(AtomicUsize::new(0));
+      let observed = Arc::clone(&writes);
+      let mut conn = db.acquire().await.unwrap();
+      conn.lock_handle().await.unwrap().set_update_hook(move |_| {
+        observed.fetch_add(1, Ordering::Relaxed);
+      });
+      drop(conn);
+      assert_eq!(
+        adopt_from_pool(&db, &incoming, &first.conflict_baselines).await.err().as_deref(),
+        Some(CONFLICT_STALE)
+      );
+      let repeat = adopt_from_pool(&db, &incoming, &adopted.conflict_baselines).await.unwrap();
+      assert_eq!(
+        repeat.spiral_abyss.adopted + repeat.role_combat.adopted + repeat.hard_challenge.adopted,
+        0
+      );
+      assert_eq!(repeat.conflict_baselines, adopted.conflict_baselines);
+      assert_eq!(writes.load(Ordering::Relaxed), 0);
+      let mut conn = db.acquire().await.unwrap();
+      conn.lock_handle().await.unwrap().remove_update_hook();
+      drop(conn);
+      assert_eq!(export_from_pool(&db).await.unwrap(), after);
+    });
+  }
+
+  /// 未展示的后表冲突发生原始字段变化，或冲突集合缩小时，前表已执行的更新全部回滚。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_stale_hidden_conflict_rolls_back_earlier_updates() {
+    tauri::async_runtime::block_on(async {
+      use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+      };
+      let db = pool().await;
+      let uid = "123456789";
+      let amount = MAX_CONFLICT_DETAILS + 3;
+      let local = snapshot(
+        vec![],
+        vec![abyss(uid, 1)],
+        vec![],
+        (1..=amount).map(|id| challenge(uid, id as i64, "本机")).collect(),
+      );
+      import_into_pool(&db, &validate_snapshot(&local).unwrap()).await.unwrap();
+      let mut spiral = abyss(uid, 1);
+      spiral["totalStar"] = json!(30);
+      let incoming = snapshot(
+        vec![],
+        vec![spiral],
+        vec![],
+        (1..=amount).map(|id| challenge(uid, id as i64, "远端")).collect(),
+      );
+      let rows = validate_snapshot(&incoming).unwrap();
+      for field in ["updated", "name"] {
+        let preview = import_into_pool(&db, &rows).await.unwrap();
+        assert!(preview.omitted_conflicts > 0);
+        assert!(preview.conflict_details.iter().all(|detail| detail.id != amount.to_string()));
+        let sql = match field {
+          "updated" => "UPDATE HardChallenge SET updated='2026-02-03 04:05:06' WHERE id=$1",
+          _ => "UPDATE HardChallenge SET name='远端' WHERE id=$1",
+        };
+        sqlx::query(sql).bind(amount as i64).execute(&db).await.unwrap();
+        let before = export_from_pool(&db).await.unwrap();
+        let observed = Arc::new(AtomicBool::new(false));
+        let hook = Arc::clone(&observed);
+        let mut conn = db.acquire().await.unwrap();
+        conn.lock_handle().await.unwrap().set_update_hook(move |_| {
+          hook.store(true, Ordering::Relaxed);
+        });
+        drop(conn);
+        assert_eq!(
+          adopt_from_pool(&db, &incoming, &preview.conflict_baselines).await.err().as_deref(),
+          Some(CONFLICT_STALE)
+        );
+        assert!(observed.load(Ordering::Relaxed));
+        let mut conn = db.acquire().await.unwrap();
+        conn.lock_handle().await.unwrap().remove_update_hook();
+        drop(conn);
+        assert_eq!(export_from_pool(&db).await.unwrap(), before);
+      }
+    });
+  }
+
+  /// 本机剧诗详情不可读取或链接键不可安全保留时拒绝采用，并回滚前表更新。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_rejects_unreadable_local_lineup_and_rolls_back() {
+    tauri::async_runtime::block_on(async {
+      let uid = "123456789";
+      for detail in [
+        None,
+        Some("not JSON"),
+        Some("[]"),
+        Some("{}"),
+        Some(r#"{"lineup_link":null}"#),
+        Some(r#"{"lineup_link":17}"#),
+        Some(r#"{"lineup_link":"a","lineup_link":"b"}"#),
+      ] {
+        let db = pool().await;
+        let initial = snapshot(vec![], vec![abyss(uid, 1)], vec![combat(uid, 1)], vec![]);
+        import_into_pool(&db, &validate_snapshot(&initial).unwrap()).await.unwrap();
+        sqlx::query("UPDATE RoleCombat SET detail=$1").bind(detail).execute(&db).await.unwrap();
+        let mut spiral = abyss(uid, 1);
+        spiral["totalStar"] = json!(30);
+        let incoming = snapshot(vec![], vec![spiral], vec![combat(uid, 1)], vec![]);
+        let preview = import_into_pool(&db, &validate_snapshot(&incoming).unwrap()).await.unwrap();
+        assert_eq!(
+          adopt_from_pool(&db, &incoming, &preview.conflict_baselines).await.err().as_deref(),
+          Some(UNSUPPORTED_LINEUP)
+        );
+        assert_eq!(
+          sqlx::query_scalar::<_, Option<String>>("SELECT detail FROM RoleCombat")
+            .fetch_one(&db)
+            .await
+            .unwrap()
+            .as_deref(),
+          detail
+        );
+        assert_eq!(
+          sqlx::query_scalar::<_, i64>("SELECT totalStar FROM SpiralAbyss")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+          3
+        );
+      }
+    });
+  }
+
+  /// 采用的固定类型和摘要形状在访问数据库前检查；坏包仍按原版本完整验证。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_validates_selection_and_full_snapshot_before_database_access() {
+    tauri::async_runtime::block_on(async {
+      let instances = DbInstances::default();
+      let valid = snapshot(vec![], vec![abyss("123456789", 1)], vec![], vec![]);
+      for digest in ["", "0", &"0".repeat(63), &"0".repeat(65), &"g".repeat(64), &"中".repeat(64)]
+      {
+        let expected = BTreeMap::from([(SyncChallengeTable::SpiralAbyss, digest.into())]);
+        assert_eq!(
+          adopt_sync_snapshot_internal(&instances, &valid, &expected).await.err().as_deref(),
+          Some(INVALID)
+        );
+      }
+      assert_eq!(
+        adopt_sync_snapshot_internal(&instances, &valid, &BTreeMap::new()).await.err().as_deref(),
+        Some(INVALID)
+      );
+      for table in ["GachaRecords", "Unknown", "spiralAbyss", "RoleCombat;DROP TABLE RoleCombat"] {
+        assert!(
+          serde_json::from_value::<SyncConflictBaselines>(json!({table: "0".repeat(64)})).is_err()
+        );
+      }
+      let expected: SyncConflictBaselines = serde_json::from_value(json!({
+        "SpiralAbyss":"a".repeat(64), "RoleCombat":"b".repeat(64), "HardChallenge":"c".repeat(64)
+      }))
+      .unwrap();
+      assert_eq!(serde_json::to_value(&expected).unwrap().as_object().unwrap().len(), 3);
+      let mut future: Value = serde_json::from_str(&valid).unwrap();
+      future["version"] = json!(4);
+      assert_eq!(
+        adopt_sync_snapshot_internal(&instances, &future.to_string(), &expected)
+          .await
+          .err()
+          .as_deref(),
+        Some(VERSION_UNSUPPORTED)
+      );
+      let mut corrupt = combat("123456789", 1);
+      corrupt["detail"] = json!("{}");
+      let invalid = snapshot(vec![], vec![], vec![corrupt], vec![]);
+      assert!(
+        adopt_sync_snapshot_internal(&instances, &invalid, &expected)
+          .await
+          .err()
+          .unwrap()
+          .starts_with("SYNC_INVALID：RoleCombat.detail")
+      );
+      assert_eq!(
+        adopt_sync_snapshot_internal(&instances, &valid, &expected).await.err().as_deref(),
+        Some(STATE)
+      );
+    });
+  }
+
+  /// 后表比较预算耗尽时，已执行的前表采用也必须回滚，不能换成不受限的新通路。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_comparison_budget_rolls_back_pending_updates() {
+    tauri::async_runtime::block_on(async {
+      let db = pool().await;
+      let uid = "123456789";
+      let local =
+        validate_snapshot(&snapshot(vec![], vec![abyss(uid, 1)], vec![combat(uid, 1)], vec![]))
+          .unwrap();
+      import_into_pool(&db, &local).await.unwrap();
+      let mut spiral = abyss(uid, 1);
+      spiral["totalStar"] = json!(30);
+      let mut theatre = combat(uid, 1);
+      theatre["hasData"] = json!(0);
+      let rows = validate_snapshot(&snapshot(vec![], vec![spiral], vec![theatre], vec![])).unwrap();
+      let preview = import_into_pool(&db, &rows).await.unwrap();
+      let allowance: usize = local[1][0]
+        .values()
+        .chain(rows[1][0].values())
+        .map(|value| value.as_str().map_or(size_of::<i64>(), str::len))
+        .sum();
+      let before = export_from_pool(&db).await.unwrap();
+      assert_eq!(
+        import_into_pool_with_policy(
+          &db,
+          &rows,
+          Some(&preview.conflict_baselines),
+          allowance,
+          Instant::now() + IMPORT_DURATION
+        )
+        .await
+        .err()
+        .as_deref(),
+        Some(COMPARISON_LIMIT)
+      );
+      assert_eq!(export_from_pool(&db).await.unwrap(), before);
+    });
+  }
+
+  /// 更新已在 SQLite 中执行但期限届满时，整包回滚且同一池仍可重新采用。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_deadline_rolls_back_pending_update() {
+    tauri::async_runtime::block_on(async {
+      use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+      };
+      let db = pool().await;
+      let uid = "123456789";
+      let initial = snapshot(vec![], vec![abyss(uid, 1)], vec![], vec![]);
+      import_into_pool(&db, &validate_snapshot(&initial).unwrap()).await.unwrap();
+      let mut spiral = abyss(uid, 1);
+      spiral["totalStar"] = json!(30);
+      let rows = validate_snapshot(&snapshot(vec![], vec![spiral], vec![], vec![])).unwrap();
+      let preview = import_into_pool(&db, &rows).await.unwrap();
+      let observed = Arc::new(AtomicBool::new(false));
+      let hook = Arc::clone(&observed);
+      let deadline = Instant::now() + Duration::from_secs(1);
+      let mut conn = db.acquire().await.unwrap();
+      conn.lock_handle().await.unwrap().set_update_hook(move |_| {
+        hook.store(true, Ordering::Relaxed);
+        std::thread::sleep(
+          deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(25),
+        );
+      });
+      drop(conn);
+      let result = import_into_pool_with_policy(
+        &db,
+        &rows,
+        Some(&preview.conflict_baselines),
+        MAX_IMPORT_COMPARISON_BYTES,
+        deadline,
+      )
+      .await;
+      assert!(observed.load(Ordering::Relaxed));
+      assert_eq!(result.err().as_deref(), Some(IMPORT_TIMEOUT));
+      let mut conn = db.acquire().await.unwrap();
+      conn.lock_handle().await.unwrap().remove_update_hook();
+      drop(conn);
+      assert_eq!(export_from_pool(&db).await.unwrap(), initial);
+      let retry = import_into_pool_with_policy(
+        &db,
+        &rows,
+        Some(&preview.conflict_baselines),
+        MAX_IMPORT_COMPARISON_BYTES,
+        Instant::now() + IMPORT_DURATION,
+      )
+      .await
+      .unwrap();
+      assert_eq!(retry.spiral_abyss.adopted, 1);
+    });
+  }
+
+  /// 表级 REPLACE 冲突策略不得删除另一行，后表更新失败必须回滚前表采用。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_constraint_failure_aborts_without_replace_or_partial_commit() {
+    tauri::async_runtime::block_on(async {
+      let db = pool().await;
+      sqlx::raw_sql(
+        "DROP TABLE HardChallenge; CREATE TABLE HardChallenge (
+        uid TEXT, id INTEGER, startTime TEXT, endTime TEXT, name TEXT UNIQUE ON CONFLICT REPLACE,
+        single TEXT, mp TEXT, blings TEXT, updated TEXT, PRIMARY KEY(uid, id));",
+      )
+      .execute(&db)
+      .await
+      .unwrap();
+      let uid = "123456789";
+      let initial = snapshot(
+        vec![],
+        vec![abyss(uid, 1)],
+        vec![],
+        vec![challenge(uid, 1, "待改"), challenge(uid, 2, "已有")],
+      );
+      import_into_pool(&db, &validate_snapshot(&initial).unwrap()).await.unwrap();
+      let mut spiral = abyss(uid, 1);
+      spiral["totalStar"] = json!(30);
+      let incoming = snapshot(vec![], vec![spiral], vec![], vec![challenge(uid, 1, "已有")]);
+      let preview = import_into_pool(&db, &validate_snapshot(&incoming).unwrap()).await.unwrap();
+      assert_eq!(
+        adopt_from_pool(&db, &incoming, &preview.conflict_baselines).await.err().as_deref(),
+        Some(DATABASE)
+      );
+      assert_eq!(export_from_pool(&db).await.unwrap(), initial);
+    });
+  }
+
+  /// 不插缺的采用无需扩展列默认值，仍保留既有的必填扩展数据。
+  /// @since Beta v0.14.2
+  #[test]
+  fn adoption_preserves_required_extension_without_insert_default() {
+    tauri::async_runtime::block_on(async {
+      let db = pool().await;
+      let uid = "123456789";
+      let initial = snapshot(vec![], vec![], vec![], vec![challenge(uid, 1, "本机")]);
+      import_into_pool(&db, &validate_snapshot(&initial).unwrap()).await.unwrap();
+      let incoming = snapshot(vec![], vec![], vec![], vec![challenge(uid, 1, "远端")]);
+      let preview = import_into_pool(&db, &validate_snapshot(&incoming).unwrap()).await.unwrap();
+      sqlx::raw_sql(
+        "ALTER TABLE HardChallenge RENAME TO PreviousHardChallenge;
+        CREATE TABLE HardChallenge (uid TEXT, id INTEGER, startTime TEXT, endTime TEXT,
+          name TEXT, single TEXT, mp TEXT, blings TEXT, updated TEXT,
+          private_note TEXT NOT NULL, PRIMARY KEY(uid, id));
+        INSERT INTO HardChallenge SELECT uid,id,startTime,endTime,name,single,mp,blings,updated,
+          'REQUIRED_LOCAL_SENTINEL' FROM PreviousHardChallenge;
+        DROP TABLE PreviousHardChallenge;",
+      )
+      .execute(&db)
+      .await
+      .unwrap();
+      let result = adopt_from_pool(&db, &incoming, &preview.conflict_baselines).await.unwrap();
+      assert_eq!(result.hard_challenge.adopted, 1);
+      assert_eq!(
+        sqlx::query_scalar::<_, String>("SELECT private_note FROM HardChallenge")
+          .fetch_one(&db)
+          .await
+          .unwrap(),
+        "REQUIRED_LOCAL_SENTINEL"
+      );
+    });
+  }
+
   /// 同 ID 的祈愿只报告业务差异，ID 不经过浮点转换，重拉仍保留原记录。
   /// @since Beta v0.14.2
   #[test]
@@ -2980,7 +3779,10 @@ mod tests {
       let records = validate_snapshot(&incoming).unwrap();
       for _ in 0..2 {
         let result = serde_json::to_value(import_into_pool(&db, &records).await.unwrap()).unwrap();
-        assert_eq!(result["gachaRecords"], json!({"inserted":0,"identical":0,"conflicts":1}));
+        assert_eq!(
+          result["gachaRecords"],
+          json!({"inserted":0,"identical":0,"conflicts":1,"adopted":0})
+        );
         assert_eq!(result["omittedConflicts"], json!(0));
         assert_eq!(
           result["conflictDetails"],
