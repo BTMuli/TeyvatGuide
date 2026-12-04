@@ -1,5 +1,9 @@
 bracketSpacing: true
 endOfLine: auto
+overrides:
+  - files: "*.vue"
+    options:
+      htmlWhitespaceSensitivity: ignore
 printWidth: 100
 semi: true
 singleQuote: false
