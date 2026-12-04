@@ -10,6 +10,7 @@
     :modelValue="postId"
     @miyoushe-toggle="tryCollect"
   />
+  <VpBtnDownload v-if="postData" :source="postData" :nodes="renderPost" />
   <TShareBtn :scale="postViewWide ? 1.5 : 2" :title="shareTitle" selector=".tp-post-body" />
   <VpBtnReply v-if="postData" :gid="postData.post.game_id" :post-id="postData.post.post_id" />
   <VpPostActions v-if="postData" :source="postData" @deleted="handlePostDeleted" />
@@ -196,6 +197,7 @@ import TpParser from "@comp/viewPost/tp-parser.vue";
 import TpTitle from "@comp/viewPost/tp-title.vue";
 import TpcTag from "@comp/viewPost/tpc-tag.vue";
 import VpBtnCollect from "@comp/viewPost/vp-btn-collect.vue";
+import VpBtnDownload from "@comp/viewPost/vp-btn-download.vue";
 import VpBtnReply from "@comp/viewPost/vp-btn-reply.vue";
 import VpOverlayCollection from "@comp/viewPost/vp-overlay-collection.vue";
 import VpOverlayUser from "@comp/viewPost/vp-overlay-user.vue";

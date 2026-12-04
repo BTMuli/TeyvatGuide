@@ -186,7 +186,7 @@ async function deletePost(): Promise<void> {
 .vppa {
   position: fixed;
   z-index: 1;
-  top: 112px;
+  top: 160px;
   right: 16px;
   display: flex;
   flex-direction: column;
