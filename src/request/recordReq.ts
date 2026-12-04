@@ -1,6 +1,6 @@
 /**
  * TakumiRecordGenshinApi 相关请求
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  */
 
 import gameEnum from "@enum/game.js";
@@ -9,7 +9,7 @@ import {
   getLTokenCookie,
   getWebAccountCookies,
 } from "@utils/account/accountCookie.js";
-import { getRequestHeader } from "@utils/network/getRequestHeader.js";
+import { getAppSignCookie, getRequestHeader } from "@utils/network/getRequestHeader.js";
 import TGHttps from "@utils/network/TGHttps.js";
 
 const trgAbu: Readonly<string> =
@@ -126,6 +126,37 @@ async function gameRecordCard(
     query: params,
   });
   return resp.data;
+}
+
+/**
+ * 修改当前登录账号的游戏战绩数据可见性。
+ * @since Beta v0.14.2
+ * @param cookie - 当前登录账号凭据
+ * @param gameId - 游戏 ID
+ * @param switchId - 数据开关 ID，1 为个人主页卡片
+ * @param isPublic - 是否允许他人查看
+ * @returns 设置接口响应
+ * @remarks 按 APK 协议将游戏与开关 ID 序列化为字符串
+ */
+async function changeDataSwitch(
+  cookie: TGApp.App.Account.Cookie,
+  gameId: number,
+  switchId: number,
+  isPublic: boolean,
+): Promise<TGApp.BBS.Response.Base> {
+  const body = { game_id: String(gameId), switch_id: String(switchId), is_public: isPublic };
+  const response = await TGHttps.post<TGApp.BBS.Response.Base>(
+    "https://api-takumi-record.mihoyo.com/game_record/card/api/changeDataSwitch",
+    {
+      headers: {
+        ...getRequestHeader(getAppSignCookie(cookie), "POST", JSON.stringify(body), "K2", true),
+        "x-rpc-client_type": "2",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+  );
+  return response.data;
 }
 
 /**
@@ -362,6 +393,7 @@ async function roleTps(
 
 const recordReq = {
   card: gameRecordCard,
+  changeDataSwitch,
   gcg: gcgRecord,
   index: index,
   actCalendar: actCalendar,
