@@ -1,6 +1,6 @@
 /**
  * 签到模块请求
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 import { getCookieTokenCookie } from "@utils/account/accountCookie.js";
 import TGBbs from "@utils/bbs/TGBbs.js";
@@ -14,7 +14,7 @@ type ReqParam = { host?: string; actId: string };
 
 /**
  * 根据服务器获取actId跟host
- * @since Beta v0.9.0
+ * @since Beta v0.14.2
  * @param region - 服务器
  * @returns  actId
  */
@@ -38,8 +38,10 @@ function getActConf(region: string): ReqParam | false {
     // 绝区零
     case "nap_cn":
       return { actId: "e202406242138391", host: "zzz" };
+    // 星布谷地
+    case "hyg_cn":
+      return { actId: "e202611241658231", host: "hyg" };
     // TODO: 崩坏·因缘精灵
-    // TODO: 星布谷地
     default:
       return false;
   }
