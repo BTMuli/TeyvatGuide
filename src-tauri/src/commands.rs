@@ -202,12 +202,13 @@ pub async fn execute_sql_transaction(
 
 /// 初始化应用，广播 `initApp` 并触发一次启动清理。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `app_handle`: 应用句柄。
+/// - `cache_cleanup_threshold_mib`: 启动时网页磁盘缓存清理阈值，缺省为 128 MiB，`0` 表示禁用。
 #[tauri::command]
-pub async fn init_app(app_handle: AppHandle) {
+pub async fn init_app(app_handle: AppHandle, cache_cleanup_threshold_mib: Option<u32>) {
   unsafe {
     if APP_INITIALIZED == true {
       return;
@@ -216,6 +217,13 @@ pub async fn init_app(app_handle: AppHandle) {
   app_handle.emit("initApp", ()).unwrap();
   #[cfg(target_os = "windows")]
   {
+    let cache_cleanup_threshold_mib = cache_cleanup_threshold_mib.unwrap_or(128);
+    let cache_handle = app_handle.clone();
+    tauri::async_runtime::spawn(async move {
+      if let Err(error) = trim_app_cache(cache_handle, cache_cleanup_threshold_mib).await {
+        log::warn!("[app-cache] 启动清理缓存失败：{error}");
+      }
+    });
     let sweep_handle = app_handle.clone();
     tauri::async_runtime::spawn_blocking(move || {
       let Ok(task_root) =
@@ -248,6 +256,8 @@ pub async fn init_app(app_handle: AppHandle) {
       Err(error) => log::warn!("[game-package] 启动清理无主游戏目录事务失败：{error}"),
     }
   }
+  #[cfg(not(target_os = "windows"))]
+  let _ = cache_cleanup_threshold_mib;
   unsafe {
     APP_INITIALIZED = true;
   }
@@ -346,26 +356,47 @@ pub async fn execute_js(app_handle: AppHandle, label: String, js: String) -> Res
 
 /// 计算目录中所有文件的总字节数。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `path`: 目录路径。
+/// - `ignore_missing`: 是否忽略扫描期间已消失的目录项和文件；缺省为 `false`。
 ///
 /// # 返回
 /// - `Ok(u64)`: 目录大小。
 /// - `Err(String)`: 读取失败或大小溢出的错误描述。
 #[tauri::command]
-pub async fn get_dir_size(path: String) -> Result<u64, String> {
+pub async fn get_dir_size(path: String, ignore_missing: Option<bool>) -> Result<u64, String> {
+  let ignore_missing = ignore_missing.unwrap_or(false);
   tauri::async_runtime::spawn_blocking(move || {
     let mut size = 0_u64;
     for entry in walkdir::WalkDir::new(path) {
-      let entry = entry.map_err(|error| format!("读取目录内容失败：{error}"))?;
+      let entry = match entry {
+        Ok(entry) => entry,
+        Err(error)
+          if ignore_missing
+            && error
+              .io_error()
+              .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
+        {
+          continue;
+        }
+        Err(error) => return Err(format!("读取目录内容失败：{error}")),
+      };
       if entry.file_type().is_file() {
-        size = size
-          .checked_add(
-            entry.metadata().map_err(|error| format!("读取文件大小失败：{error}"))?.len(),
-          )
-          .ok_or_else(|| "目录大小溢出".to_string())?;
+        let metadata = match entry.metadata() {
+          Ok(metadata) => metadata,
+          Err(error)
+            if ignore_missing
+              && error
+                .io_error()
+                .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
+          {
+            continue;
+          }
+          Err(error) => return Err(format!("读取文件大小失败：{error}")),
+        };
+        size = size.checked_add(metadata.len()).ok_or_else(|| "目录大小溢出".to_string())?;
       }
     }
     Ok(size)
@@ -375,11 +406,13 @@ pub async fn get_dir_size(path: String) -> Result<u64, String> {
 }
 
 /// 清除应用内嵌 WebView 的磁盘缓存。
+///
+/// @since Beta v0.14.2
 #[tauri::command]
 pub async fn clear_app_cache(app_handle: AppHandle) -> Result<(), String> {
   #[cfg(target_os = "windows")]
   {
-    return clear_platform_cache(app_handle).await;
+    return clear_windows_cache(app_handle, true).await;
   }
 
   #[cfg(not(target_os = "windows"))]
@@ -388,10 +421,107 @@ pub async fn clear_app_cache(app_handle: AppHandle) -> Result<(), String> {
   }
 }
 
+/// 判断网页资源与脚本缓存是否达到清理阈值，缺失目录视为零。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `profile_dir`: WebView2 默认 Profile 目录。
+/// - `limit`: 触发清理的字节数。
+#[cfg(target_os = "windows")]
+fn app_cache_exceeds_limit(profile_dir: &std::path::Path, limit: u64) -> Result<bool, String> {
+  let mut size = 0_u64;
+  for name in ["Cache", "Code Cache"] {
+    for entry in walkdir::WalkDir::new(profile_dir.join(name)) {
+      let entry = match entry {
+        Ok(entry) => entry,
+        Err(error)
+          if error.io_error().is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
+        {
+          continue;
+        }
+        Err(error) => return Err(format!("读取缓存目录失败：{error}")),
+      };
+      if !entry.file_type().is_file() {
+        continue;
+      }
+      let metadata = match entry.metadata() {
+        Ok(metadata) => metadata,
+        Err(error)
+          if error.io_error().is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
+        {
+          continue;
+        }
+        Err(error) => return Err(format!("读取缓存大小失败：{error}")),
+      };
+      size = size.saturating_add(metadata.len());
+      if size > limit {
+        return Ok(true);
+      }
+    }
+  }
+  Ok(false)
+}
+
+/// 按阈值检查缓存，超过指定阈值后只清理可重新下载的磁盘资源。
+///
+/// 启动时和设置保存后都可调用；保留 Cookie、DOM 存储和网站离线 CacheStorage。
+/// 阈值为 `0` 时跳过扫描与清理。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `app_handle`: 应用句柄。
+/// - `threshold_mib`: 触发清理的 MiB 阈值。
+///
+/// # 返回
+/// - `Ok(())`: 检查完成。
+/// - `Err(String)`: 当前平台不支持、扫描失败或清理失败。
+#[tauri::command]
+pub async fn trim_app_cache(app_handle: AppHandle, threshold_mib: u32) -> Result<(), String> {
+  #[cfg(not(target_os = "windows"))]
+  {
+    let _ = (app_handle, threshold_mib);
+    return Err("当前平台不支持按阈值清理 WebView 缓存".to_string());
+  }
+
+  #[cfg(target_os = "windows")]
+  {
+    if threshold_mib == 0 {
+      return Ok(());
+    }
+    let threshold_bytes = u64::from(threshold_mib) * 1024 * 1024;
+    let profile_dir = app_handle
+      .path()
+      .app_cache_dir()
+      .map_err(|error| error.to_string())?
+      .join("EBWebView/Default");
+    let exceeds_limit = tauri::async_runtime::spawn_blocking(move || {
+      app_cache_exceeds_limit(&profile_dir, threshold_bytes)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    if exceeds_limit {
+      clear_windows_cache(app_handle, false).await?;
+      log::info!("[app-cache] 已清理超过 {threshold_mib} MiB 的网页磁盘缓存");
+    }
+    Ok(())
+  }
+}
+
 /// Windows：通过 WebView2 官方接口清除磁盘缓存。
 /// 运行中的 WebView 进程会占用缓存文件，直接删除目录会报“文件占用”，故改用 ClearBrowsingData。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `app_handle`: 应用句柄。
+/// - `include_cache_storage`: 手动清理时同时清除网站的 CacheStorage。
 #[cfg(target_os = "windows")]
-async fn clear_platform_cache(app_handle: AppHandle) -> Result<(), String> {
+async fn clear_windows_cache(
+  app_handle: AppHandle,
+  include_cache_storage: bool,
+) -> Result<(), String> {
   use std::time::Duration;
   use webview2_com::ClearBrowsingDataCompletedHandler;
   use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -421,11 +551,11 @@ async fn clear_platform_cache(app_handle: AppHandle) -> Result<(), String> {
             let _ = tx_handler.send(result.map_err(|error| error.to_string()));
             Ok(())
           }));
-          profile2.ClearBrowsingData(
-            COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE
-              | COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE,
-            &handler,
-          )?;
+          let mut kinds = COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE;
+          if include_cache_storage {
+            kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE;
+          }
+          profile2.ClearBrowsingData(kinds, &handler)?;
           Ok(())
         }
       })()
@@ -438,10 +568,8 @@ async fn clear_platform_cache(app_handle: AppHandle) -> Result<(), String> {
     .map_err(|error| error.to_string())?;
 
   tauri::async_runtime::spawn_blocking(move || {
-    rx.recv_timeout(Duration::from_secs(15)).unwrap_or_else(|error| {
-      log::warn!("[clear_app_cache] 等待 WebView2 清除缓存完成回调失败：{error:?}");
-      Ok(())
-    })
+    rx.recv_timeout(Duration::from_secs(15))
+      .map_err(|error| format!("等待 WebView2 清除缓存完成失败：{error}"))?
   })
   .await
   .map_err(|error| error.to_string())?

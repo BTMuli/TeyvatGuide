@@ -61,6 +61,7 @@ const {
   gameDir,
   buildTime,
   autoUpdateDatabase,
+  cacheCleanupThresholdMib,
   closeToTray,
   showFeedback,
   useProxy,
@@ -107,7 +108,7 @@ onMounted(async () => {
     closeListener = await event.listen("main-window-close-requested", handleWindowClose);
     trayLaunchListener = await event.listen("tray://launch-game", handleTrayLaunch);
     await nextTick();
-    await core.invoke("init_app");
+    await core.invoke("init_app", { cacheCleanupThresholdMib: cacheCleanupThresholdMib.value });
   }
   if (needResize.value !== "false") await resizeWindow();
   document.documentElement.className = theme.value;

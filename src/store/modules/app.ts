@@ -1,6 +1,6 @@
 /**
  * 应用状态管理
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  */
 
 import bbsEnum from "@enum/bbs.js";
@@ -54,6 +54,11 @@ const useAppStore = defineStore(
     const shareDefaultFile = ref<number>(10);
     /** 图像压缩质量 */
     const imageQualityPercent = ref<number>(80);
+    /**
+     * 启动时自动清理 WebView 磁盘缓存的阈值，单位为 MiB；设为 0 禁用自动清理。
+     * @since Beta v0.14.2
+     */
+    const cacheCleanupThresholdMib = ref<number>(128);
     /** 无痕浏览 */
     const incognito = ref<boolean>(true);
     /** 隐藏 UID */
@@ -113,7 +118,7 @@ const useAppStore = defineStore(
 
     /**
      * 初始化应用状态
-     * @since Beta v0.13.2
+     * @since Beta v0.14.2
      * @remarks 用于首次运行或重置应用状态
      * @returns 无返回值
      */
@@ -130,6 +135,7 @@ const useAppStore = defineStore(
       gameDir.value = "未设置";
       shareDefaultFile.value = 10;
       imageQualityPercent.value = 10;
+      cacheCleanupThresholdMib.value = 128;
       incognito.value = true;
       hideUid.value = false;
       postViewWide.value = true;
@@ -204,6 +210,7 @@ const useAppStore = defineStore(
       gameDir,
       shareDefaultFile,
       imageQualityPercent,
+      cacheCleanupThresholdMib,
       incognito,
       hideUid,
       postViewWide,
@@ -241,6 +248,7 @@ const useAppStore = defineStore(
           "needResize",
           "shareDefaultFile",
           "imageQualityPercent",
+          "cacheCleanupThresholdMib",
           "incognito",
           "hideUid",
           "sidebar",

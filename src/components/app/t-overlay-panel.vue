@@ -9,6 +9,9 @@
     :style="panelStyle"
   >
     <header class="tolp-header">
+      <div v-if="slots.icon" class="tolp-icon" aria-hidden="true">
+        <slot name="icon" />
+      </div>
       <div class="tolp-heading">
         <slot name="header" />
       </div>
@@ -61,7 +64,7 @@
     <div v-if="hasShare" class="tolp-share">
       <slot name="share">
         <span>{{ props.shareCaption }}</span>
-        <span> · TeyvatGuide v{{ version }}</span>
+        <span>· TeyvatGuide v{{ version }}</span>
       </slot>
     </div>
   </article>
@@ -110,13 +113,14 @@ type TolpEmits = {
   share: [];
 };
 
-/** TOverlayPanel 插槽契约。 @since Beta v0.14.1 */
+/** TOverlayPanel 插槽契约。 @since Beta v0.14.2 */
 type TolpSlots = {
   actions?: () => unknown;
   default?: () => unknown;
   footer?: () => unknown;
   footerStart?: () => unknown;
   header?: () => unknown;
+  icon?: () => unknown;
   share?: () => unknown;
   toolbar?: () => unknown;
 };
@@ -308,6 +312,18 @@ defineSlots<TolpSlots>();
   border-bottom: 1px solid var(--common-shadow-1);
   background: var(--dialog-header-bg);
   gap: 12px;
+}
+
+.tolp-icon {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--box-bg-2);
+  color: var(--tgc-od-orange);
 }
 
 .tolp-heading {
