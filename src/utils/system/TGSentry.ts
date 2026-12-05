@@ -97,6 +97,8 @@ export async function initSentry(options: SentryInitOptions): Promise<void> {
     // Vue 错误仍会在此处挂到 app.config.errorHandler 上。
     Sentry.init({
       app: options.app,
+      // 密码等输入值可能以 modelValue 等组件属性传递；不采集组件属性。
+      attachProps: false,
       dsn: SENTRY_DSN,
       release: options.release,
       environment: options.environment,

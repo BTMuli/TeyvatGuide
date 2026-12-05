@@ -1,6 +1,6 @@
 /**
  * 深境螺旋数据库
- * @since Beta v0.9.0
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.Sqlite.Abyss {
@@ -114,7 +114,7 @@ declare namespace TGApp.Sqlite.Abyss {
 
   /**
    * 角色数据
-   * @since Alpha v0.2.0
+   * @since Beta v0.14.2
    */
   type CharacterData = {
     /** 角色ID */
@@ -122,7 +122,7 @@ declare namespace TGApp.Sqlite.Abyss {
     /** 值 */
     value: number;
     /** 星级 */
-    star: number;
+    star?: number;
   };
 
   /**

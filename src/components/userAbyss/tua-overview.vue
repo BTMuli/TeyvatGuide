@@ -42,7 +42,7 @@ function getBoxData(avatar: TGApp.Sqlite.Abyss.CharacterData): TItemBoxData {
     height: "80px",
     ltSize: "20px",
     clickable: false,
-    bg: `/icon/bg/${avatar.star}-Star.webp`,
+    bg: avatar.star === undefined ? "/UI/app/empty.webp" : `/icon/bg/${avatar.star}-Star.webp`,
     icon: `/WIKI/character/${avatar.id}.webp`,
     lt: `/icon/element/${res?.element ?? "风"}元素.webp`,
     innerText: avatar.value.toString(),

@@ -1,6 +1,6 @@
 /**
  * 幽境危战模块
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -32,8 +32,8 @@ const quarantineLogKeys = new Set<string>();
 const MaxQuarantineLogEntries = 100;
 
 /**
- * 将通过 api 获取到的数据转换为数据库中的数据
- * @since Beta v0.8.0
+ * 转换危战数据，保留 API 给出的绝对期次时间。
+ * @since Beta v0.14.2
  * @param data - 挑战数据
  * @returns 转换后的数据
  */
@@ -43,8 +43,8 @@ function transUserChallenge(
   return {
     uid: "",
     id: Number(data.schedule.schedule_id),
-    startTime: fmtUtil.dateTime(Number(data.schedule.start_time) * 1000),
-    endTime: fmtUtil.dateTime(Number(data.schedule.end_time) * 1000),
+    startTime: new Date(Number(data.schedule.start_time) * 1000).toISOString(),
+    endTime: new Date(Number(data.schedule.end_time) * 1000).toISOString(),
     name: data.schedule.name,
     single: data.single,
     mp: data.mp,

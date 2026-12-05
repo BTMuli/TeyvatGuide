@@ -38,10 +38,10 @@
         </div>
       </div>
       <div ref="rightDesc" class="right-desc">
-        <span
+        <TSafeChallengeText
           v-for="(desc, idx) in props.data.monster.desc"
           :key="idx"
-          v-html="parseHtmlText(desc)"
+          :text="desc"
         />
       </div>
       <div class="monster-icon">
@@ -53,7 +53,8 @@
 <script lang="ts" setup>
 import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
 import TMiImg from "@comp/app/t-mi-img.vue";
-import { getRcStar, getZhElement, parseHtmlText } from "@utils/common/toolFunc.js";
+import TSafeChallengeText from "@comp/app/t-safe-challenge-text.vue";
+import { getRcStar, getZhElement } from "@utils/common/toolFunc.js";
 import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 
 import TucMonsterTag from "./tuc-monster-tag.vue";
@@ -220,17 +221,15 @@ function getTeamBox(avatar: TGApp.Game.Challenge.ChallengeTeam): TItemBoxData {
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
+  color: var(--box-text-1);
+  font-size: 14px;
+  line-height: 1.2;
   row-gap: 8px;
+  text-align: left;
+  white-space: pre-wrap;
 
-  span {
-    color: var(--box-text-1);
-    font-size: 14px;
-    line-height: 1.2;
-    text-align: left;
-
-    :deep(span) {
-      filter: var(--gs-filter);
-    }
+  :deep(.t-safe-challenge-color) {
+    filter: var(--gs-filter);
   }
 }
 
