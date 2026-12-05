@@ -1,11 +1,11 @@
 // 构建文件
-// @since Beta v0.13.2
+// @since Beta v0.14.2
 
 use std::path::Path;
 
-/// 执行 Tauri 构建，并在 Windows 上选择 Yae 配置、编译本地 HDiffPatch。
+/// 执行 Tauri 构建，并在 Windows 上编译本地 HDiffPatch 与托盘菜单。
 ///
-/// @since Beta v0.13.2
+/// @since Beta v0.14.2
 fn main() {
   tauri_build::build();
   if std::env::var("CARGO_CFG_TARGET_OS").ok().as_deref() == Some("windows") {
@@ -14,6 +14,42 @@ fn main() {
       if Path::new("lib/conf.json").is_file() { "conf.json" } else { "conf_dev.json" };
     println!("cargo:rustc-env=YAE_CONF_FILE={conf_file}");
     compile_hpatch();
+    compile_tray_menu();
+  }
+}
+
+/// 编译 Windows Composition 托盘浮层并链接系统渲染库。
+///
+/// @since Beta v0.14.2
+fn compile_tray_menu() {
+  println!("cargo:rerun-if-changed=native/tray");
+  cc::Build::new()
+    .cpp(true)
+    .std("c++20")
+    .define("UNICODE", None)
+    .define("_UNICODE", None)
+    .define("NOMINMAX", None)
+    .flag_if_supported("/EHsc")
+    .flag_if_supported("/utf-8")
+    .file("native/tray/tray_menu.cpp")
+    .file("native/tray/tray_menu_renderer.cpp")
+    .compile("teyvat_tray_menu");
+  for library in [
+    "advapi32",
+    "comctl32",
+    "CoreMessaging",
+    "d2d1",
+    "d3d11",
+    "dwrite",
+    "dwmapi",
+    "dxgi",
+    "dxguid",
+    "ole32",
+    "shcore",
+    "windowsapp",
+    "windowscodecs",
+  ] {
+    println!("cargo:rustc-link-lib={library}");
   }
 }
 

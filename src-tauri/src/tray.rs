@@ -1,5 +1,8 @@
 // 系统托盘模块，负责创建和管理系统托盘图标
-// @since Beta v0.12.1
+// @since Beta v0.14.2
+
+#[cfg(target_os = "windows")]
+mod windows;
 
 #[cfg(target_os = "windows")]
 use tauri::Emitter;
@@ -21,7 +24,11 @@ fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// 创建系统托盘图标
+///
+/// @since Beta v0.14.2
 pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+  #[cfg(target_os = "windows")]
+  windows::init(app)?;
   // 创建托盘菜单
   #[cfg(target_os = "windows")]
   let launch_item = MenuItemBuilder::with_id("launch", "启动游戏").build(app)?;
@@ -45,43 +52,64 @@ pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
   let icon = Image::new_owned(rgba.into_raw(), width, height);
 
   // 创建托盘图标并设置事件处理
-  let _tray = TrayIconBuilder::new()
+  let tray = TrayIconBuilder::new()
     .icon(icon)
     .tooltip("Teyvat Guide")
-    .menu(&menu)
-    .on_menu_event(|app, event| match event.id.as_ref() {
-      #[cfg(target_os = "windows")]
-      "launch" => {
-        if let Err(error) = app.emit("tray://launch-game", ()) {
-          log::warn!("[tray] 发送启动游戏事件失败：{error}");
+    .on_menu_event(|app, event| handle_menu_action(app, event.id.as_ref()));
+  #[cfg(target_os = "windows")]
+  let tray = tray.show_menu_on_left_click(false);
+  #[cfg(not(target_os = "windows"))]
+  let tray = tray.menu(&menu);
+  let _tray = tray
+    .on_tray_icon_event(move |tray, event| {
+      let app = tray.app_handle();
+      match event {
+        TrayIconEvent::Click {
+          button: MouseButton::Left,
+          button_state: MouseButtonState::Up,
+          ..
+        } => {
+          #[cfg(target_os = "windows")]
+          windows::hide(app);
+          show_main_window(app);
         }
-      }
-      "show" => {
-        show_main_window(app);
-      }
-      "quit" => {
-        let app_handle = app.clone();
-        tauri::async_runtime::spawn(async move {
-          if let Err(error) = crate::commands::destroy_sub_windows(app_handle.clone()).await {
-            log::warn!("[tray] 销毁子窗口失败：{error}");
-          }
-          app_handle.exit(0);
-        });
-      }
-      _ => {}
-    })
-    .on_tray_icon_event(|tray, event| {
-      if let TrayIconEvent::Click {
-        button: MouseButton::Left,
-        button_state: MouseButtonState::Up,
-        ..
-      } = event
-      {
-        let app = tray.app_handle();
-        show_main_window(&app);
+        #[cfg(target_os = "windows")]
+        TrayIconEvent::Click {
+          button: MouseButton::Right,
+          button_state: MouseButtonState::Up,
+          ..
+        } => windows::show(app, &menu),
+        _ => {}
       }
     })
     .build(app)?;
 
   Ok(())
+}
+
+/// 在原生浮层与系统备用菜单之间复用相同的托盘操作。
+///
+/// @since Beta v0.14.2
+fn handle_menu_action<R: Runtime>(app: &AppHandle<R>, action: &str) {
+  match action {
+    #[cfg(target_os = "windows")]
+    "launch" => {
+      if let Err(error) = app.emit("tray://launch-game", ()) {
+        log::warn!("[tray] 发送启动游戏事件失败：{error}");
+      }
+    }
+    "show" => {
+      show_main_window(app);
+    }
+    "quit" => {
+      let app_handle = app.clone();
+      tauri::async_runtime::spawn(async move {
+        if let Err(error) = crate::commands::destroy_sub_windows(app_handle.clone()).await {
+          log::warn!("[tray] 销毁子窗口失败：{error}");
+        }
+        app_handle.exit(0);
+      });
+    }
+    _ => {}
+  }
 }
