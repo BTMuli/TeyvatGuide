@@ -1,6 +1,6 @@
 /**
  * 国服游戏兑换请求
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 import { getWebAccountCookies } from "@utils/account/accountCookie.js";
 import { isValidRedeemCode } from "@utils/game/redeemCode.js";
@@ -21,11 +21,12 @@ function isNumericUid(value: string): boolean {
 
 /**
  * 校验角色所属账号
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 function validateAccount(role: TGApp.Sqlite.Account.Game, cookie: TGApp.App.Account.Cookie): void {
+  // 请求发送前复核官服标记，防止绕过角色列表的禁用状态。
   if (!isRedeemRoleSupported(role)) {
-    throw new Error("仅支持已配置的国服游戏角色");
+    throw new Error("仅支持国服官服角色兑换");
   }
   if (
     !isNumericUid(role.gameUid) ||

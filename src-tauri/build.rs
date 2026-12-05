@@ -8,7 +8,7 @@ use std::{
 };
 use tauri_build::{Attributes, InlinedPlugin};
 
-/// 生成同步权限，按平台构建本地 HDiffPatch 或安全隔区桥接。
+/// 生成同步权限，按平台构建 HDiffPatch、Windows 托盘或安全隔区桥接。
 ///
 /// @since Beta v0.14.2
 fn main() {
@@ -31,6 +31,7 @@ fn main() {
         if Path::new("lib/conf.json").is_file() { "conf.json" } else { "conf_dev.json" };
       println!("cargo:rustc-env=YAE_CONF_FILE={conf_file}");
       compile_hpatch();
+      compile_tray_menu();
     }
     Ok("macos") => compile_secure_enclave(),
     _ => {}
@@ -96,6 +97,41 @@ fn compile_secure_enclave() {
   println!("cargo:rustc-link-lib=static={LIBRARY}");
   for framework in ["CryptoKit", "Foundation", "LocalAuthentication", "Security"] {
     println!("cargo:rustc-link-lib=framework={framework}");
+  }
+}
+
+/// 编译 Windows Composition 托盘浮层并链接系统渲染库。
+///
+/// @since Beta v0.14.2
+fn compile_tray_menu() {
+  println!("cargo:rerun-if-changed=native/tray");
+  cc::Build::new()
+    .cpp(true)
+    .std("c++20")
+    .define("UNICODE", None)
+    .define("_UNICODE", None)
+    .define("NOMINMAX", None)
+    .flag_if_supported("/EHsc")
+    .flag_if_supported("/utf-8")
+    .file("native/tray/tray_menu.cpp")
+    .file("native/tray/tray_menu_renderer.cpp")
+    .compile("teyvat_tray_menu");
+  for library in [
+    "advapi32",
+    "comctl32",
+    "CoreMessaging",
+    "d2d1",
+    "d3d11",
+    "dwrite",
+    "dwmapi",
+    "dxgi",
+    "dxguid",
+    "ole32",
+    "shcore",
+    "windowsapp",
+    "windowscodecs",
+  ] {
+    println!("cargo:rustc-link-lib={library}");
   }
 }
 

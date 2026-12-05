@@ -15,9 +15,7 @@
     </TGameNavItem>
     <TGameNavItem v-if="hasNav" :mini class="tgn-nav" label="兑换码" @click="tryGetCode">
       <template #icon>
-        <v-icon v-if="!loadCode" color="var(--tgc-od-orange)" size="28">
-          mdi-code-tags-check
-        </v-icon>
+        <v-icon v-if="!loadCode" color="var(--tgc-od-orange)" size="28">mdi-code-tags-check</v-icon>
         <v-progress-circular v-else color="var(--tgc-od-orange)" indeterminate size="28" />
       </template>
     </TGameNavItem>
@@ -30,9 +28,9 @@
       <template #activator="{ props: menuProps }">
         <div v-bind="menuProps" class="tgn-redeem-anchor">
           <TGameNavItem :mini class="tgn-nav" label="手动兑换">
-            <template #icon
-              ><v-icon color="var(--tgc-od-orange)" size="28">mdi-code-braces</v-icon></template
-            >
+            <template #icon>
+              <v-icon color="var(--tgc-od-orange)" size="28">mdi-code-braces</v-icon>
+            </template>
           </TGameNavItem>
           <button
             aria-label="手动兑换"
@@ -44,7 +42,14 @@
       </template>
       <div class="tgn-redeem"><TRedeemCode :gid /></div>
     </v-menu>
-    <ToLivecode v-model="showOverlay" :actId :data="codeData" :gid />
+    <ToLivecode
+      v-model="showOverlay"
+      :actId
+      :data="codeData"
+      :gid
+      :loading="loadCode"
+      @refresh="tryGetCode"
+    />
   </div>
 </template>
 <script lang="ts" setup>
