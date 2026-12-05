@@ -8,6 +8,20 @@
         </template>
         <template #actions>
           <v-btn
+            class="tolc-action"
+            type="button"
+            :disabled="loading"
+            :loading
+            icon="mdi-refresh"
+            title="刷新兑换码"
+            aria-label="刷新兑换码"
+            :width="32"
+            :height="32"
+            rounded="lg"
+            variant="text"
+            @click="emits('refresh')"
+          />
+          <v-btn
             class="tolc-share"
             icon="mdi-share-variant-outline"
             title="分享兑换码"
@@ -32,9 +46,9 @@
                 <TMiImg v-else :ori="true" :src="item.img" alt="奖励" />
               </div>
               <div class="tolc-list-info">
-                <span class="tolc-code" :title="item.code || '暂无兑换码'">{{
-                  item.code || "暂无兑换码"
-                }}</span>
+                <span class="tolc-code" :title="item.code || '暂无兑换码'">
+                  {{ item.code || "暂无兑换码" }}
+                </span>
                 <span class="tolc-reward" v-html="item.title" />
               </div>
               <div class="tolc-list-btn" data-html2canvas-ignore>
@@ -70,8 +84,9 @@
                   v-if="!results.some((result) => result.code === item.code)"
                   class="tolc-time"
                   title="开放时间"
-                  >{{ fmtUtil.dateTime(Number(item.to_get_time) * 1000) }}</span
                 >
+                  {{ fmtUtil.dateTime(Number(item.to_get_time) * 1000) }}
+                </span>
                 <span
                   v-for="result in results.filter((result) => result.code === item.code)"
                   :key="result.code"
@@ -121,7 +136,7 @@ import TRedeemCode from "./t-redeem-code.vue";
 
 /**
  * 兑换码浮窗组件参数
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  */
 type ToLiveCodeProps = {
   /* 兑换码数据 */
@@ -130,11 +145,14 @@ type ToLiveCodeProps = {
   actId: string | undefined;
   /* 分区ID */
   gid: number;
+  /* 兑换码加载状态 */
+  loading: boolean;
 };
 
 const { gameList } = storeToRefs(useBBSStore());
 
 const props = defineProps<ToLiveCodeProps>();
+const emits = defineEmits<{ refresh: [] }>();
 const visible = defineModel<boolean>({ default: false });
 const tolcEl = useTemplateRef<HTMLDivElement>("TolcRef");
 const gameInfo = computed<TGApp.BBS.Game.Item | undefined>(() =>
