@@ -3,9 +3,9 @@
     <div class="trc-header">
       <div class="trc-title">
         <TMiImg class="trc-game-icon" :src="gameIcon" :ori="true" :size="24" alt="" />
-        <slot name="title"
-          ><span>{{ config?.name }}兑换码</span></slot
-        >
+        <slot name="title">
+          <span>{{ config?.name }}兑换码</span>
+        </slot>
       </div>
       <div class="trc-actions" data-html2canvas-ignore>
         <slot name="actions" />
@@ -47,6 +47,7 @@
               v-for="role in roles"
               :key="role.gameUid"
               :active="role.gameUid === selectedUid"
+              :disabled="!isRedeemRoleSupported(role)"
               class="trc-role-item"
               rounded="lg"
               @click="selectRole(role.gameUid)"
@@ -56,15 +57,23 @@
                 {{ maskUidTail(role.gameUid) }} · {{ role.regionName }}
               </v-list-item-subtitle>
               <template #append>
+                <span
+                  v-if="role.isOfficial !== 1"
+                  class="trc-role-tag"
+                  title="非官服角色无法兑换"
+                  aria-label="非官服角色无法兑换"
+                >
+                  非官服
+                </span>
                 <v-icon
-                  v-if="role.gameUid === selectedUid"
+                  v-else-if="role.gameUid === selectedUid"
                   class="trc-role-check"
                   icon="mdi-check"
                   size="18"
                 />
               </template>
             </v-list-item>
-            <v-list-item v-if="!roles.length" class="trc-role-empty" title="当前账号没有可用角色" />
+            <v-list-item v-if="!roles.length" class="trc-role-empty" title="当前账号没有绑定角色" />
           </v-list>
         </v-menu>
       </div>
@@ -75,7 +84,7 @@
       <span class="trc-region">{{ selectedRole.regionName }}</span>
       <span class="trc-uid">{{ maskUid(selectedRole.gameUid) }}</span>
     </div>
-    <p v-if="!canRedeem" class="trc-note">请先登录并绑定{{ config?.name }}国服角色</p>
+    <p v-if="!canRedeem" class="trc-note">请先登录并绑定{{ config?.name }}官服角色</p>
     <div v-if="liveCodes === undefined" class="trc-input">
       <v-textarea
         v-model="input"
@@ -170,9 +179,11 @@ const availableCodes = computed<Array<string>>(() => parseRedeemCodes((liveCodes
 const actionCodes = computed<Array<string>>(() =>
   liveCodes === undefined ? codes.value : availableCodes.value,
 );
-const canRedeem = computed<boolean>(() =>
-  Boolean(selectedRole.value && cookie.value?.cookie_token_v2),
-);
+// 列表中的渠道服角色仅供查看，兑换入口始终要求选中官服角色。
+const canRedeem = computed<boolean>(() => {
+  const role = selectedRole.value;
+  return Boolean(role && isRedeemRoleSupported(role) && cookie.value?.cookie_token_v2);
+});
 watch(
   [() => gid, uid],
   async (_, __, onCleanup) => {
@@ -186,9 +197,12 @@ watch(
     try {
       const bound = uid.value ? await TSUserAccount.game.getAccount(uid.value) : [];
       if (cancelled) return;
+      // 当前游戏分区的绑定角色全部展示，官服标记只决定是否可选择。
       roles.value = bound.filter(matchesGame);
-      const preferred = roles.value.find((role) => role.gameUid === account.value.gameUid);
-      selectedUid.value = (preferred ?? roles.value[0])?.gameUid ?? "";
+      const available = roles.value.filter(isRedeemRoleSupported);
+      // 当前选中的是渠道服时，优先回退到可兑换的官服角色。
+      const preferred = available.find((role) => role.gameUid === account.value.gameUid);
+      selectedUid.value = (preferred ?? available[0])?.gameUid ?? "";
     } catch {
       if (!cancelled) errorMessage.value = "读取绑定角色失败，请重新打开后重试";
     }
@@ -196,15 +210,28 @@ watch(
   { immediate: true },
 );
 
+/**
+ * 切换兑换角色，拒绝渠道服角色及兑换进行中的切换。
+ * @since Beta v0.14.2
+ * @param gameUid - 待选择的游戏 UID
+ */
 function selectRole(gameUid: string): void {
+  const role = roles.value.find((item) => item.gameUid === gameUid);
+  if (busy.value || !role || !isRedeemRoleSupported(role)) return;
   selectedUid.value = gameUid;
   roleMenuOpen.value = false;
 }
 
+/**
+ * 按当前社区分区对应的游戏筛选列表，不排除渠道服角色。
+ * @since Beta v0.14.2
+ * @param role - 绑定游戏角色
+ * @returns 是否属于当前游戏
+ */
 function matchesGame(role: TGApp.Sqlite.Account.Game): boolean {
   const game = config.value;
   if (!game) return false;
-  return role.gameBiz === game.biz && isRedeemRoleSupported(role);
+  return role.gameBiz === game.biz;
 }
 
 async function submit(selectedCodes: Array<string>): Promise<void> {
@@ -371,6 +398,15 @@ html.dark .trc-box {
   min-height: 52px;
   padding: 8px 12px;
 
+  &.v-list-item--disabled {
+    // 只淡化不可选角色的信息，保留右侧原因标签的对比度。
+    opacity: 1;
+
+    :deep(.v-list-item__content) {
+      opacity: 0.6;
+    }
+  }
+
   :deep(.v-list-item-title) {
     font-size: 13px;
     line-height: 20px;
@@ -388,6 +424,24 @@ html.dark .trc-box {
 
 .trc-role-check {
   color: var(--app-side-content);
+}
+
+.trc-role-tag {
+  display: inline-flex;
+  height: 20px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, currentcolor 12%, transparent);
+  color: var(--tgc-od-red);
+  cursor: help;
+  font-size: 11px;
+  line-height: 18px;
+  pointer-events: auto;
+  white-space: nowrap;
 }
 
 .trc-role-empty {

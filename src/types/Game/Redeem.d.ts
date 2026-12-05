@@ -1,10 +1,10 @@
 /**
  * 国服游戏兑换结果类型
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  */
 declare namespace TGApp.Game.Redeem {
-  /** 支持兑换的游戏配置 @since Beta v0.13.0 */
-  type Config = { gid: number; biz: string; name: string; host: string; regions: Array<string> };
+  /** 支持兑换的游戏配置 @since Beta v0.14.2 */
+  type Config = { gid: number; biz: string; name: string; host: string };
 
   /**
    * 单个兑换码的批量处理结果
