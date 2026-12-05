@@ -1,6 +1,6 @@
 /**
  * 国服兑换支持的游戏配置
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  * @remarks 覆盖当前米游社已上线分区，排除大别野与未上线游戏。
  */
 
@@ -50,6 +50,14 @@ const configs: Array<TGApp.Game.Redeem.Config> = [
     name: "绝区零",
     host: "public-operation-nap.mihoyo.com",
     regions: ["prod_gf_cn", "prod_qd_cn"],
+  },
+  {
+    gid: 10,
+    biz: "hyg_cn",
+    name: "星布谷地",
+    host: "hyg-sdk-s.mihoyo.com",
+    // 国服渠道共用「露卡之心」，透传绑定接口返回的分区，不限定官服 region。
+    regions: [],
   },
 ];
 

@@ -1,14 +1,17 @@
 <template>
   <div :class="{ clickable: hasActivate }" class="config-item" @click="emit('activate')">
     <div class="item-action">
-      <span class="item-icon"
-        ><slot name="icon"><v-icon :icon /></slot
-      ></span>
+      <span class="item-icon">
+        <slot name="icon"><v-icon :icon /></slot>
+      </span>
       <span class="item-content">
-        <span class="item-title">{{ title }}</span>
-        <span v-if="subtitle || $slots.subtitle" class="item-subtitle"
-          ><slot name="subtitle">{{ subtitle }}</slot></span
-        >
+        <span class="item-heading">
+          <span class="item-title">{{ title }}</span>
+          <slot name="titleAppend" />
+        </span>
+        <span v-if="subtitle || $slots.subtitle" class="item-subtitle">
+          <slot name="subtitle">{{ subtitle }}</slot>
+        </span>
       </span>
     </div>
     <div v-if="$slots.append" class="item-append"><slot name="append" /></div>
@@ -80,6 +83,13 @@ const hasActivate = Boolean(instance?.vnode.props?.onActivate);
   min-width: 0;
   flex: 1;
   flex-direction: column;
+}
+
+.item-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
 }
 
 .item-title {

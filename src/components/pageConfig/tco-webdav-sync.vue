@@ -14,9 +14,9 @@
 
     <div class="sync-content">
       <p class="sync-description">
-        <span v-if="syncAvailable"
-          >上传本机的原神祈愿、深渊、剧诗与危战记录，不含颂愿或登录信息。</span
-        >
+        <span v-if="syncAvailable">
+          上传本机的原神祈愿、深渊、剧诗与危战记录，不含颂愿或登录信息。
+        </span>
         普通拉取只导入本机缺少的祈愿与高难记录，不覆盖冲突，也不同步删除。
       </p>
       <v-text-field
@@ -95,7 +95,8 @@
       <div v-if="publishText || pullStatusText" role="status">
         <p v-if="publishText" class="sync-result">{{ publishText }}</p>
         <p v-if="publishedId" class="sync-result">
-          快照 ID：<code>{{ publishedId }}</code>
+          快照 ID：
+          <code>{{ publishedId }}</code>
         </p>
         <v-btn
           v-if="confirmationPending"

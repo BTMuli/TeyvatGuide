@@ -18,8 +18,9 @@
             v-if="part.color !== undefined"
             :style="{ color: part.color }"
             class="t-safe-challenge-color"
-            >{{ part.text }}</span
           >
+            {{ part.text }}
+          </span>
           <template v-else>{{ part.text }}</template>
         </template>
       </template>

@@ -25,7 +25,7 @@ use crate::commands::{
   clear_app_cache, clear_app_logs, create_window, destroy_window, destroy_window_by_label,
   ensure_user_data_dir, execute_js, execute_sql_transaction, get_dir_size, hide_main_window,
   init_app, is_in_admin, is_msix, is_process_running, quit_app, read_text_scale,
-  resolve_external_path,
+  resolve_external_path, trim_app_cache,
 };
 use crate::game::commands::{
   game_http_proxy_configure, game_installation_audio_usage, game_installation_choose,
@@ -167,6 +167,7 @@ pub fn run() {
       execute_sql_transaction,
       get_dir_size,
       clear_app_cache,
+      trim_app_cache,
       clear_app_logs,
       resolve_external_path,
       ensure_user_data_dir,

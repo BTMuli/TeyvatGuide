@@ -5,7 +5,7 @@
     enter-from-class="tolo-enter-from"
     name="tolo"
     @after-enter="emits('afterEnter')"
-    @after-leave="emits('afterLeave')"
+    @after-leave="handleAfterLeave"
   >
     <div v-if="showTolo" class="tolo-box" @click.self.prevent="toClick()">
       <transition appear enter-from-class="toli-enter-from" name="toli">
@@ -47,9 +47,10 @@ const emits = defineEmits<TolEmits>();
 const model = defineModel<boolean>({ default: false });
 const showTolo = ref<boolean>(false);
 const showToli = ref<boolean>(false);
+const overlayMounted = ref<boolean>(false);
 
 // 让页面级动效在遮罩显示期间暂停，避免背景持续重绘拖慢遮罩合成
-useOverlayVisibility(() => showTolo.value);
+useOverlayVisibility(() => overlayMounted.value);
 
 watch(
   () => model.value,
@@ -63,6 +64,7 @@ watch(
         timer = setTimeout(resolve, ms);
       });
     if (model.value) {
+      overlayMounted.value = true;
       showTolo.value = true;
       showToli.value = true;
       return;
@@ -81,6 +83,11 @@ function toClick(): void {
   // 当且仅当 outerClose === false 时不处理
   if (props.outerClose !== undefined && !props.outerClose) return;
   model.value = false;
+}
+
+function handleAfterLeave(): void {
+  overlayMounted.value = false;
+  emits("afterLeave");
 }
 </script>
 <style lang="scss" scoped>

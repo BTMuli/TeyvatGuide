@@ -1,7 +1,3 @@
 # 使用 git cli
 [net]
 git-fetch-with-cli = true
-
-# 构建调试信息
-[build]
-rustflags = ["-C", "debuginfo=2"]

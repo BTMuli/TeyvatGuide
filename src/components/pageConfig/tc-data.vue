@@ -18,9 +18,9 @@
       icon="mdi-file-import-outline"
       @activate="showHutaoImport = true"
     >
-      <template #icon
-        ><img src="/platforms/other/hutao.webp" alt="" width="36" height="36"
-      /></template>
+      <template #icon>
+        <img src="/platforms/other/hutao.webp" alt="" width="36" height="36" />
+      </template>
     </TcConfigItem>
     <TcConfigItem
       v-if="syncAvailable"
@@ -94,7 +94,24 @@
       title="清除缓存"
       icon="mdi-delete-sweep"
       @activate="confirmDelCache"
-    />
+    >
+      <template #titleAppend>
+        <button
+          v-if="isWindows"
+          aria-label="设置自动清理缓存阈值"
+          :title="
+            cacheCleanupThresholdMib === 0
+              ? '自动清理缓存：已关闭'
+              : `自动清理缓存：${cacheCleanupThresholdMib} MiB`
+          "
+          class="cache-settings-button"
+          type="button"
+          @click.stop="showCacheSettings = true"
+        >
+          <v-icon icon="mdi-cog-outline" size="16" />
+        </button>
+      </template>
+    </TcConfigItem>
     <TcConfigItem
       subtitle="重置应用配置为默认值"
       title="恢复默认设置"
@@ -104,6 +121,7 @@
   </TcConfigSection>
   <TcoDeviceInfo v-model="showDeviceEditor" />
   <TcoHutaoImport v-model="showHutaoImport" />
+  <TcoCacheSetting v-model="showCacheSettings" @cache-size-changed="cacheSize = $event" />
   <TcoWebdavSync v-if="syncAvailable" v-model="showSync" />
 </template>
 <script lang="ts" setup>
@@ -130,13 +148,16 @@ import { computed, onMounted, ref } from "vue";
 import TcConfigItem from "./tc-config-item.vue";
 import TcConfigSection from "./tc-config-section.vue";
 import TcConfigSwitch from "./tc-config-switch.vue";
+import TcoCacheSetting from "./tco-cache-setting.vue";
 import TcoDeviceInfo from "./tco-device-info.vue";
 import TcoHutaoImport from "./tco-hutao-import.vue";
 import TcoWebdavSync from "./tco-webdav-sync.vue";
 
 const appStore = useAppStore();
-const { deviceInfo, userDir, buildTime, autoUpdateDatabase } = storeToRefs(appStore);
+const { deviceInfo, userDir, buildTime, autoUpdateDatabase, cacheCleanupThresholdMib } =
+  storeToRefs(appStore);
 const homeStore = useHomeStore();
+const isWindows = platform() === "windows";
 // @ts-expect-error import.meta
 const isDevEnv = ref<boolean>(import.meta.env.MODE === "development");
 const cacheSize = ref<number>(0);
@@ -152,6 +173,7 @@ const displayedDeviceFp = computed<string>(() =>
 );
 const showDeviceEditor = ref<boolean>(false);
 const showHutaoImport = ref<boolean>(false);
+const showCacheSettings = ref<boolean>(false);
 const syncAvailable = computed<boolean>(() => ["windows", "macos"].includes(platform()));
 const showSync = ref<boolean>(false);
 
@@ -200,22 +222,28 @@ async function selectDirectory(
   }
 }
 
-onMounted(async () => {
-  await showLoading.start("正在加载设置页面", "正在获取缓存大小");
-  await TGLogger.Info("[Config] 打开设置页面");
-  const cacheDir = await getCacheDir();
-  if (cacheDir === false) {
-    await showLoading.end();
-    return;
-  }
+async function refreshCacheSize(directories: Array<string>): Promise<void> {
   let cacheBSize: number = 0;
-  for (const dir of cacheDir) {
-    const size: number = await core.invoke("get_dir_size", { path: dir });
+  for (const dir of directories) {
+    const size: number = await core.invoke("get_dir_size", { path: dir, ignoreMissing: true });
     cacheBSize += size;
   }
-  await showLoading.update(`缓存大小：${fmtUtil.size(cacheBSize)}`);
   cacheSize.value = cacheBSize;
-  await showLoading.end();
+}
+
+onMounted(async () => {
+  await showLoading.start("正在加载设置页面", "正在获取缓存大小");
+  try {
+    await TGLogger.Info("[Config] 打开设置页面");
+    const cacheDir = await getCacheDir();
+    if (cacheDir === false) return;
+    await refreshCacheSize(cacheDir);
+  } catch (error) {
+    await TGLogger.Error(`[Config] 读取缓存大小失败 ${getErrorMessage(error)}`);
+    showSnackbar.error("读取缓存大小失败");
+  } finally {
+    await showLoading.end();
+  }
 });
 
 // 备份数据
@@ -387,16 +415,28 @@ async function confirmDelCache(): Promise<void> {
     return;
   }
   await showLoading.start("正在清除缓存");
+  let cleared = false;
   try {
     await core.invoke("clear_app_cache");
+    cleared = true;
+    if (isWindows) await refreshCacheSize(CacheDir);
   } catch (e) {
-    await TGLogger.Error(`[Config][confirmDelCache] 清除缓存失败 ${CacheDir.join(", ")} ${e}`);
-    showSnackbar.error(`${e}`);
+    if (cleared) {
+      await TGLogger.Error(`[Config][confirmDelCache] 读取剩余缓存大小失败 ${e}`);
+      showSnackbar.warn("缓存已清除，但读取剩余大小失败");
+    } else {
+      await TGLogger.Error(`[Config][confirmDelCache] 清除缓存失败 ${CacheDir.join(", ")} ${e}`);
+      showSnackbar.error(`${e}`);
+    }
+    return;
+  } finally {
     await showLoading.end();
+  }
+  await TGLogger.Info("[Config][confirmDelCache] 缓存清除完成");
+  if (isWindows) {
+    showSnackbar.success("缓存已清除");
     return;
   }
-  await showLoading.end();
-  await TGLogger.Info("[Config][confirmDelCache] 缓存清除完成");
   showSnackbar.success("缓存已清除!即将重启...");
   await new Promise<void>((resolve) => setTimeout(resolve, 1500));
   if (isDevEnv.value) await exit();
@@ -421,3 +461,29 @@ async function confirmResetApp(): Promise<void> {
   window.location.reload();
 }
 </script>
+
+<style lang="scss" scoped>
+.cache-settings-button {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--box-bg-3);
+  color: var(--box-text-2);
+  cursor: pointer;
+}
+
+.cache-settings-button:hover {
+  background: var(--box-bg-1);
+}
+
+.cache-settings-button:focus-visible {
+  outline: 2px solid var(--tgc-od-orange);
+  outline-offset: 2px;
+}
+</style>

@@ -28,6 +28,9 @@
         @close="closeOverlay"
         @share="emits('share')"
       >
+        <template v-if="slots.icon" #icon>
+          <slot name="icon" />
+        </template>
         <template v-if="slots.header" #header>
           <slot name="header" />
         </template>
@@ -107,7 +110,7 @@ type TopOverlayEmits = {
   share: [];
 };
 
-/** TopOverlay 插槽契约。 @since Beta v0.14.1 */
+/** TopOverlay 插槽契约。 @since Beta v0.14.2 */
 type TopOverlaySlots = {
   /** 头部操作区 */
   actions?: () => unknown;
@@ -119,6 +122,8 @@ type TopOverlaySlots = {
   footerStart?: () => unknown;
   /** 头部标题 */
   header?: () => unknown;
+  /** 头部图标 */
+  icon?: () => unknown;
   /** 左侧附加内容 */
   left?: () => unknown;
   /** 右侧附加内容 */

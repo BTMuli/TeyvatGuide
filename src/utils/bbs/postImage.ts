@@ -1,6 +1,6 @@
 /**
  * 米游社帖子图片地址处理。
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 
 /**
@@ -48,4 +48,76 @@ export function getPostImageThumbnailUrl(
       : "";
   url.searchParams.set("x-oss-process", `image/resize,${axis}_${fitSize}${qualityStep}`);
   return url.href;
+}
+
+/**
+ * 按帖子正文顺序收集可下载的原图地址。
+ * @since Beta v0.14.2
+ * @param nodes - 已渲染的帖子结构化节点
+ * @param images - 帖子接口返回的图片列表，用于补齐未出现在渲染节点中的图片
+ * @returns 去重后的原图地址
+ */
+export function getPostImageDownloadUrls(
+  nodes: ReadonlyArray<TGApp.BBS.SctPost.Base>,
+  images: ReadonlyArray<TGApp.BBS.Post.Image> = [],
+): Array<string> {
+  /** 用于提取图片和折叠字段的结构化插入值。 @since Beta v0.14.2 */
+  type DownloadInsert = {
+    image?: string | TGApp.BBS.Post.Image;
+    fold?: TGApp.BBS.PostEdit.Fold;
+  };
+
+  const urls: Array<string> = [];
+  const seen = new Set<string>();
+
+  /**
+   * 添加规范化后的图片地址。
+   * @since Beta v0.14.2
+   * @param source - 图片地址
+   */
+  function appendUrl(source: string): void {
+    const originalUrl = getPostImageOriginalUrl(source);
+    if (!originalUrl) return;
+    originalUrl.hash = "";
+    const normalizedUrl = originalUrl.href;
+    if (seen.has(normalizedUrl)) return;
+    seen.add(normalizedUrl);
+    urls.push(normalizedUrl);
+  }
+
+  /**
+   * 递归收集帖子结构化节点中的图片地址。
+   * @since Beta v0.14.2
+   * @param values - 帖子结构化节点
+   */
+  function collectNodes(values: ReadonlyArray<TGApp.BBS.SctPost.Base>): void {
+    for (const node of values) {
+      if (typeof node.insert !== "string") {
+        const insert = <DownloadInsert>node.insert;
+        const image = insert.image;
+        if (image !== undefined) appendUrl(typeof image === "string" ? image : image.url);
+
+        const fold = insert.fold;
+        if (fold !== undefined) {
+          try {
+            const titleNodes = <Array<TGApp.BBS.SctPost.Base>>JSON.parse(fold.title);
+            const contentNodes = <Array<TGApp.BBS.SctPost.Base>>JSON.parse(fold.content);
+            if (Array.isArray(titleNodes) && Array.isArray(contentNodes)) {
+              collectNodes(titleNodes);
+              collectNodes(contentNodes);
+            }
+          } catch {
+            // 损坏的折叠内容不影响帖子其他节点和 image_list 的下载。
+          }
+        }
+      }
+
+      const children = node.children;
+      if (children) collectNodes(children);
+    }
+  }
+
+  collectNodes(nodes);
+  for (const image of images) appendUrl(image.url);
+  return urls;
 }

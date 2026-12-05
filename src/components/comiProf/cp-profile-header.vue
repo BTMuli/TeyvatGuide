@@ -67,6 +67,16 @@
             <span :title="`米游社 ID：${profileUidText}`" class="community-profile-uid">
               ID: {{ profileUidText }}
             </span>
+            <button
+              v-if="profile"
+              :disabled="loading || !canViewProfile"
+              class="community-profile-records"
+              type="button"
+              @click="gameRecordsVisible = true"
+            >
+              <v-icon aria-hidden="true" size="16">mdi-card-account-details-outline</v-icon>
+              <span>游戏卡片</span>
+            </button>
           </div>
           <p :title="profile?.introduce" class="community-profile-description">
             {{
@@ -82,11 +92,13 @@
         </div>
       </div>
     </div>
+    <CpGameRecords v-model="gameRecordsVisible" />
   </header>
 </template>
 
 <script lang="ts" setup>
 import CpAvatar from "@comp/comiProf/cp-avatar.vue";
+import CpGameRecords from "@comp/comiProf/cp-game-records.vue";
 import { useCommunityProfile } from "@hooks/useCommunityProfile.js";
 import bbsReq from "@req/bbsReq.js";
 import useAppStore from "@store/app.js";
@@ -165,6 +177,7 @@ const levelLabel = computed<string>(() => {
   return headerLevel.value ? `Lv.${headerLevel.value.level}` : "暂无等级";
 });
 const gameMenuVisible = ref<boolean>(false);
+const gameRecordsVisible = ref<boolean>(false);
 const defaultProfileGameId = 2;
 let headerRequestVersion = 0;
 let headerContextKey = "";
@@ -451,6 +464,36 @@ function selectGame(gid: number): void {
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
+}
+
+.community-profile-records {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--box-text-1);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  gap: 4px;
+  line-height: 16px;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--tgc-od-orange);
+    outline-offset: 2px;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--box-bg-2);
+  }
 }
 
 .community-profile-description {
