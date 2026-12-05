@@ -1,5 +1,5 @@
 //! 显式授权的隔离实库与真实 WebDAV 验收；默认忽略，绝不定位应用数据库。
-//! 在 sync_data.rs 文件级以 #[cfg(test)] #[path = "sync_e2e_tests.rs"] mod e2e_tests; 接入。
+//! 在 sync_data.rs 文件级通过 cfg(test) 与 ../tests/record_sync/e2e.rs 挂载。
 //! SOURCE 必须是已完成备份、无 WAL 的独立副本；WORKDIR 必须是新建、空且私有的目录。
 //! DAV_CONFIG 必须是 {address,username,password}，仅接受 /e2e-<random>/ 或 /dav/e2e-<random>/。
 //! 本测试保留私有接收库与专用远端对象供验收，不清理或打印任何用户数据、路径及秘密。
