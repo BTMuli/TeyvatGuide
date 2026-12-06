@@ -125,14 +125,15 @@
             <v-icon size="12">mdi-comment</v-icon>
             <span>{{ fmtUtil.num(card.data.reply) }}</span>
           </div>
-          <div
-            :class="{ love: props.post.self_operation?.upvote_type ?? 0 > 0 }"
-            :title="`点赞数：${fmtUtil.num(card.data.like)}`"
+          <TpPostLike
+            :count="card.data.like"
+            :disabled="props.selectMode"
+            :iconSize="12"
+            :liked="(props.post.self_operation?.upvote_type ?? 0) > 0"
+            :postId="props.post.post.post_id"
             class="tpc-info-item"
-          >
-            <v-icon size="12">mdi-thumb-up</v-icon>
-            <span>{{ fmtUtil.num(card.data.like) }}</span>
-          </div>
+            icon="mdi-thumb-up"
+          />
           <div :title="`转发数：${fmtUtil.num(card.data.forward)}`" class="tpc-info-item">
             <v-icon size="12">mdi-share-variant</v-icon>
             <span>{{ fmtUtil.num(card.data.forward) }}</span>
@@ -160,6 +161,7 @@
 import TMiImg from "@comp/app/t-mi-img.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import TpAvatar from "@comp/viewPost/tp-avatar.vue";
+import TpPostLike from "@comp/viewPost/tp-post-like.vue";
 import TpTitle from "@comp/viewPost/tp-title.vue";
 import TpcTag from "@comp/viewPost/tpc-tag.vue";
 import useBBSStore from "@store/bbs.js";
@@ -861,10 +863,6 @@ function onUserClick(): void {
   gap: 2px;
   opacity: 0.6;
   white-space: nowrap;
-
-  &.love {
-    color: var(--tgc-od-red);
-  }
 
   &.collect {
     color: var(--tgc-od-orange);
