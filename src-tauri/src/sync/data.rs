@@ -1,7 +1,7 @@
 //! 有界的四表同步快照；默认只补缺，明确采用时仅更新基线一致的所选高难冲突。
 //! @since Beta v0.14.2
 
-use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike};
+use chrono::{DateTime, Datelike, Timelike};
 use futures_util::TryStreamExt;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
@@ -1118,38 +1118,6 @@ fn date(value: &Value) -> bool {
   parse_wall_clock(value).is_some()
 }
 
-/// 只接受已有危战 UTC 记录的毫秒格式；拒绝语义不明的时间、别名和闰秒。
-/// @since Beta v0.14.2
-fn challenge_utc_time(value: &Value) -> Option<DateTime<FixedOffset>> {
-  let text = value.as_str().filter(|text| text.len() == 24 && text.ends_with('Z'))?;
-  let time = DateTime::parse_from_rfc3339(text).ok()?;
-  (time.nanosecond() < 1_000_000_000 && time.to_rfc3339_opts(SecondsFormat::Millis, true) == text)
-    .then_some(time)
-}
-
-/// 旧裸时间仍可收录；已有 UTC 试验记录也允许同一条记录的两端使用准确的 UTC 时间。
-/// @since Beta v0.14.2
-fn validate_period(table: &Table, row: &Map<String, Value>) -> Result<(), RecordIssue> {
-  let start = &row["startTime"];
-  let end = &row["endTime"];
-  const REASON: &str = "日期时间格式不受支持";
-  if table.name == "HardChallenge" && !(date(start) && date(end)) {
-    let start = challenge_utc_time(start).ok_or(("startTime", REASON))?;
-    let end = challenge_utc_time(end).ok_or(("endTime", REASON))?;
-    return if start < end {
-      Ok(())
-    } else {
-      Err(("endTime", "期次结束时间须晚于开始时间").into())
-    };
-  }
-  for field in ["startTime", "endTime"] {
-    if !date(&row[field]) {
-      return Err((field, REASON).into());
-    }
-  }
-  Ok(())
-}
-
 /// 检查经 Vue 文本插值展示的内容，禁止游戏链接标记、尖括号和不可见控制字符。
 /// @since Beta v0.14.2
 fn plain_segment(value: &str) -> bool {
@@ -2225,7 +2193,6 @@ fn conflict_value(table: &Table, column: &Column, value: &Value) -> Option<SyncC
     ("GachaRecords", "name") if value.as_str().is_some_and(is_catalog_wish_name) => text(),
     ("GachaRecords", "type") if matches!(value.as_str(), Some("角色" | "武器")) => text(),
     ("GachaRecords", "rank") if matches!(value.as_str(), Some("3" | "4" | "5")) => text(),
-    ("HardChallenge", "startTime" | "endTime") if challenge_utc_time(value).is_some() => text(),
     ("GachaRecords", "time") | (_, "startTime" | "endTime") if date(value) => text(),
     ("SpiralAbyss", "totalBattleTimes" | "totalWinTimes") => bounded_int(1_000_000),
     ("SpiralAbyss", "totalStar") => bounded_int(1_000),
@@ -2330,7 +2297,9 @@ fn validate_record(
     );
   }
   check(number(&row["id"], 1_000_000_000), "id", "期次编号不受支持")?;
-  validate_period(table, row)?;
+  for field in ["startTime", "endTime"] {
+    check(date(&row[field]), field, "日期时间格式不受支持")?;
+  }
   match table.name {
     "SpiralAbyss" => {
       for (field, max) in

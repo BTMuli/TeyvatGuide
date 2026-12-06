@@ -91,7 +91,7 @@
             </div>
           </div>
           <span class="ucb-tab-time">
-            {{ formatPeriodRange(item) }}
+            {{ item.startTime.slice(0, 10) }} ~ {{ item.endTime.slice(0, 10) }}
           </span>
         </div>
       </v-tab>
@@ -108,9 +108,7 @@
             <div class="ucw-title">
               <span>{{ item.name }}</span>
               <div class="ucw-times">
-                <span>
-                  {{ formatPeriodTime(item.startTime) }} ~ {{ formatPeriodTime(item.endTime) }}
-                </span>
+                <span>{{ item.startTime }} ~ {{ item.endTime }}</span>
                 <span>更新于 {{ item.updated }}</span>
               </div>
             </div>
@@ -231,43 +229,34 @@ const tocItems = computed<Array<FloatingTocItem>>(() => {
 });
 const currentPeriod = computed<TGApp.Sqlite.Challenge.TableTrans | undefined>(() =>
   localChallenge.value.find((item) => {
-    // 按现有本机时间存储格式解析；已有 UTC 存量记录仍按 UTC 规则读取。
+    // 按现有本机时间存储格式解析。
     const start = parsePeriodTime(item.startTime);
     const end = parsePeriodTime(item.endTime);
     const now = periodNow.value;
     return start !== undefined && end !== undefined && start < end && now >= start && now <= end;
   }),
 );
-const periodRange = computed<string | undefined>(() =>
-  currentPeriod.value ? formatPeriodRange(currentPeriod.value) : undefined,
-);
+const periodRange = computed<string | undefined>(() => {
+  const item = currentPeriod.value;
+  if (!item) return undefined;
+  return `${item.startTime.slice(0, 10)} ~ ${item.endTime.slice(0, 10)}`;
+});
 
 watch(showPopOverlay, (opened) => {
   if (opened) periodNow.value = Date.now();
 });
 
 /**
- * 兼容当前本机时间格式与已有 UTC 存量记录，不推断或回写来源时区。
+ * 解析当前 API 使用的本机时间格式，不推断或回写来源时区。
  * @since Beta v0.14.2
  */
 function parsePeriodTime(value: string): number | undefined {
-  const isUtc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value);
   const isLocal = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value);
-  if (!isUtc && !isLocal) return undefined;
-  const date = new Date(isLocal ? value.replace(" ", "T") : value);
+  if (!isLocal) return undefined;
+  const date = new Date(value.replace(" ", "T"));
   const time = date.getTime();
   if (!Number.isFinite(time)) return undefined;
-  const formatted = isUtc ? date.toISOString() : fmtUtil.dateTime(time);
-  return formatted === value ? time : undefined;
-}
-
-function formatPeriodTime(value: string): string {
-  const time = parsePeriodTime(value);
-  return time === undefined ? value : fmtUtil.dateTime(time);
-}
-
-function formatPeriodRange(item: TGApp.Sqlite.Challenge.TableTrans): string {
-  return `${formatPeriodTime(item.startTime).slice(0, 10)} ~ ${formatPeriodTime(item.endTime).slice(0, 10)}`;
+  return fmtUtil.dateTime(time) === value ? time : undefined;
 }
 const tabRecords = computed<Partial<Record<number, TabRecordView>>>(() => {
   const result: Partial<Record<number, TabRecordView>> = {};

@@ -2029,54 +2029,46 @@ fn snapshot_collection_and_field_limits_are_enforced() {
   );
 }
 
-/// 只有较新的格式可携带明确的 UTC 期次；首次拉取精确保留起止，复拉只计相同。
+/// 本机时间期次可往返；UTC 或混合端点整包拒绝，原库不自动转换。
 /// @since Beta v0.14.2
 #[test]
-fn challenge_utc_schedule_roundtrips_without_reinterpreting_local_times() {
+fn challenge_local_schedule_roundtrips_and_rejects_utc_endpoints() {
   tauri::async_runtime::block_on(async {
     let source = pool().await;
     let target = pool().await;
-    let old = challenge("123456789", 42, "上一期");
-    let mut known = challenge("123456789", 43, "本期");
-    known["startTime"] = json!("2026-01-15T23:00:00.000Z");
-    known["endTime"] = json!("2026-01-29T23:00:00.000Z");
-    let payload = |rows, version| {
-      let mut wire: Value = serde_json::from_str(&snapshot(vec![], vec![], vec![], rows)).unwrap();
-      wire["version"] = json!(version);
-      wire.to_string()
-    };
-    for version in [1, 2] {
-      assert!(validate_snapshot(&payload(vec![known.clone()], version)).is_err());
-    }
-    seed_legacy_local(&source, &TABLES[3], &old).await;
-    seed_legacy_local(&source, &TABLES[3], &known).await;
+    let local = challenge("123456789", 42, "本机期次");
+    let input = snapshot(vec![], vec![], vec![], vec![local.clone()]);
+    let records = validate_snapshot(&input).unwrap();
+    import_into_pool(&source, &records).await.unwrap();
     let wire = export_from_pool(&source).await.unwrap();
-    assert_eq!(wire, payload(vec![old.clone(), known.clone()], 3));
-    let records = validate_snapshot(&wire).unwrap();
-    let first = import_into_pool(&target, &records).await.unwrap();
-    let second = import_into_pool(&target, &records).await.unwrap();
-    assert_eq!((first.hard_challenge.inserted, second.hard_challenge.identical), (2, 2));
-    for db in [&source, &target] {
-      assert_legacy_retained(db, &TABLES[3], &old).await;
-      assert_legacy_retained(db, &TABLES[3], &known).await;
-    }
+    assert_eq!(wire, input);
+    let imported = validate_snapshot(&wire).unwrap();
+    assert_eq!(import_into_pool(&target, &imported).await.unwrap().hard_challenge.inserted, 1);
+    assert_eq!(import_into_pool(&target, &imported).await.unwrap().hard_challenge.identical, 1);
+    assert_legacy_retained(&source, &TABLES[3], &local).await;
+    assert_legacy_retained(&target, &TABLES[3], &local).await;
+    assert_eq!(export_from_pool(&target).await.unwrap(), wire);
 
-    let mut changed = known.clone();
-    changed["startTime"] = json!("2026-01-16T00:00:00.000Z");
-    changed["endTime"] = json!("2026-01-30T00:00:00.000Z");
-    let records = validate_snapshot(&payload(vec![changed], 3)).unwrap();
-    assert_eq!(import_into_pool(&target, &records).await.unwrap().hard_challenge.conflicts, 1);
-    assert_legacy_retained(&target, &TABLES[3], &known).await;
-
-    for end in [
-      "2026-01-29 23:00:00",
-      "2026-01-29T23:00:00.000+00:00",
-      "2026-01-29T23:00:60.000Z",
-      "2026-01-15T23:00:00.000Z",
-      "2026-01-01T23:00:00.000Z",
+    let before = export_from_pool(&source).await.unwrap();
+    for (start, end) in [
+      ("2026-01-15T23:00:00.000Z", "2026-01-29T23:00:00.000Z"),
+      ("2026-01-15 23:00:00", "2026-01-29T23:00:00.000Z"),
+      ("2026-01-15T23:00:00.000Z", "2026-01-29 23:00:00"),
     ] {
-      known["endTime"] = json!(end);
-      assert!(validate_snapshot(&payload(vec![known.clone()], 3)).is_err(), "{end}");
+      let mut invalid = local.clone();
+      invalid["startTime"] = json!(start);
+      invalid["endTime"] = json!(end);
+      let error =
+        validate_snapshot(&snapshot(vec![], vec![], vec![], vec![invalid.clone()])).unwrap_err();
+      assert!(error.starts_with("SYNC_INVALID：HardChallenge."), "{error}");
+      assert_eq!(export_from_pool(&source).await.unwrap(), before);
+      assert_eq!(export_from_pool(&target).await.unwrap(), wire);
+      let trial = pool().await;
+      seed_legacy_local(&trial, &TABLES[3], &invalid).await;
+      assert!(
+        export_from_pool(&trial).await.unwrap_err().starts_with("SYNC_INVALID：HardChallenge.")
+      );
+      assert_legacy_retained(&trial, &TABLES[3], &invalid).await;
     }
   });
 }

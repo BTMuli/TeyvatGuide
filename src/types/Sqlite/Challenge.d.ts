@@ -18,14 +18,12 @@ declare namespace TGApp.Sqlite.Challenge {
     id: number | null;
     /**
      * 期次开始时间；当前 API 按写入设备的本机时间保存 `yyyy-MM-dd HH:mm:ss` 字符串。
-     * 已有 UTC ISO 字符串 `yyyy-MM-ddTHH:mm:ss.SSSZ` 仅作为存量记录读取并原样保留。
-     * 原始行可为 `null`；不猜测或改写旧值的来源时区。
+     * 原始行可为 `null`；类型不保证日期格式或起止组合有效。
      */
     startTime: string | null;
     /**
      * 期次结束时间；当前 API 按写入设备的本机时间保存 `yyyy-MM-dd HH:mm:ss` 字符串。
-     * 已有 UTC ISO 字符串 `yyyy-MM-ddTHH:mm:ss.SSSZ` 仅作为存量记录读取并原样保留。
-     * 原始行可为 `null`；不猜测或改写旧值的来源时区。
+     * 原始行可为 `null`；类型不保证日期格式或起止组合有效。
      */
     endTime: string | null;
     /** 挑战名称 */
@@ -61,9 +59,9 @@ declare namespace TGApp.Sqlite.Challenge {
     uid: string;
     /** 数据 ID */
     id: number;
-    /** 期次开始时间；新写入为本机时间字符串，已有 UTC 存量值原样传递 */
+    /** 期次开始时间；新写入为本机时间字符串 */
     startTime: string;
-    /** 期次结束时间；新写入为本机时间字符串，已有 UTC 存量值原样传递 */
+    /** 期次结束时间；新写入为本机时间字符串 */
     endTime: string;
     /** 挑战名称 */
     name: string;
