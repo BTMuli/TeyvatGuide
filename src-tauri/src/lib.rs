@@ -155,6 +155,7 @@ pub fn run() {
       Ok(())
     })
     .invoke_handler(generate_handler![
+      tray::sync_tray_login,
       init_app,
       create_window,
       destroy_window,

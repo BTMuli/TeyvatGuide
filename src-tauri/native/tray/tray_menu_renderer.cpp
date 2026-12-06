@@ -1,4 +1,4 @@
-// 使用 Windows Composition、Direct2D 和 Mica 绘制紧凑托盘菜单。
+// 使用 Windows Composition、Direct2D 和 Mica Alt 绘制紧凑托盘菜单。
 // @since Beta v0.14.2
 
 #include "tray_menu_renderer.h"
@@ -13,6 +13,8 @@
 #include <winreg.h>
 
 #include <cwchar>
+#include <string>
+#include <vector>
 
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Graphics.DirectX.h>
@@ -30,21 +32,26 @@ constexpr int kAppIconResourceId = 32512;
 constexpr int kAppIconSourceSize = 256;
 constexpr wchar_t kPersonalizeKey[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
-constexpr wchar_t kGlyphs[] = {L'\uE768', L'\uE80F', L'\uE7E8'};
-constexpr const wchar_t* kLabels[] = {L"启动游戏", L"显示窗口", L"退出应用"};
 
-// 根据按钮索引计算 DIP 边界；索引 0 是纵向导航项，其余按钮位于页脚。
+// 从中间菜单与底部按钮配置中读取条目。
+// @since Beta v0.14.2
+const MenuItem* MenuItemAt(int index) {
+  if (index < 0 || index >= kButtonCount) return nullptr;
+  if (index < kListItemCount) return &kListItems[index];
+  return &kFooterItems[index - kListItemCount];
+}
+
+// 中间菜单逐行排列，底部按钮等宽排列；高度随菜单条目数变化。
 // @since Beta v0.14.2
 D2D1_RECT_F ButtonRect(int index) {
-  if (index == 0) {
-    return D2D1::RectF(0, static_cast<float>(kHeader), kWidth,
-                       static_cast<float>(kHeader + kRow));
-  }
-  if (index >= 1 && index < kButtonCount) {
-    constexpr float width = kWidth / 2.0f;
-    const float left = static_cast<float>(index - 1) * width;
-    const float top = static_cast<float>(kHeader + kRow);
-    return D2D1::RectF(left, top, left + width, kHeight);
+  if (index >= 0 && index < kButtonCount) {
+    if (index < kListItemCount) {
+      const float top = static_cast<float>(kHeader + index * kRow);
+      return D2D1::RectF(0, top, kWidth, top + kRow);
+    }
+    constexpr float width = static_cast<float>(kWidth) / kFooterItemCount;
+    const float left = (index - kListItemCount) * width;
+    return D2D1::RectF(left, kFooterTop, left + width, kHeight);
   }
   return D2D1::RectF(0, 0, 0, 0);
 }
@@ -71,10 +78,22 @@ RECT TrayMenuLayout::ButtonBounds(int index, UINT dpi) {
 }
 
 const wchar_t* TrayMenuLayout::Label(int index) {
-  if (index < 0 || index >= kButtonCount) {
-    return L"";
-  }
-  return kLabels[index];
+  const auto* item = MenuItemAt(index);
+  return item ? item->label : L"";
+}
+
+// 将布局索引映射到稳定的操作编号。
+// @since Beta v0.14.2
+unsigned int TrayMenuLayout::Action(int index) {
+  const auto* item = MenuItemAt(index);
+  return item ? item->action : 0;
+}
+
+// 可用状态同时用于原生按钮命中与绘制，避免置灰条目仍可触发。
+// @since Beta v0.14.2
+bool TrayMenuLayout::IsEnabled(int index, bool is_logged_in) {
+  const auto* item = MenuItemAt(index);
+  return item && (!item->requires_login || is_logged_in);
 }
 
 // Composition、Direct2D 和菜单状态的内部资源集合。
@@ -83,7 +102,7 @@ struct TrayMenuRenderer::Impl {
   HWND window = nullptr;
   UINT dpi = 0;
   bool dark_theme = false;
-  bool mica_enabled = false;
+  bool backdrop_enabled = false;
   bool apartment_initialized = false;
   winrt::Windows::System::DispatcherQueueController queue{nullptr};
   Compositor compositor{nullptr};
@@ -91,8 +110,16 @@ struct TrayMenuRenderer::Impl {
   CompositionDrawingSurface surface{nullptr};
   winrt::com_ptr<IWICFormatConverter> icon_pixels;
   winrt::com_ptr<ID2D1Bitmap> icon_bitmap;
+  std::wstring version;
+  std::vector<unsigned char> store_badge_pixels;
+  unsigned int image_size = 0;
+  winrt::com_ptr<ID2D1Bitmap> store_badge_bitmap;
+  std::vector<unsigned char> menu_icon_pixels;
+  std::vector<winrt::com_ptr<ID2D1Bitmap>> menu_icon_bitmaps;
+  bool logged_in = false;
   winrt::com_ptr<IDWriteTextFormat> heading;
-  winrt::com_ptr<IDWriteTextFormat> label;
+  winrt::com_ptr<IDWriteTextFormat> version_label;
+  winrt::com_ptr<IDWriteTextFormat> row_label;
   winrt::com_ptr<IDWriteTextFormat> footer_label;
   winrt::com_ptr<IDWriteTextFormat> icon;
 
@@ -139,11 +166,14 @@ struct TrayMenuRenderer::Impl {
   void Reset() noexcept {
     window = nullptr;
     dpi = 0;
-    mica_enabled = false;
+    backdrop_enabled = false;
     icon_bitmap = nullptr;
+    store_badge_bitmap = nullptr;
+    for (auto& bitmap : menu_icon_bitmaps) bitmap = nullptr;
     icon_pixels = nullptr;
     heading = nullptr;
-    label = nullptr;
+    version_label = nullptr;
+    row_label = nullptr;
     footer_label = nullptr;
     icon = nullptr;
     surface = nullptr;
@@ -163,7 +193,7 @@ struct TrayMenuRenderer::Impl {
     compositor = nullptr;
   }
 
-  // 设置系统 Mica、暗色模式、圆角和边框。
+  // 设置系统 Mica Alt、暗色模式、圆角和边框；Mica Alt 不可用时尝试 Acrylic。
   // @since Beta v0.14.2
   void UpdateMaterial(HWND hwnd) noexcept {
     dark_theme = IsDarkTheme();
@@ -173,14 +203,13 @@ struct TrayMenuRenderer::Impl {
     DwmSetWindowAttribute(hwnd, kImmersiveDarkMode, &dark, sizeof(dark));
 
     constexpr DWORD kSystemBackdrop = 38;
-    constexpr int kMica = 2;
-    mica_enabled = SUCCEEDED(DwmSetWindowAttribute(
-        hwnd, kSystemBackdrop, &kMica, sizeof(kMica)));
-    if (!mica_enabled) {
-      constexpr DWORD kLegacyMica = 1029;
-      const BOOL enabled = TRUE;
-      mica_enabled = SUCCEEDED(
-          DwmSetWindowAttribute(hwnd, kLegacyMica, &enabled, sizeof(enabled)));
+    constexpr int kMicaAlt = 4;  // DWMSBT_TABBEDWINDOW
+    backdrop_enabled = SUCCEEDED(DwmSetWindowAttribute(
+        hwnd, kSystemBackdrop, &kMicaAlt, sizeof(kMicaAlt)));
+    if (!backdrop_enabled) {
+      constexpr int kAcrylic = 3;  // DWMSBT_TRANSIENTWINDOW
+      backdrop_enabled = SUCCEEDED(DwmSetWindowAttribute(
+          hwnd, kSystemBackdrop, &kAcrylic, sizeof(kAcrylic)));
     }
 
     constexpr DWORD kCornerPreference = 33;
@@ -294,14 +323,16 @@ struct TrayMenuRenderer::Impl {
     };
     heading = format(L"Segoe UI Variable Text", DWRITE_FONT_WEIGHT_SEMI_BOLD,
                      14, false);
-    label = format(L"Segoe UI Variable Text", DWRITE_FONT_WEIGHT_NORMAL, 13,
-                   false);
+    version_label = format(L"Segoe UI Variable Text", DWRITE_FONT_WEIGHT_NORMAL,
+                           11, false);
+    row_label = format(L"Segoe UI Variable Text", DWRITE_FONT_WEIGHT_NORMAL,
+                       13, false);
     footer_label = format(L"Segoe UI Variable Text", DWRITE_FONT_WEIGHT_NORMAL,
                           12, true);
-    icon = format(L"Segoe Fluent Icons", DWRITE_FONT_WEIGHT_NORMAL, 16, true);
+    icon = format(L"Segoe Fluent Icons", DWRITE_FONT_WEIGHT_NORMAL, 20, true);
 
     // 从 PE 读取最大尺寸源图；只由 WIC 缩小一次，避免 LoadImage 放大小图。
-    const int icon_size = MulDiv(24, static_cast<int>(dpi), 96);
+    const int icon_size = MulDiv(32, static_cast<int>(dpi), 96);
     const auto app_icon = static_cast<HICON>(LoadImageW(
         GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kAppIconResourceId),
         IMAGE_ICON, kAppIconSourceSize, kAppIconSourceSize, LR_DEFAULTCOLOR));
@@ -362,27 +393,58 @@ void TrayMenuRenderer::Impl::Draw(const bool (&hovered)[kButtonCount],
         dc->CreateSolidColorBrush(D2D1::ColorF(0xffffff), brush.put()));
     const auto panel = D2D1::RoundedRect(
         D2D1::RectF(0, 0, kWidth, kHeight), kRadius, kRadius);
-    if (!mica_enabled) {
+    if (!backdrop_enabled) {
       brush->SetColor(dark_theme ? D2D1::ColorF(0x202020)
                                  : D2D1::ColorF(0xfaf9f8));
       dc->FillRoundedRectangle(panel, brush.get());
     }
 
+    // 标题、菜单列表与底部操作区使用独立叠色，保留系统材质的背景色调。
+    const D2D1_COLOR_F header_tint =
+        dark_theme ? D2D1::ColorF(0xffffff, 0.14f)
+                   : D2D1::ColorF(0xffffff, 0.38f);
+    const D2D1_COLOR_F list_tint =
+        dark_theme ? D2D1::ColorF(0xffffff, 0.10f)
+                   : D2D1::ColorF(0x000000, 0.045f);
+    const D2D1_COLOR_F footer_tint =
+        dark_theme ? D2D1::ColorF(0xffffff, 0.17f)
+                   : D2D1::ColorF(0xffffff, 0.18f);
+    const D2D1_COLOR_F separator =
+        dark_theme ? D2D1::ColorF(0x000000, 0.24f)
+                   : D2D1::ColorF(0x000000, 0.09f);
+    const D2D1_COLOR_F edge_highlight =
+        dark_theme ? D2D1::ColorF(0xffffff, 0.06f)
+                   : D2D1::ColorF(0xffffff, 0.65f);
+    brush->SetColor(header_tint);
+    dc->FillRectangle(D2D1::RectF(0, 0, kWidth, kHeader), brush.get());
+    brush->SetColor(list_tint);
+    dc->FillRectangle(D2D1::RectF(0, kHeader, kWidth, kFooterTop), brush.get());
+    brush->SetColor(footer_tint);
+    dc->FillRectangle(
+        D2D1::RectF(0, kFooterTop, kWidth, kHeight), brush.get());
+
     const D2D1_COLOR_F overlay =
         dark_theme ? D2D1::ColorF(0xffffff) : D2D1::ColorF(0x000000);
-    brush->SetColor(D2D1::ColorF(overlay.r, overlay.g, overlay.b, 0.10f));
-    dc->FillRectangle(D2D1::RectF(0, 0, kWidth, kHeader), brush.get());
-    dc->FillRectangle(
-        D2D1::RectF(0, kHeader + kRow, kWidth, kHeight), brush.get());
-    brush->SetColor(D2D1::ColorF(overlay.r, overlay.g, overlay.b, 0.075f));
-    dc->FillRectangle(D2D1::RectF(0, kHeader, kWidth, kHeader + kRow),
-                      brush.get());
-
-    const D2D1_COLOR_F text_color =
-        dark_theme ? D2D1::ColorF(0xf5f5f5) : D2D1::ColorF(0x1a1a1a);
+    // 对齐 WinUI SubtleButton 的背景与前景状态资源。
+    const D2D1_COLOR_F subtle_hover =
+        dark_theme ? D2D1::ColorF(0xffffff, 0x0f / 255.0f)
+                   : D2D1::ColorF(0x000000, 0x09 / 255.0f);
+    const D2D1_COLOR_F subtle_pressed =
+        dark_theme ? D2D1::ColorF(0xffffff, 0x0a / 255.0f)
+                   : D2D1::ColorF(0x000000, 0x06 / 255.0f);
+    const D2D1_COLOR_F text_primary =
+        dark_theme ? D2D1::ColorF(0xffffff)
+                   : D2D1::ColorF(0x000000, 0xe4 / 255.0f);
+    const D2D1_COLOR_F text_secondary =
+        dark_theme ? D2D1::ColorF(0xffffff, 0xc5 / 255.0f)
+                   : D2D1::ColorF(0x000000, 0x9e / 255.0f);
+    const D2D1_COLOR_F text_disabled =
+        dark_theme ? D2D1::ColorF(0xffffff, 0x5d / 255.0f)
+                   : D2D1::ColorF(0x000000, 0x5c / 255.0f);
     const auto text = [&](const wchar_t* value, UINT32 length,
-                          IDWriteTextFormat* format, D2D1_RECT_F bounds) {
-      brush->SetColor(text_color);
+                          IDWriteTextFormat* format, D2D1_RECT_F bounds,
+                          bool subdued = false, bool disabled = false) {
+      brush->SetColor(disabled ? text_disabled : subdued ? text_secondary : text_primary);
       dc->DrawText(value, length, format, bounds, brush.get(),
                    D2D1_DRAW_TEXT_OPTIONS_CLIP);
     };
@@ -394,6 +456,25 @@ void TrayMenuRenderer::Impl::Draw(const bool (&hovered)[kButtonCount],
       winrt::check_hresult(dc->CreateBitmapFromWicBitmap(
           icon_pixels.get(), &properties, icon_bitmap.put()));
     }
+    if (!store_badge_pixels.empty() && !store_badge_bitmap) {
+      const auto properties = D2D1::BitmapProperties(
+          D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+          96, 96);
+      winrt::check_hresult(dc->CreateBitmap(
+          D2D1::SizeU(image_size, image_size), store_badge_pixels.data(),
+          image_size * 4, &properties, store_badge_bitmap.put()));
+    }
+    const unsigned int image_stride = image_size * image_size * 4;
+    for (size_t i = 0; i < menu_icon_bitmaps.size(); ++i) {
+      if (menu_icon_bitmaps[i]) continue;
+      const auto properties = D2D1::BitmapProperties(
+          D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+          96, 96);
+      winrt::check_hresult(dc->CreateBitmap(
+          D2D1::SizeU(image_size, image_size),
+          menu_icon_pixels.data() + i * image_stride,
+          image_size * 4, &properties, menu_icon_bitmaps[i].put()));
+    }
     if (icon_bitmap) {
       // 位图已是目标物理像素尺寸，绘制时不再插值，并将原点对齐像素。
       const float origin = MulDiv(12, static_cast<int>(dpi), 96) / scale;
@@ -402,41 +483,91 @@ void TrayMenuRenderer::Impl::Draw(const bool (&hovered)[kButtonCount],
           D2D1::RectF(origin, origin, origin + pixels.width / scale,
                      origin + pixels.height / scale), 1.0f,
           D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+      if (store_badge_bitmap) {
+        dc->DrawBitmap(store_badge_bitmap.get(), D2D1::RectF(32, 32, 48, 48),
+                        1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+      }
     }
+    const float text_left = icon_bitmap ? 56.0f : 12.0f;
     text(L"Teyvat Guide", 12, heading.get(),
-         D2D1::RectF(icon_bitmap ? 48.0f : 12.0f, 0, kWidth - 12, kHeader));
+         D2D1::RectF(text_left, 9, kWidth - 12, 29));
+    text(version.c_str(), static_cast<UINT32>(version.size()), version_label.get(),
+         D2D1::RectF(text_left, 29, kWidth - 12, 47), true);
 
     for (int i = 0; i < kButtonCount; ++i) {
+      const auto* item = MenuItemAt(i);
       const auto bounds = ButtonRect(i);
-      const int state = pressed[i] ? 2 : hovered[i] ? 1 : 0;
-      const bool footer = i >= 1;
+      const bool enabled = IsEnabled(i, logged_in);
+      const int state = !enabled ? 0 : pressed[i] ? 2 : hovered[i] ? 1 : 0;
       if (state) {
-        const float opacity = state == 2 ? 0.035f : 0.065f;
-        brush->SetColor(
-            D2D1::ColorF(overlay.r, overlay.g, overlay.b, opacity));
-        dc->FillRectangle(bounds, brush.get());
+        brush->SetColor(state == 2 ? subtle_pressed : subtle_hover);
+        const auto state_bounds = D2D1::RoundedRect(
+            D2D1::RectF(bounds.left + 4, bounds.top + 4,
+                         bounds.right - 4, bounds.bottom - 4),
+            4, 4);
+        dc->FillRoundedRectangle(state_bounds, brush.get());
       }
-      if (!footer) {
-        text(&kGlyphs[i], 1, icon.get(),
-             D2D1::RectF(12, bounds.top, 36, bounds.bottom));
-        text(kLabels[i], static_cast<UINT32>(wcslen(kLabels[i])), label.get(),
-             D2D1::RectF(40, bounds.top, bounds.right - 8, bounds.bottom));
+      if (i < kListItemCount) {
+        if (item->image_index >= 0 &&
+            static_cast<size_t>(item->image_index) < menu_icon_bitmaps.size()) {
+          const float opacity = !enabled ? 0.36f : pressed[i] ? 0.77f : 1.0f;
+          const auto image_bounds = D2D1::RectF(14, bounds.top + 8, 34, bounds.bottom - 8);
+          const auto bitmap = menu_icon_bitmaps[item->image_index].get();
+          if (item->action == 1) {
+            winrt::com_ptr<ID2D1BitmapBrush> image_brush;
+            winrt::check_hresult(dc->CreateBitmapBrush(bitmap, image_brush.put()));
+            const auto size = bitmap->GetSize();
+            image_brush->SetOpacity(opacity);
+            image_brush->SetTransform(
+                D2D1::Matrix3x2F::Scale(
+                    (image_bounds.right - image_bounds.left) / size.width,
+                    (image_bounds.bottom - image_bounds.top) / size.height) *
+                D2D1::Matrix3x2F::Translation(image_bounds.left, image_bounds.top));
+            dc->FillRoundedRectangle(D2D1::RoundedRect(image_bounds, 4, 4), image_brush.get());
+          } else {
+            dc->DrawBitmap(bitmap, image_bounds, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+          }
+        } else {
+          text(&item->glyph, 1, icon.get(),
+               D2D1::RectF(12, bounds.top, 36, bounds.bottom), pressed[i], !enabled);
+        }
+        text(item->label, static_cast<UINT32>(wcslen(item->label)), row_label.get(),
+             D2D1::RectF(44, bounds.top, bounds.right - 12, bounds.bottom), pressed[i], !enabled);
       } else {
-        text(&kGlyphs[i], 1, icon.get(),
-             D2D1::RectF(bounds.left, bounds.top + 2, bounds.right,
-                         bounds.top + 26));
-        text(kLabels[i], static_cast<UINT32>(wcslen(kLabels[i])),
-             footer_label.get(),
-             D2D1::RectF(bounds.left, bounds.top + 26, bounds.right,
-                         bounds.bottom - 2));
+        text(&item->glyph, 1, icon.get(),
+             D2D1::RectF(bounds.left, bounds.top + 8, bounds.right,
+                         bounds.top + 32), pressed[i], !enabled);
+        text(item->label, static_cast<UINT32>(wcslen(item->label)), footer_label.get(),
+             D2D1::RectF(bounds.left, bounds.top + 36, bounds.right,
+                         bounds.bottom - 8), pressed[i], !enabled);
       }
+    }
+
+    // 分区边缘以物理像素对齐，细暗线和下沿高光共同形成层次。
+    const float pixel = 1.0f / scale;
+    for (const float boundary : {static_cast<float>(kHeader),
+                                 static_cast<float>(kFooterTop)}) {
+      brush->SetColor(separator);
+      dc->FillRectangle(D2D1::RectF(0, boundary - pixel, kWidth, boundary), brush.get());
+      brush->SetColor(edge_highlight);
+      dc->FillRectangle(D2D1::RectF(0, boundary, kWidth, boundary + pixel), brush.get());
     }
 
     brush->SetColor(D2D1::ColorF(overlay.r, overlay.g, overlay.b, 0.12f));
-    const float divider_x = kWidth / 2.0f;
-    dc->FillRectangle(D2D1::RectF(divider_x, kHeader + kRow + 8,
-                                  divider_x + 1.0f / scale, kHeight - 8),
-                      brush.get());
+    for (int column = 1; column < kFooterItemCount; ++column) {
+      const float divider_x = static_cast<float>(kWidth) * column / kFooterItemCount;
+      dc->FillRectangle(D2D1::RectF(divider_x, kFooterTop + 8,
+                                    divider_x + pixel, kHeight - 8),
+                        brush.get());
+    }
+
+    const float inset = pixel / 2.0f;
+    brush->SetColor(edge_highlight);
+    dc->DrawRoundedRectangle(
+        D2D1::RoundedRect(
+            D2D1::RectF(inset, inset, kWidth - inset, kHeight - inset),
+            kRadius - inset, kRadius - inset),
+        brush.get(), pixel);
   } catch (...) {
     painter->EndDraw();
     throw;
@@ -451,6 +582,24 @@ TrayMenuRenderer::TrayMenuRenderer() : impl_(std::make_unique<Impl>()) {}
 // 销毁托盘菜单渲染器。
 // @since Beta v0.14.2
 TrayMenuRenderer::~TrayMenuRenderer() = default;
+
+// 复制调用期间有效的应用信息，像素在 DPI 或 GPU 资源重建后仍可复用。
+// @since Beta v0.14.2
+void TrayMenuRenderer::SetAppInfo(const TrayMenuInfo& info) {
+  impl_->version = info.version;
+  impl_->logged_in = info.is_logged_in != 0;
+  impl_->image_size = info.image_size;
+  impl_->store_badge_bitmap = nullptr;
+  impl_->store_badge_pixels.clear();
+  const size_t image_stride = static_cast<size_t>(info.image_size) * info.image_size * 4;
+  if (info.store_badge) {
+    impl_->store_badge_pixels.assign(info.store_badge, info.store_badge + image_stride);
+  }
+  impl_->menu_icon_pixels.assign(info.menu_icons,
+                                 info.menu_icons + image_stride * info.image_count);
+  impl_->menu_icon_bitmaps.clear();
+  impl_->menu_icon_bitmaps.resize(info.image_count);
+}
 
 // 重新应用系统材质。
 // @since Beta v0.14.2

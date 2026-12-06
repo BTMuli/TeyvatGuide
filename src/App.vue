@@ -73,6 +73,13 @@ const userStore = useUserStore();
 const { uid, briefInfo, account, cookie } = storeToRefs(userStore);
 
 const isMain = ref<boolean>(false);
+
+/**
+ * 托盘复用的米游社页面入口。
+ * @since Beta v0.14.2
+ */
+type TrayClientAction = "daily_note" | "game_record";
+
 const showChangelog = ref<boolean>(false);
 const vuetifyTheme = computed<string>(() => (theme.value === "dark" ? "dark" : "light"));
 const vuetifyThemeApi = useTheme();
@@ -92,8 +99,20 @@ let resizeListener: UnlistenFn | null = null;
 let yaeListener: UnlistenFn | null = null;
 let closeListener: UnlistenFn | null = null;
 let trayLaunchListener: UnlistenFn | null = null;
+let trayClientListener: UnlistenFn | null = null;
 let textScaleListener: UnlistenFn | null = null;
 let yaeFlag: Array<string> = [];
+
+watch([isMain, isLogin, cookie], async ([main, loggedIn, currentCookie]) => {
+  if (!main) return;
+  try {
+    await core.invoke("sync_tray_login", {
+      isLoggedIn: loggedIn && currentCookie !== undefined,
+    });
+  } catch (error) {
+    await TGLogger.Warn(`[App][tray] 同步登录状态失败：${error}`);
+  }
+});
 
 onMounted(async () => {
   const win = getCurrentWindow();
@@ -112,6 +131,10 @@ onMounted(async () => {
     yaeListener = await event.listen<TGApp.Plugins.Yae.RsEvent>("yae_read", handleYaeListen);
     closeListener = await event.listen("main-window-close-requested", handleWindowClose);
     trayLaunchListener = await event.listen("tray://launch-game", handleTrayLaunch);
+    trayClientListener = await event.listen<TrayClientAction>(
+      "tray://open-client",
+      handleTrayClient,
+    );
     await nextTick();
     await core.invoke("init_app", { cacheCleanupThresholdMib: cacheCleanupThresholdMib.value });
   }
@@ -159,6 +182,10 @@ onUnmounted(() => {
     trayLaunchListener();
     trayLaunchListener = null;
   }
+  if (trayClientListener !== null) {
+    trayClientListener();
+    trayClientListener = null;
+  }
   if (textScaleListener !== null) {
     textScaleListener();
     textScaleListener = null;
@@ -204,6 +231,27 @@ async function handleTrayLaunch(): Promise<void> {
     ? await launchInstallation(installation, account.value, cookie.value)
     : await launchInstallation(installation);
   if (!launched) {
+    await revealMainWindow();
+  }
+}
+
+/**
+ * 在实际点击时检查当前登录状态，复用侧边栏的米游社窗口入口。
+ * @since Beta v0.14.2
+ * @param e - 托盘页面操作事件
+ */
+async function handleTrayClient(e: Event<TrayClientAction>): Promise<void> {
+  if (!isLogin.value || cookie.value === undefined) {
+    await revealMainWindow();
+    showSnackbar.warn("请先登录米游社");
+    return;
+  }
+  try {
+    const { default: mhyClient } = await import("@utils/app/TGClient.js");
+    if (!isLogin.value || cookie.value === undefined) return;
+    await mhyClient.open(e.payload);
+  } catch (error) {
+    await TGLogger.Error(`[App][tray] 打开${e.payload}失败：${error}`);
     await revealMainWindow();
   }
 }
