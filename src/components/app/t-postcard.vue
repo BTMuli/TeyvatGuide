@@ -50,8 +50,13 @@
       />
     </div>
     <div class="tpc-body">
-      <div :title="card.title" class="tpc-title" @click.stop="shareCard()">
-        <TpTitle :single-line="listMode" :text="card.title" />
+      <div
+        :class="{ 'tpc-title-empty': isUntitled }"
+        :title="card.title"
+        class="tpc-title"
+        @click.stop="shareCard()"
+      >
+        <TpTitle :singleLine="listMode || isUntitled" :text="card.title" />
       </div>
       <div v-if="card.user !== null" class="tpc-mid">
         <TpAvatar :data="card.user" position="left" @click.stop="onUserClick()" />
@@ -231,6 +236,7 @@ const emits = defineEmits<TPostCardEmits>();
 
 const isSelected = ref<boolean>(false);
 const card = shallowRef<RenderCard>();
+const isUntitled = computed<boolean>(() => props.post.post.subject.trim() === "");
 const tagsContainerEl = useTemplateRef<HTMLElement>("tagsContainerEl");
 const showTagsMenu = ref<boolean>(false);
 const visibleReasonCount = ref<number>(Infinity);
@@ -509,7 +515,7 @@ function getCommonCard(item: TGApp.BBS.Post.FullData): RenderCard {
         : fmtUtil.dateTime(Number(item.post.updated_at) * 1000),
   };
   return {
-    title: item.post.subject,
+    title: item.post.subject.trim() === "" ? "无标题帖子" : item.post.subject,
     cover: getPostCover(item),
     postId: Number(item.post.post_id),
     subtitle: item.post.post_id,
@@ -690,6 +696,11 @@ function onUserClick(): void {
     white-space: nowrap;
     word-break: break-all;
   }
+}
+
+.tpc-title-empty {
+  color: var(--box-text-4);
+  opacity: 0.72;
 }
 
 .tpc-tags {
