@@ -16,8 +16,12 @@ kebab-case，并保持一致；`windows` 中的值仍使用实际窗口标签。
 所有 capability 都在 [tauri.conf.json](../tauri.conf.json) 的 `app.security.capabilities` 中显式启用，
 由各文件的 `platforms` 限定生效平台。平台配置文件只维护其他平台差异，避免重复权限清单。
 
-权限按插件和标识符分组排列，`default` 放在该插件的开头。简单授权已由同文件字符串形式的权限集覆盖时，
-无需重复列出；带 `allow` / `deny` 的对象负责范围约束，必须保留。修改权限集时同时检查其展开后的命令和范围。
+权限按插件和标识符分组排列，`default` 放在该插件的开头。`record-sync:default` 当前仍展开为
+`record-sync:allow-publish`、`record-sync:allow-check-publish`、`record-sync:allow-pull`、
+`record-sync:allow-credential-status`、`record-sync:allow-save-credential` 和
+`record-sync:allow-forget-credential`；插件新增命令时必须重新审视默认授权是否仍合适。简单授权已由同文件
+字符串形式的权限集覆盖时，无需重复列出；带 `allow` / `deny` 的对象负责范围约束，必须保留。修改权限集时
+同时检查其展开后的命令和范围。
 
 本地页面与远程页面的权限边界由 `windows`、`remote.urls` 和 `local` 共同决定。新增共享权限前，
 应核对每个窗口及来源的实际需求。参见 [Tauri capability 文档](https://v2.tauri.app/security/capabilities/)。

@@ -8,11 +8,6 @@
     "core:window:allow-set-position",
     { "identifier": "fs:allow-copy-file", "allow": [{ "path": "**" }] },
     { "identifier": "fs:allow-stat", "allow": [{ "path": "**" }] },
-    "record-sync:allow-check-publish",
-    "record-sync:allow-credential-status",
-    "record-sync:allow-forget-credential",
-    "record-sync:allow-publish",
-    "record-sync:allow-pull",
-    "record-sync:allow-save-credential"
+    "record-sync:default"
   ]
 }

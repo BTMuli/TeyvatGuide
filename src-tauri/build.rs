@@ -6,23 +6,27 @@ use std::{
   path::{Path, PathBuf},
   process::Command,
 };
-use tauri_build::{Attributes, InlinedPlugin};
+use tauri_build::{Attributes, DefaultPermissionRule, InlinedPlugin};
 
 /// 生成同步权限，按平台构建 HDiffPatch、Windows 托盘或安全隔区桥接。
 ///
 /// @since Beta v0.14.2
 fn main() {
-  tauri_build::try_build(Attributes::new().plugin(
-    "record-sync",
-    InlinedPlugin::new().commands(&[
-      "publish",
-      "check_publish",
-      "pull",
-      "credential_status",
-      "save_credential",
-      "forget_credential",
-    ]),
-  ))
+  tauri_build::try_build(
+    Attributes::new().plugin(
+      "record-sync",
+      InlinedPlugin::new()
+        .commands(&[
+          "publish",
+          "check_publish",
+          "pull",
+          "credential_status",
+          "save_credential",
+          "forget_credential",
+        ])
+        .default_permission(DefaultPermissionRule::AllowAllCommands),
+    ),
+  )
   .expect("Tauri 构建配置无效");
   match env::var("CARGO_CFG_TARGET_OS").as_deref() {
     Ok("windows") => {
