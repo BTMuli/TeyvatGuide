@@ -27,10 +27,8 @@ const MAX_IMPORT_COMPARISON_BYTES: usize = 64 * 1024 * 1024;
 const IMPORT_DURATION: Duration = Duration::from_secs(30);
 const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 const IMAGE_PLACEHOLDER: &str = "/UI/app/empty.webp";
-// 记录协议版本独立于 SQLite 表结构版本和应用版本。旧版数据规则不随新版扩展。
-pub(crate) const SNAPSHOT_V1: u64 = 1;
-pub(crate) const SNAPSHOT_V2: u64 = 2;
-pub(crate) const SNAPSHOT_V3: u64 = 3;
+// 记录协议版本独立于 SQLite 表结构版本和应用版本；当前只发布完整 v3 格式。
+pub(crate) const SNAPSHOT_VERSION: u64 = 3;
 const MAX_CHALLENGE_SECONDS: i64 = 1_000_000;
 const INVALID: &str = "SYNC_INVALID：同步数据无效或包含不受支持的字段；未更改数据库";
 const VERSION_UNSUPPORTED: &str =
@@ -427,7 +425,7 @@ impl<'de> Visitor<'de> for StrictDecoder<'_> {
       let value = map.next_value_seed(StrictDecoder { budget: self.budget, shape })?;
       if matches!(self.shape, JsonShape::Snapshot) && key == "version" {
         match value.as_u64() {
-          Some(SNAPSHOT_V1 | SNAPSHOT_V2 | SNAPSHOT_V3) => {}
+          Some(SNAPSHOT_VERSION) => {}
           Some(version) if version > 0 => return Err(self.budget.reject(VERSION_UNSUPPORTED)),
           _ => return Err(de::Error::custom("invalid sync version")),
         }
@@ -526,7 +524,7 @@ fn schema_problem(table: &Table, field: Option<&'static str>, reason: &'static s
   format!("SYNC_SCHEMA：{location}（{reason}）；请更新应用和数据库后重试；未更改数据库")
 }
 
-/// 按名称将物理表投影到 v1；新增普通字段不加入协议，未知结构仍失败关闭。
+/// 按名称将物理表投影到固定同步字段；新增普通字段不加入协议，未知结构仍失败关闭。
 /// @since Beta v0.14.2
 async fn check_schema(
   tx: &mut Transaction<'_, Sqlite>,
@@ -675,7 +673,7 @@ async fn check_export_field_sizes(
   Ok(())
 }
 
-/// 按 v1 次序读取值及存储类型；已知旧版缺列只投影为空值，不改变本地表。
+/// 按固定协议次序读取值及存储类型；已知旧版缺列只投影为空值，不改变本地表。
 /// @since Beta v0.14.2
 fn selection(table: &Table, projection: &SchemaProjection) -> String {
   projected_selection(table, projection, false)
@@ -740,7 +738,6 @@ async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
   let mut tables = Map::new();
   let mut total_rows = 0usize;
   let mut bytes = 0usize;
-  let mut version = SNAPSHOT_V1;
   for table in TABLES {
     let projection = check_schema(&mut tx, table, SchemaUse::Export).await?;
     check_export_field_sizes(&mut tx, table, &projection).await?;
@@ -760,7 +757,7 @@ async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
         return Err(LIMIT.into());
       }
       let mut record = decode_row(table, &row)?;
-      version = version.max(normalize_export_record(table, &mut record)?);
+      normalize_export_record(table, &mut record)?;
       let value = Value::Object(record);
       bytes = bytes
         .checked_add(serde_json::to_vec(&value).map_err(|_| DATABASE.to_string())?.len() + 1)
@@ -779,7 +776,7 @@ async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
   // 四表已在同一事务中读取完毕；后续编码和业务校验不再持有数据库连接。
   tx.commit().await.map_err(|_| DATABASE.to_string())?;
   let root = Value::Object(Map::from_iter([
-    ("version".into(), Value::from(version)),
+    ("version".into(), Value::from(SNAPSHOT_VERSION)),
     ("tables".into(), Value::Object(tables)),
   ]));
   let serialized = serde_json::to_string(&root).map_err(|_| DATABASE.to_string())?;
@@ -791,16 +788,16 @@ async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
   let root = StrictDecoder { budget: &mut budget, shape: JsonShape::Snapshot }
     .deserialize(root)
     .map_err(|_| budget.rejection.unwrap_or(INVALID).to_string())?;
-  decode_records(root, version, &mut budget)?;
+  decode_records(root, &mut budget)?;
   Ok(serialized)
 }
 
-/// 构造本机同步副本并返回所需最低版本；不修改数据库，也不用于外部解码。
+/// 构造固定 v3 的本机同步副本；不修改数据库，也不用于外部解码。
 /// @since Beta v0.14.2
-fn normalize_export_record(table: &Table, row: &mut Map<String, Value>) -> Result<u64, String> {
+fn normalize_export_record(table: &Table, row: &mut Map<String, Value>) -> Result<(), String> {
   if table.name == "GachaRecords" {
     normalize_legacy_wish_fields(row);
-    return Ok(SNAPSHOT_V1);
+    return Ok(());
   }
   let columns: &[&str] = match table.name {
     "SpiralAbyss" => &["floors"],
@@ -808,20 +805,6 @@ fn normalize_export_record(table: &Table, row: &mut Map<String, Value>) -> Resul
     "HardChallenge" => &["single", "mp", "blings"],
     _ => &[],
   };
-  let mut version = SNAPSHOT_V1;
-  if table.name == "HardChallenge"
-    && ["startTime", "endTime"].iter().any(|field| challenge_utc_time(&row[*field]).is_some())
-  {
-    version = SNAPSHOT_V3;
-  // 排行不需要投影；这里只检测已知省略，完整合法性仍由快照验证统一检查。
-  } else if table.name == "SpiralAbyss"
-    && ABYSS_RANK_FIELDS.iter().any(|field| {
-      let ranks = row.get(*field).and_then(parse_nested);
-      json_items(ranks.as_ref()).any(|rank| missing_json_key(rank, "star"))
-    })
-  {
-    version = SNAPSHOT_V3;
-  }
   for &column in columns {
     let invalid_column =
       || format!("SYNC_INVALID：{}.{column} 数据格式不受支持；未更改数据库", table.name);
@@ -838,7 +821,7 @@ fn normalize_export_record(table: &Table, row: &mut Map<String, Value>) -> Resul
     if table.name == "SpiralAbyss" {
       changed |= normalize_abyss_optional_details(&mut value);
     } else if table.name == "RoleCombat" && column == "stat" {
-      changed |= normalize_legacy_combat_stat(&mut value, &mut version);
+      changed |= normalize_legacy_combat_stat(&mut value);
     } else if table.name == "RoleCombat" && column == "detail" {
       let detail = value.as_object_mut().ok_or_else(invalid_column)?;
       // 阵容外链不属于可同步的战绩；字段缺失、为空或类型变化时同样不传原值。
@@ -847,19 +830,19 @@ fn normalize_export_record(table: &Table, row: &mut Map<String, Value>) -> Resul
         changed = true;
       }
       if let Some(stat) = detail.get_mut("detail_stat") {
-        changed |= normalize_legacy_combat_stat(stat, &mut version);
+        changed |= normalize_legacy_combat_stat(stat);
       }
       if let Some(fight) = detail.get_mut("fight_statisic") {
-        changed |= normalize_legacy_combat_fight(fight, &mut version);
+        changed |= normalize_legacy_combat_fight(fight);
       }
       changed |= fill_missing_combat_avatar_images(detail.get_mut("backup_avatars"));
-      changed |= normalize_legacy_combat_rounds(detail, &mut version);
+      changed |= normalize_legacy_combat_rounds(detail);
     } else if table.name == "HardChallenge" && matches!(column, "single" | "mp") {
       let Some(challenge) = value.as_object_mut() else {
         return Err(
           RecordIssue::Challenge {
             field: column,
-            issue: ChallengeV1Issue::at_value(ChallengeV1Reason::Object, &value),
+            issue: ChallengeIssue::at_value(ChallengeReason::Object, &value),
           }
           .message(table),
         );
@@ -870,36 +853,16 @@ fn normalize_export_record(table: &Table, row: &mut Map<String, Value>) -> Resul
         changed = true;
       }
       changed |= normalize_legacy_challenge_dps(challenge);
-      if json_items(challenge.get("challenge"))
-        .any(|battle| json_items(battle["monster"].get("desc")).any(has_v3_game_markup))
-      {
-        version = SNAPSHOT_V3;
-      }
-      if challenge_has_fractional_seconds(challenge) {
-        version = version.max(SNAPSHOT_V2);
-      }
-      changed |= ChallengeV1Object::Mode.project(&mut value);
+      changed |= ChallengeObject::Mode.project(&mut value);
     } else if table.name == "HardChallenge" && column == "blings" {
-      changed |= ChallengeV1Rule::Objects(ChallengeV1Object::Bling).project(&mut value);
+      changed |= ChallengeRule::Objects(ChallengeObject::Bling).project(&mut value);
     }
     changed |= replace_unsupported_export_images(&mut value);
     if changed {
       *raw = Value::String(serde_json::to_string(&value).map_err(|_| invalid_column())?);
     }
   }
-  Ok(version)
-}
-
-/// 只遍历实际数组的元素，用于探测版本形状而不是验证字段类型。
-/// @since Beta v0.14.2
-fn json_items(value: Option<&Value>) -> impl Iterator<Item = &Value> {
-  value.and_then(Value::as_array).into_iter().flatten()
-}
-
-/// 仅把对象中的真正省略作为新版信号；显式 null 与错误类型不视作省略。
-/// @since Beta v0.14.2
-fn missing_json_key(value: &Value, key: &str) -> bool {
-  value.as_object().is_some_and(|fields| !fields.contains_key(key))
+  Ok(())
 }
 
 /// 旧写入器留下字面 `null`、`undefined`、默认数量 `1.0`，旧 UIGF 还允许空 ID 和空星级。
@@ -991,10 +954,10 @@ fn fill_missing_combat_avatar_images(value: Option<&mut Value>) -> bool {
   changed
 }
 
-/// 投影已知旧回合字段，并探测需要 v3 的卡片省略与增益词条。
+/// 投影已知旧回合字段并补齐可安全推导的日期、图标和月谕标记。
 /// 日期只从有效的秒级时间戳按 UTC 换算。
 /// @since Beta v0.14.2
-fn normalize_legacy_combat_rounds(detail: &mut Map<String, Value>, version: &mut u64) -> bool {
+fn normalize_legacy_combat_rounds(detail: &mut Map<String, Value>) -> bool {
   let legacy_rounds = detail
     .get("detail_stat")
     .and_then(|stat| stat.get("difficulty_id"))
@@ -1005,9 +968,6 @@ fn normalize_legacy_combat_rounds(detail: &mut Map<String, Value>, version: &mut
   };
   let mut changed = false;
   for round in rounds.iter_mut().filter_map(Value::as_object_mut) {
-    if *version < SNAPSHOT_V3 && combat_round_needs_v3(round) {
-      *version = SNAPSHOT_V3;
-    }
     // 只有旧非月谕难度能补双缺标记，不能推断月谕成绩。
     if legacy_rounds && !round.contains_key("is_tarot") && !round.contains_key("tarot_serial_no") {
       round.insert("is_tarot".into(), Value::Bool(false));
@@ -1032,39 +992,7 @@ fn normalize_legacy_combat_rounds(detail: &mut Map<String, Value>, version: &mut
   changed
 }
 
-/// 仅探测有新版读者的说明位置；不得在版本探测时删改文本或卡片。
-/// @since Beta v0.14.2
-fn combat_round_needs_v3(round: &Map<String, Value>) -> bool {
-  let splendour = round.get("splendour_buff").unwrap_or(&Value::Null);
-  has_v3_game_markup(&splendour["summary"]["desc"])
-    || json_items(round.get("choice_cards")).any(|card| {
-      missing_json_key(card, "desc")
-        || missing_json_key(card, "is_enhanced")
-        || has_v3_game_markup(&card["desc"])
-    })
-    || json_items(round.get("buffs"))
-      .chain(json_items(splendour.get("buffs")))
-      .flat_map(|buff| json_items(buff.get("level_effect")))
-      .any(|effect| {
-        effect.get("links").is_some()
-          || has_v3_game_markup(&effect["name"])
-          || has_v3_game_markup(&effect["desc"])
-      })
-}
-
-/// 旧端可能不认识短颜色或词条；内容本身由正式快照规则验证。
-/// @since Beta v0.14.2
-fn has_v3_game_markup(value: &Value) -> bool {
-  value.as_str().is_some_and(|text| {
-    text.contains("{LINK#")
-      || text
-        .split("<color=#")
-        .skip(1)
-        .any(|suffix| suffix.split_once('>').is_some_and(|(hex, _)| matches!(hex.len(), 3 | 4)))
-  })
-}
-
-/// 从剧诗实际完成时间生成 v1 日历表示；不能表示的时间不补日期。
+/// 从剧诗实际完成时间生成日历表示；不能表示的时间不补日期。
 /// @since Beta v0.14.2
 fn combat_finish_date_utc(timestamp: &Value) -> Option<Value> {
   if !digits(timestamp, 15) {
@@ -1082,13 +1010,10 @@ fn combat_finish_date_utc(timestamp: &Value) -> Option<Value> {
 
 const OPTIONAL_COMBAT_STATS: [&str; 3] = ["coin_num", "avatar_bonus_num", "rent_cnt"];
 
-/// 仅为旧非月谕难度补月谕计数；保留胡桃省略的三项统计，并使用 v3。
+/// 仅为旧非月谕难度补月谕计数；保留胡桃省略的三项统计。
 /// @since Beta v0.14.2
-fn normalize_legacy_combat_stat(value: &mut Value, version: &mut u64) -> bool {
+fn normalize_legacy_combat_stat(value: &mut Value) -> bool {
   let Some(stat) = value.as_object_mut() else { return false };
-  if OPTIONAL_COMBAT_STATS.iter().any(|key| !stat.contains_key(*key)) {
-    *version = (*version).max(SNAPSHOT_V3);
-  }
   if !stat.contains_key("tarot_finished_cnt")
     && stat.get("difficulty_id").and_then(Value::as_u64).is_some_and(|difficulty| difficulty <= 4)
   {
@@ -1101,34 +1026,26 @@ fn normalize_legacy_combat_stat(value: &mut Value, version: &mut u64) -> bool {
 const COMBAT_FIGHT_SUMMARIES: [&str; 4] =
   ["max_defeat_avatar", "max_damage_avatar", "max_take_damage_avatar", "total_coin_consumed"];
 
-/// 延续整个缺省摘要的旧投影；已有摘要内省略图标时保留省略并使用 v3。
+/// 延续整个缺省摘要的旧投影；已有摘要内省略图标时保留省略。
 /// @since Beta v0.14.2
-fn normalize_legacy_combat_fight(value: &mut Value, version: &mut u64) -> bool {
+fn normalize_legacy_combat_fight(value: &mut Value) -> bool {
   let Some(fight) = value.as_object_mut() else { return false };
   let mut changed = false;
   for key in COMBAT_FIGHT_SUMMARIES {
-    if let Some(summary) = fight.get(key) {
-      if missing_json_key(summary, "avatar_icon") {
-        *version = (*version).max(SNAPSHOT_V3);
-      }
-    } else {
+    if !fight.contains_key(key) {
       fight.insert(key.to_owned(), Value::Null);
       changed = true;
     }
   }
-  // 当前最短用时面板对 null 与 [] 都展示“暂无数据”，v1 使用空列表。
+  // 当前最短用时面板对 null 与 [] 都展示“暂无数据”，同步使用空列表。
   if fight.get("shortest_avatar_list").is_none_or(Value::is_null) {
     fight.insert("shortest_avatar_list".into(), Value::Array(Vec::new()));
     changed = true;
-  } else if *version < SNAPSHOT_V3
-    && json_items(fight.get("shortest_avatar_list")).any(|v| missing_json_key(v, "avatar_icon"))
-  {
-    *version = SNAPSHOT_V3;
   }
   changed
 }
 
-/// 旧危战队伍摘要可能用 JSON 数字存储 DPS，转为该数字的文本表示供 v1 接收。
+/// 旧危战队伍摘要可能用 JSON 数字存储 DPS，转为文本表示供同步接收。
 /// 不猜测缺失值、不改动其他路径，也不将布尔值或对象视为成绩。
 /// @since Beta v0.14.2
 fn normalize_legacy_challenge_dps(challenge: &mut Map<String, Value>) -> bool {
@@ -1150,7 +1067,7 @@ fn normalize_legacy_challenge_dps(challenge: &mut Map<String, Value>) -> bool {
   changed
 }
 
-/// 仅处理已选战绩 JSON 列中 v1 已知的图片键，未受信任的图片不进入快照。
+/// 仅处理已选战绩 JSON 列中已知的图片键，未受信任的图片不进入快照。
 /// @since Beta v0.14.2
 fn replace_unsupported_export_images(value: &mut Value) -> bool {
   match value {
@@ -1236,17 +1153,13 @@ fn challenge_utc_time(value: &Value) -> Option<DateTime<FixedOffset>> {
     .then_some(time)
 }
 
-/// 旧裸时间仍可收录；仅 v3 危战允许同一条记录的两端使用准确的 UTC 时间。
+/// 旧裸时间仍可收录；危战也允许同一条记录的两端使用准确的 UTC 时间。
 /// @since Beta v0.14.2
-fn validate_period(
-  table: &Table,
-  row: &Map<String, Value>,
-  version: u64,
-) -> Result<(), RecordIssue> {
+fn validate_period(table: &Table, row: &Map<String, Value>) -> Result<(), RecordIssue> {
   let start = &row["startTime"];
   let end = &row["endTime"];
   const REASON: &str = "日期时间格式不受支持";
-  if table.name == "HardChallenge" && version == SNAPSHOT_V3 && !(date(start) && date(end)) {
+  if table.name == "HardChallenge" && !(date(start) && date(end)) {
     let start = challenge_utc_time(start).ok_or(("startTime", REASON))?;
     let end = challenge_utc_time(end).ok_or(("endTime", REASON))?;
     return if start < end {
@@ -1421,14 +1334,10 @@ fn numbers(obj: &Map<String, Value>, keys: &[&str], max: i64) -> bool {
   keys.iter().all(|key| obj.get(*key).is_some_and(|value| number(value, max)))
 }
 
-/// v3 才允许字段缺失；所有版本中，已出现的值必须通过原有约束。
+/// 允许字段缺失；所有已出现的值必须通过原有约束。
 /// @since Beta v0.14.2
-fn v3_optional_field(
-  value: Option<&Value>,
-  version: u64,
-  validate: impl FnOnce(&Value) -> bool,
-) -> bool {
-  value.map_or(version == SNAPSHOT_V3, validate)
+fn optional_field(value: Option<&Value>, validate: impl FnOnce(&Value) -> bool) -> bool {
+  value.is_none_or(validate)
 }
 
 const ABYSS_RANK_FIELDS: [&str; 6] = [
@@ -1440,14 +1349,13 @@ const ABYSS_RANK_FIELDS: [&str; 6] = [
   "energySkillRank",
 ];
 
-/// 验证深渊排行中的角色；仅在 v3 兼容没有上报星级的排行。
+/// 验证深渊排行中的角色；允许接口缺省星级。
 /// @since Beta v0.14.2
-fn abyss_rank(value: &Value, version: u64) -> bool {
+fn abyss_rank(value: &Value) -> bool {
   let Some(o) = object(value, &["id", "value"], &["star"]) else {
     return false;
   };
-  numbers(o, &["id", "value"], 1_000_000_000)
-    && v3_optional_field(o.get("star"), version, |v| number(v, 5))
+  numbers(o, &["id", "value"], 1_000_000_000) && optional_field(o.get("star"), |v| number(v, 5))
 }
 
 /// 验证深渊角色条目。
@@ -1509,10 +1417,10 @@ fn abyss_floor(value: &Value) -> bool {
     && o.get("buff").is_none_or(|v| array(v, safe_text))
 }
 
-/// v2 保留危战 v1 的对象形状；只有用时的数值规则随快照版本变化。
+/// 危战对象使用固定的同步形状和数值规则。
 /// @since Beta v0.14.2
 #[derive(Clone, Copy)]
-enum ChallengeV1Object {
+enum ChallengeObject {
   Mode,
   Best,
   Encounter,
@@ -1523,25 +1431,25 @@ enum ChallengeV1Object {
   Bling,
 }
 
-/// 危战字段值格式；数组上限、文本和图片沿用 v1 的边界。
+/// 危战字段值格式；数组上限、文本和图片沿用同步边界。
 /// @since Beta v0.14.2
 #[derive(Clone, Copy)]
-enum ChallengeV1Rule {
+enum ChallengeRule {
   Integer(i64),
   ElapsedSeconds,
   Text,
   MonsterTagType,
   Image,
   Boolean,
-  Object(ChallengeV1Object),
-  NullableObject(ChallengeV1Object),
-  Objects(ChallengeV1Object),
+  Object(ChallengeObject),
+  NullableObject(ChallengeObject),
+  Objects(ChallengeObject),
   Texts,
 }
 
 /// 可对外显示的固定理由。只有协议上下限可作为数字输出，不能含原始值。
 /// @since Beta v0.14.2
-enum ChallengeV1Reason {
+enum ChallengeReason {
   Missing,
   Extra,
   Object,
@@ -1555,13 +1463,13 @@ enum ChallengeV1Reason {
   Boolean,
 }
 
-impl fmt::Display for ChallengeV1Reason {
+impl fmt::Display for ChallengeReason {
   /// 只渲染协议约束，不格式化不可信输入。
   /// @since Beta v0.14.2
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match self {
       Self::Missing => f.write_str("缺少必要字段"),
-      Self::Extra => f.write_str("含 v1 未知字段，未显示其名称"),
+      Self::Extra => f.write_str("含未知字段，未显示其名称"),
       Self::Object => f.write_str("须为对象"),
       Self::Array => f.write_str("须为数组"),
       Self::ArrayLimit => write!(f, "数组超过 {MAX_ARRAY} 项上限"),
@@ -1569,7 +1477,7 @@ impl fmt::Display for ChallengeV1Reason {
       Self::ElapsedSeconds => write!(f, "须为 0 到 {MAX_CHALLENGE_SECONDS} 的有限秒数"),
       Self::String => f.write_str("须为文本"),
       Self::TextPolicy => f.write_str("文本标记、字符或长度不受支持"),
-      Self::ImagePolicy => f.write_str("图片路径不符合 v1 白名单"),
+      Self::ImagePolicy => f.write_str("图片路径不符合同步白名单"),
       Self::Boolean => f.write_str("须为布尔值"),
     }
   }
@@ -1577,16 +1485,16 @@ impl fmt::Display for ChallengeV1Reason {
 
 /// 只携带固定路径、固定理由和值类别；不存储记录内容、实际索引或未知键。
 /// @since Beta v0.14.2
-struct ChallengeV1Issue {
+struct ChallengeIssue {
   path: String,
-  reason: ChallengeV1Reason,
+  reason: ChallengeReason,
   observed: &'static str,
 }
 
-impl ChallengeV1Issue {
+impl ChallengeIssue {
   /// 把原始值仅映射为安全类型标签。
   /// @since Beta v0.14.2
-  fn at_value(reason: ChallengeV1Reason, value: &Value) -> Self {
+  fn at_value(reason: ChallengeReason, value: &Value) -> Self {
     let observed = match value {
       Value::Null => "空值",
       Value::Bool(_) => "布尔值",
@@ -1620,27 +1528,11 @@ fn challenge_elapsed_seconds(value: &Value) -> Option<f64> {
   value.as_f64().filter(|second| (0.0..=MAX_CHALLENGE_SECONDS as f64).contains(second))
 }
 
-/// 只有最佳及单场用时含有效小数时才需要 v2；其他字段仍按原规则验证。
-/// @since Beta v0.14.2
-fn challenge_has_fractional_seconds(mode: &Map<String, Value>) -> bool {
-  let fractional = |entry: &Value| {
-    entry
-      .get("second")
-      .and_then(challenge_elapsed_seconds)
-      .is_some_and(|second| second.fract() != 0.0)
-  };
-  mode.get("best").is_some_and(fractional)
-    || mode
-      .get("challenge")
-      .and_then(Value::as_array)
-      .is_some_and(|rows| rows.iter().any(fractional))
-}
-
-impl ChallengeV1Object {
-  /// 危战对象字段和规则只在此声明一次，保持 v1 的既有取值范围。
+impl ChallengeObject {
+  /// 危战对象字段和规则只在此声明一次，保持既有取值范围。
   /// @since Beta v0.14.2
-  fn fields(self) -> &'static [(&'static str, ChallengeV1Rule)] {
-    use ChallengeV1Rule::{
+  fn fields(self) -> &'static [(&'static str, ChallengeRule)] {
+    use ChallengeRule::{
       Boolean, ElapsedSeconds, Image, Integer, NullableObject, Object, Objects, Text, Texts,
     };
     match self {
@@ -1680,7 +1572,7 @@ impl ChallengeV1Object {
         ("tags", Objects(Self::Tag)),
         ("monster_id", Integer(1_000_000_000)),
       ],
-      Self::Tag => &[("type", ChallengeV1Rule::MonsterTagType), ("desc", Text)],
+      Self::Tag => &[("type", ChallengeRule::MonsterTagType), ("desc", Text)],
       Self::Bling => &[
         ("avatar_id", Integer(1_000_000_000)),
         ("name", Text),
@@ -1693,7 +1585,7 @@ impl ChallengeV1Object {
     }
   }
 
-  /// 只在本机副本中投影 v1 字段及已知等价编码，保留业务值和数组顺序。
+  /// 只在本机副本中投影已知同步字段及等价编码，保留业务值和数组顺序。
   /// @since Beta v0.14.2
   fn project(self, value: &mut Value) -> bool {
     let Some(object) = value.as_object_mut() else { return false };
@@ -1709,32 +1601,29 @@ impl ChallengeV1Object {
 
   /// 严格验证对象并返回首个失败；未知字段名不会被用作报错路径。
   /// @since Beta v0.14.2
-  fn validate(self, value: &Value, version: u64) -> Result<(), ChallengeV1Issue> {
-    let object = value
-      .as_object()
-      .ok_or_else(|| ChallengeV1Issue::at_value(ChallengeV1Reason::Object, value))?;
+  fn validate(self, value: &Value) -> Result<(), ChallengeIssue> {
+    let object =
+      value.as_object().ok_or_else(|| ChallengeIssue::at_value(ChallengeReason::Object, value))?;
     let fields = self.fields();
     if let Some(&(field, _)) = fields.iter().find(|(name, _)| !object.contains_key(*name)) {
       return Err(
-        ChallengeV1Issue {
-          path: String::new(),
-          reason: ChallengeV1Reason::Missing,
-          observed: "缺失",
+        ChallengeIssue {
+          path: String::new(), reason: ChallengeReason::Missing, observed: "缺失"
         }
         .in_field(field),
       );
     }
     if object.len() != fields.len() {
-      return Err(ChallengeV1Issue::at_value(ChallengeV1Reason::Extra, value));
+      return Err(ChallengeIssue::at_value(ChallengeReason::Extra, value));
     }
     for &(field, rule) in fields {
-      rule.validate(&object[field], version).map_err(|issue| issue.in_field(field))?;
+      rule.validate(&object[field]).map_err(|issue| issue.in_field(field))?;
     }
     Ok(())
   }
 }
 
-impl ChallengeV1Rule {
+impl ChallengeRule {
   /// 按同一个字段规则投影已知子对象，保持数组长度和顺序。
   /// @since Beta v0.14.2
   fn project(self, value: &mut Value) -> bool {
@@ -1768,59 +1657,55 @@ impl ChallengeV1Rule {
   /// @since Beta v0.14.2
   fn validate_array(
     value: &Value,
-    validate_item: impl Fn(&Value) -> Result<(), ChallengeV1Issue>,
-  ) -> Result<(), ChallengeV1Issue> {
-    let items = value
-      .as_array()
-      .ok_or_else(|| ChallengeV1Issue::at_value(ChallengeV1Reason::Array, value))?;
+    validate_item: impl Fn(&Value) -> Result<(), ChallengeIssue>,
+  ) -> Result<(), ChallengeIssue> {
+    let items =
+      value.as_array().ok_or_else(|| ChallengeIssue::at_value(ChallengeReason::Array, value))?;
     if items.len() > MAX_ARRAY {
-      return Err(ChallengeV1Issue::at_value(ChallengeV1Reason::ArrayLimit, value));
+      return Err(ChallengeIssue::at_value(ChallengeReason::ArrayLimit, value));
     }
     for item in items {
-      validate_item(item).map_err(ChallengeV1Issue::in_item)?;
+      validate_item(item).map_err(ChallengeIssue::in_item)?;
     }
     Ok(())
   }
 
-  /// 保留 v1 整秒规则；v3 的词条和短颜色仅用于怪物说明。
+  /// 保留有限秒数规则，并允许安全的游戏词条和短颜色文本。
   /// @since Beta v0.14.2
-  fn validate(self, value: &Value, version: u64) -> Result<(), ChallengeV1Issue> {
-    use ChallengeV1Reason as Reason;
+  fn validate(self, value: &Value) -> Result<(), ChallengeIssue> {
+    use ChallengeReason as Reason;
     let reason = match self {
       Self::Integer(max) if !number(value, max) => Reason::Integer(max),
-      Self::ElapsedSeconds if version == SNAPSHOT_V1 && !number(value, MAX_CHALLENGE_SECONDS) => {
-        Reason::Integer(MAX_CHALLENGE_SECONDS)
-      }
       Self::ElapsedSeconds if challenge_elapsed_seconds(value).is_none() => Reason::ElapsedSeconds,
       Self::Text | Self::MonsterTagType | Self::Image if !value.is_string() => Reason::String,
       Self::Text | Self::MonsterTagType if !safe_text(value) => Reason::TextPolicy,
       Self::Image if !safe_image(value) => Reason::ImagePolicy,
       Self::Boolean if !value.is_boolean() => Reason::Boolean,
       Self::NullableObject(_) if value.is_null() => return Ok(()),
-      Self::Object(shape) | Self::NullableObject(shape) => return shape.validate(value, version),
+      Self::Object(shape) | Self::NullableObject(shape) => return shape.validate(value),
       Self::Objects(shape) => {
-        return Self::validate_array(value, |item| shape.validate(item, version));
+        return Self::validate_array(value, |item| shape.validate(item));
       }
       Self::Texts => {
         return Self::validate_array(value, |item| {
-          if version != SNAPSHOT_V3 || !item.is_string() {
-            Self::Text.validate(item, version)
+          if !item.is_string() {
+            Self::Text.validate(item)
           } else if marked_game_text(item, true) {
             Ok(())
           } else {
-            Err(ChallengeV1Issue::at_value(Reason::TextPolicy, item))
+            Err(ChallengeIssue::at_value(Reason::TextPolicy, item))
           }
         });
       }
       _ => return Ok(()),
     };
-    Err(ChallengeV1Issue::at_value(reason, value))
+    Err(ChallengeIssue::at_value(reason, value))
   }
 }
 
-/// 验证剧诗统计数据；只有 v3 兼容胡桃可省略的三项计数。
+/// 验证剧诗统计数据，允许胡桃合法省略的三项计数。
 /// @since Beta v0.14.2
-fn combat_stat(value: &Value, version: u64) -> bool {
+fn combat_stat(value: &Value) -> bool {
   let Some(o) = object(
     value,
     &[
@@ -1837,9 +1722,7 @@ fn combat_stat(value: &Value, version: u64) -> bool {
   };
   number(&o["difficulty_id"], 5)
     && numbers(o, &["max_round_id", "heraldry", "medal_num", "tarot_finished_cnt"], 1_000_000)
-    && OPTIONAL_COMBAT_STATS
-      .iter()
-      .all(|key| v3_optional_field(o.get(*key), version, |v| number(v, 1_000_000)))
+    && OPTIONAL_COMBAT_STATS.iter().all(|key| optional_field(o.get(*key), |v| number(v, 1_000_000)))
     && array(&o["get_medal_round_list"], |v| number(v, 1))
 }
 
@@ -1862,27 +1745,27 @@ fn combat_avatar(value: &Value) -> bool {
     && number(&o["rarity"], 5)
 }
 
-/// 验证剧诗角色统计摘要；v3 可省略图标但不能跨过图片白名单。
+/// 验证剧诗角色统计摘要；允许省略图标但不能跨过图片白名单。
 /// @since Beta v0.14.2
-fn combat_avatar_mini(value: &Value, version: u64) -> bool {
+fn combat_avatar_mini(value: &Value) -> bool {
   let Some(o) = object(value, &["avatar_id", "value"], &["rarity", "avatar_icon"]) else {
     return false;
   };
   number(&o["avatar_id"], 1_000_000_000)
-    && v3_optional_field(o.get("avatar_icon"), version, safe_image)
+    && optional_field(o.get("avatar_icon"), safe_image)
     && (safe_text(&o["value"]) || number(&o["value"], 1_000_000_000))
     && o.get("rarity").is_none_or(|v| number(v, 5))
 }
 
 /// 验证可能为空的角色统计摘要。
 /// @since Beta v0.14.2
-fn combat_avatar_or_null(value: &Value, version: u64) -> bool {
-  value.is_null() || combat_avatar_mini(value, version)
+fn combat_avatar_or_null(value: &Value) -> bool {
+  value.is_null() || combat_avatar_mini(value)
 }
 
 /// 验证剧诗战斗统计。
 /// @since Beta v0.14.2
-fn combat_fight(value: &Value, version: u64) -> bool {
+fn combat_fight(value: &Value) -> bool {
   let Some(o) = object(
     value,
     &[
@@ -1898,34 +1781,34 @@ fn combat_fight(value: &Value, version: u64) -> bool {
   ) else {
     return false;
   };
-  COMBAT_FIGHT_SUMMARIES.iter().all(|key| combat_avatar_or_null(&o[*key], version))
-    && array(&o["shortest_avatar_list"], |v| combat_avatar_mini(v, version))
+  COMBAT_FIGHT_SUMMARIES.iter().all(|key| combat_avatar_or_null(&o[*key]))
+    && array(&o["shortest_avatar_list"], combat_avatar_mini)
     && number(&o["total_use_time"], 1_000_000)
     && o["is_show_battle_stats"].is_boolean()
 }
 
-/// 验证剧诗卡片；v3 允许省略描述和加强标记，不允许改用 null 或其他类型。
+/// 验证剧诗卡片；允许省略描述和加强标记，不允许改用 null 或其他类型。
 /// @since Beta v0.14.2
-fn combat_card(value: &Value, version: u64) -> bool {
+fn combat_card(value: &Value) -> bool {
   let Some(o) = object(value, &["icon", "name", "id"], &["desc", "is_enhanced"]) else {
     return false;
   };
   safe_image(&o["icon"])
     && safe_text(&o["name"])
-    && v3_optional_field(o.get("desc"), version, |v| combat_display_text(v, version))
-    && v3_optional_field(o.get("is_enhanced"), version, Value::is_boolean)
+    && optional_field(o.get("desc"), |v| combat_display_text(v))
+    && optional_field(o.get("is_enhanced"), Value::is_boolean)
     && number(&o["id"], 1_000_000_000)
 }
 
 /// 验证剧诗增益效果及官方游戏内词条元数据；词条不是可导航 URL。
 /// @since Beta v0.14.2
-fn combat_effect(value: &Value, version: u64) -> bool {
+fn combat_effect(value: &Value) -> bool {
   let Some(o) = object(value, &["icon", "name", "desc"], &["links"]) else {
     return false;
   };
   safe_image(&o["icon"])
-    && combat_display_text(&o["name"], version)
-    && marked_game_text(&o["desc"], version == SNAPSHOT_V3)
+    && combat_display_text(&o["name"])
+    && marked_game_text(&o["desc"], true)
     && o.get("links").is_none_or(combat_effect_links)
 }
 
@@ -1945,10 +1828,10 @@ fn combat_effect_links(value: &Value) -> bool {
     })
 }
 
-/// v3 新增已知展示位置的词条，旧版仍用原文本检查。
+/// 验证已知展示位置的词条和短颜色文本。
 /// @since Beta v0.14.2
-fn combat_display_text(value: &Value, version: u64) -> bool {
-  if version == SNAPSHOT_V3 { marked_game_text(value, true) } else { safe_text(value) }
+fn combat_display_text(value: &Value) -> bool {
+  marked_game_text(value, true)
 }
 
 /// 仅允许成对的游戏词条；其余字符按颜色规则检查，SQL 值由写入器参数绑定。
@@ -1994,19 +1877,19 @@ fn marked_game_text(value: &Value, short_colors: bool) -> bool {
 
 /// 验证剧诗增益。
 /// @since Beta v0.14.2
-fn combat_buff(value: &Value, version: u64) -> bool {
+fn combat_buff(value: &Value) -> bool {
   let Some(o) = object(value, &["name", "icon", "level", "level_effect"], &[]) else {
     return false;
   };
   safe_text(&o["name"])
     && safe_image(&o["icon"])
     && number(&o["level"], 1_000)
-    && array(&o["level_effect"], |effect| combat_effect(effect, version))
+    && array(&o["level_effect"], combat_effect)
 }
 
 /// 验证剧诗总体增益。
 /// @since Beta v0.14.2
-fn combat_splendour(value: &Value, version: u64) -> bool {
+fn combat_splendour(value: &Value) -> bool {
   let Some(o) = object(value, &["summary", "buffs"], &[]) else {
     return false;
   };
@@ -2014,8 +1897,8 @@ fn combat_splendour(value: &Value, version: u64) -> bool {
     return false;
   };
   number(&summary["total_level"], 1_000)
-    && combat_display_text(&summary["desc"], version)
-    && array(&o["buffs"], |buff| combat_buff(buff, version))
+    && combat_display_text(&summary["desc"])
+    && array(&o["buffs"], combat_buff)
 }
 
 /// 验证剧诗敌人。
@@ -2043,7 +1926,7 @@ fn game_date(value: &Value) -> bool {
 
 /// 验证剧诗每一幕；非月谕回合保留官方 -1 序号哨兵，不接受其他负数。
 /// @since Beta v0.14.2
-fn combat_round(value: &Value, version: u64) -> bool {
+fn combat_round(value: &Value) -> bool {
   let Some(o) = object(
     value,
     &[
@@ -2064,14 +1947,14 @@ fn combat_round(value: &Value, version: u64) -> bool {
     return false;
   };
   array(&o["avatars"], combat_avatar)
-    && array(&o["choice_cards"], |v| combat_card(v, version))
-    && array(&o["buffs"], |buff| combat_buff(buff, version))
+    && array(&o["choice_cards"], combat_card)
+    && array(&o["buffs"], combat_buff)
     && o["is_get_medal"].is_boolean()
     && number(&o["round_id"], 1_000)
     && digits(&o["finish_time"], 15)
     && game_date(&o["finish_date_time"])
     && array(&o["enemies"], combat_enemy)
-    && combat_splendour(&o["splendour_buff"], version)
+    && combat_splendour(&o["splendour_buff"])
     && o["is_tarot"].is_boolean()
     && (number(&o["tarot_serial_no"], 1_000)
       || (o["is_tarot"].as_bool() == Some(false) && o["tarot_serial_no"].as_i64() == Some(-1)))
@@ -2079,7 +1962,7 @@ fn combat_round(value: &Value, version: u64) -> bool {
 
 /// 验证剧诗详情；暂不接受任何外部阵容链接。
 /// @since Beta v0.14.2
-fn combat_detail(value: &Value, version: u64) -> bool {
+fn combat_detail(value: &Value) -> bool {
   let Some(o) = object(
     value,
     &["rounds_data", "detail_stat", "lineup_link", "backup_avatars", "fight_statisic"],
@@ -2087,18 +1970,18 @@ fn combat_detail(value: &Value, version: u64) -> bool {
   ) else {
     return false;
   };
-  array(&o["rounds_data"], |v| combat_round(v, version))
-    && combat_stat(&o["detail_stat"], version)
+  array(&o["rounds_data"], combat_round)
+    && combat_stat(&o["detail_stat"])
     && o["lineup_link"].as_str() == Some("")
     && array(&o["backup_avatars"], combat_avatar)
-    && combat_fight(&o["fight_statisic"], version)
+    && combat_fight(&o["fight_statisic"])
 }
 
 /// 只用白名单字段、固定理由和值类型定位错误，不携带原始键、值或解析器错误。
 /// @since Beta v0.14.2
 enum RecordIssue {
   Field { field: &'static str, reason: &'static str },
-  Challenge { field: &'static str, issue: ChallengeV1Issue },
+  Challenge { field: &'static str, issue: ChallengeIssue },
   Limit,
   UnsupportedLineup,
 }
@@ -2157,17 +2040,16 @@ fn validate_json_field(
   Ok(())
 }
 
-/// 按快照版本验证危战 JSON，并报告已知子字段路径。
+/// 按固定同步规则验证危战 JSON，并报告已知子字段路径。
 /// @since Beta v0.14.2
 fn validate_challenge_json_field(
   row: &Map<String, Value>,
   field: &'static str,
-  rule: ChallengeV1Rule,
-  version: u64,
+  rule: ChallengeRule,
   budget: &mut DecodeBudget,
 ) -> Result<(), RecordIssue> {
   let value = parse_snapshot_field(row, field, budget)?;
-  rule.validate(&value, version).map_err(|issue| RecordIssue::Challenge { field, issue })
+  rule.validate(&value).map_err(|issue| RecordIssue::Challenge { field, issue })
 }
 
 /// 解析存放在 SQLite TEXT 列中的 JSON；不改写存储文本。
@@ -2382,7 +2264,7 @@ fn conflict_value(table: &Table, column: &Column, value: &Value) -> Option<SyncC
   }
 }
 
-/// 标识信息来自已通过 v1 校验的快照，差异值仅限白名单标量；不能用明细重建原记录。
+/// 标识信息来自已通过完整校验的快照，差异值仅限白名单标量；不能用明细重建原记录。
 /// @since Beta v0.14.2
 fn conflict_detail(
   table: &Table,
@@ -2419,7 +2301,6 @@ fn conflict_detail(
 fn validate_record(
   table: &Table,
   row: &Map<String, Value>,
-  version: u64,
   budget: &mut DecodeBudget,
 ) -> Result<(), RecordIssue> {
   let check = |valid, field, reason| {
@@ -2455,7 +2336,7 @@ fn validate_record(
     );
   }
   check(number(&row["id"], 1_000_000_000), "id", "期次编号不受支持")?;
-  validate_period(table, row, version)?;
+  validate_period(table, row)?;
   match table.name {
     "SpiralAbyss" => {
       for (field, max) in
@@ -2470,7 +2351,7 @@ fn validate_record(
         "文本格式不受支持",
       )?;
       for field in ABYSS_RANK_FIELDS {
-        validate_json_field(row, field, budget, |v| array(v, |rank| abyss_rank(rank, version)))?;
+        validate_json_field(row, field, budget, |v| array(v, abyss_rank))?;
       }
       validate_json_field(row, "floors", budget, |v| array(v, abyss_floor))
     }
@@ -2479,19 +2360,18 @@ fn validate_record(
       if detail.get("lineup_link").and_then(Value::as_str).is_some_and(|s| !s.is_empty()) {
         return Err(RecordIssue::UnsupportedLineup);
       }
-      validate_json_field(row, "stat", budget, |v| combat_stat(v, version))?;
-      check(combat_detail(&detail, version), "detail", "JSON 详情的结构或字段值不受支持")
+      validate_json_field(row, "stat", budget, combat_stat)?;
+      check(combat_detail(&detail), "detail", "JSON 详情的结构或字段值不受支持")
     }
     "HardChallenge" => {
       check(safe_text(&row["name"]), "name", "文本格式不受支持")?;
-      let mode = ChallengeV1Rule::Object(ChallengeV1Object::Mode);
-      validate_challenge_json_field(row, "single", mode, version, budget)?;
-      validate_challenge_json_field(row, "mp", mode, version, budget)?;
+      let mode = ChallengeRule::Object(ChallengeObject::Mode);
+      validate_challenge_json_field(row, "single", mode, budget)?;
+      validate_challenge_json_field(row, "mp", mode, budget)?;
       validate_challenge_json_field(
         row,
         "blings",
-        ChallengeV1Rule::Objects(ChallengeV1Object::Bling),
-        version,
+        ChallengeRule::Objects(ChallengeObject::Bling),
         budget,
       )
     }
@@ -2499,14 +2379,14 @@ fn validate_record(
   }
 }
 
-/// 校验快照、版本、所有记录和重复主键；失败时不访问数据库。
+/// 校验固定 v3 快照、所有记录和重复主键；失败时不访问数据库。
 /// @since Beta v0.14.2
 fn validate_snapshot(snapshot: &str) -> Result<Records, String> {
   validate_snapshot_with_limits(snapshot, MAX_SNAPSHOT_NODES, MAX_ROWS)
 }
 
 /// 用同一预算读取外层及所有内嵌 JSON，不重新扫描已拒绝的外层结构。
-/// 远程协议版本由传输层先核对，不依赖业务快照的字段顺序。
+/// 不依赖业务快照的字段顺序。
 /// @since Beta v0.14.2
 fn validate_snapshot_with_limits(
   snapshot: &str,
@@ -2515,17 +2395,17 @@ fn validate_snapshot_with_limits(
 ) -> Result<Records, String> {
   let mut budget = DecodeBudget::new(max_nodes, max_rows);
   let root = parse_bounded_json(snapshot, MAX_SNAPSHOT_BYTES, JsonShape::Snapshot, &mut budget)?;
-  let version = root.get("version").and_then(Value::as_u64).ok_or_else(|| INVALID.to_string())?;
-  decode_records(root, version, &mut budget)
+  match root.get("version").and_then(Value::as_u64) {
+    Some(SNAPSHOT_VERSION) => {}
+    Some(_) => return Err(VERSION_UNSUPPORTED.into()),
+    None => return Err(INVALID.into()),
+  }
+  decode_records(root, &mut budget)
 }
 
-/// 各版共用四表结构和白名单；业务值按已识别的快照版本验证。
+/// 固定 v3 共用四表结构和白名单。
 /// @since Beta v0.14.2
-fn decode_records(
-  mut root: Value,
-  version: u64,
-  budget: &mut DecodeBudget,
-) -> Result<Records, String> {
+fn decode_records(mut root: Value, budget: &mut DecodeBudget) -> Result<Records, String> {
   let mut tables = match root.get_mut("tables").map(Value::take) {
     Some(Value::Object(tables)) if tables.len() == TABLES.len() => tables,
     _ => return Err(INVALID.into()),
@@ -2551,7 +2431,7 @@ fn decode_records(
         // SQLite v2 迁移仅补列；当前客户端会隔离缺少详情的记录，不将 NULL 解释为无挑战。
         return Err(LEGACY_CHALLENGE.into());
       }
-      validate_record(table, &row, version, budget).map_err(|issue| issue.message(table))?;
+      validate_record(table, &row, budget).map_err(|issue| issue.message(table))?;
       let id = if table.name == "GachaRecords" {
         row["id"].as_str().unwrap().to_owned()
       } else {
@@ -2599,7 +2479,7 @@ async fn existing_row(
   found.map(|r| decode_row(table, &r)).transpose()
 }
 
-/// 只绑定目标有的 v1 列，并按本机格式写入缺值；扩展列使用默认值，不覆盖旧记录。
+/// 只绑定目标有的同步列，并按本机格式写入缺值；扩展列使用默认值，不覆盖旧记录。
 /// @since Beta v0.14.2
 async fn insert_record(
   tx: &mut Transaction<'_, Sqlite>,

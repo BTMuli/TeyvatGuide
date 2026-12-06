@@ -93,7 +93,7 @@ fn challenge(uid: &str, id: i64, name: &str) -> Value {
 /// 构造四表快照信封。
 /// @since Beta v0.14.2
 fn snapshot(g: Vec<Value>, a: Vec<Value>, c: Vec<Value>, h: Vec<Value>) -> String {
-  json!({"version":1,"tables":{"GachaRecords":g,"SpiralAbyss":a,"RoleCombat":c,"HardChallenge":h}})
+  json!({"version":SNAPSHOT_VERSION,"tables":{"GachaRecords":g,"SpiralAbyss":a,"RoleCombat":c,"HardChallenge":h}})
     .to_string()
 }
 
@@ -107,38 +107,39 @@ fn count_fixture_nodes(value: &Value) -> usize {
   }
 }
 
-/// 已构造值与外部 JSON 使用相同的三版本规则及整包节点、行数预算。
+/// 已构造值与外部 JSON 使用相同的固定版本规则及整包节点、行数预算。
 /// @since Beta v0.14.2
 #[test]
 fn constructed_snapshot_matches_wire_validation_and_budgets() {
-  for version in [SNAPSHOT_V1, SNAPSHOT_V2, SNAPSHOT_V3] {
-    let mut root: Value = serde_json::from_str(&snapshot(
-      vec![gacha("100", "123456789", "O'Brien")],
-      vec![abyss("123456789", 1)],
-      vec![combat("123456789", 1)],
-      vec![challenge("123456789", 1, "合成期次")],
-    ))
-    .unwrap();
-    root["version"] = json!(version);
-    let wire = root.to_string();
-    let mut nodes = count_fixture_nodes(&root);
-    for table in TABLES {
-      for row in root["tables"][table.name].as_array().unwrap() {
-        for column in table.columns.iter().filter(|column| column.kind == Kind::Json) {
-          let nested: Value = serde_json::from_str(row[column.name].as_str().unwrap()).unwrap();
-          nodes += count_fixture_nodes(&nested);
-        }
+  let root: Value = serde_json::from_str(&snapshot(
+    vec![gacha("100", "123456789", "O'Brien")],
+    vec![abyss("123456789", 1)],
+    vec![combat("123456789", 1)],
+    vec![challenge("123456789", 1, "合成期次")],
+  ))
+  .unwrap();
+  let wire = root.to_string();
+  let mut nodes = count_fixture_nodes(&root);
+  for table in TABLES {
+    for row in root["tables"][table.name].as_array().unwrap() {
+      for column in table.columns.iter().filter(|column| column.kind == Kind::Json) {
+        let nested: Value = serde_json::from_str(row[column.name].as_str().unwrap()).unwrap();
+        nodes += count_fixture_nodes(&nested);
       }
     }
-    for (max_nodes, max_rows) in [(nodes - 1, 4), (nodes, 3), (nodes, 4)] {
-      let expected = validate_snapshot_with_limits(&wire, max_nodes, max_rows);
-      let mut budget = DecodeBudget::new(max_nodes, max_rows);
-      let decoded = StrictDecoder { budget: &mut budget, shape: JsonShape::Snapshot }
-        .deserialize(root.clone())
-        .map_err(|_| budget.rejection.unwrap_or(INVALID).to_string());
-      let actual = decoded.and_then(|value| decode_records(value, version, &mut budget));
-      assert_eq!(actual, expected, "version={version}, nodes={max_nodes}, rows={max_rows}");
-    }
+  }
+  for (max_nodes, max_rows) in [(nodes - 1, 4), (nodes, 3), (nodes, 4)] {
+    let expected = validate_snapshot_with_limits(&wire, max_nodes, max_rows);
+    let mut budget = DecodeBudget::new(max_nodes, max_rows);
+    let decoded = StrictDecoder { budget: &mut budget, shape: JsonShape::Snapshot }
+      .deserialize(root.clone())
+      .map_err(|_| budget.rejection.unwrap_or(INVALID).to_string());
+    let actual = decoded.and_then(|value| decode_records(value, &mut budget));
+    assert_eq!(
+      actual, expected,
+      "version={}, nodes={}, rows={}",
+      SNAPSHOT_VERSION, max_nodes, max_rows
+    );
   }
 }
 
@@ -178,11 +179,11 @@ fn snapshot_decode_budget_counts_rows_across_tables() {
 /// @since Beta v0.14.2
 #[test]
 fn snapshot_decode_budget_rejects_unknown_shapes_before_their_children() {
-  let unknown = r#"{"version":1,"tables":{"Other":[0,1,2]}}"#;
+  let unknown = r#"{"version":3,"tables":{"Other":[0,1,2]}}"#;
   assert_eq!(validate_snapshot_with_limits(unknown, 3, 1).unwrap_err(), INVALID);
-  let unknown_column = r#"{"version":1,"tables":{"GachaRecords":[{"extra":[0,1,2]}]}}"#;
+  let unknown_column = r#"{"version":3,"tables":{"GachaRecords":[{"extra":[0,1,2]}]}}"#;
   assert_eq!(validate_snapshot_with_limits(unknown_column, 5, 1).unwrap_err(), INVALID);
-  let non_scalar = r#"{"version":1,"tables":{"GachaRecords":[{"name":[0,1,2]}]}}"#;
+  let non_scalar = r#"{"version":3,"tables":{"GachaRecords":[{"name":[0,1,2]}]}}"#;
   assert_eq!(validate_snapshot_with_limits(non_scalar, 6, 1).unwrap_err(), INVALID);
 }
 
@@ -204,6 +205,7 @@ fn four_table_round_trip_is_insert_only_and_idempotent() {
     assert_eq!(first.role_combat.inserted, 1);
     assert_eq!(first.hard_challenge.inserted, 1);
     let exported = export_from_pool(&source).await.unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&exported).unwrap()["version"], json!(3));
     let destination = pool().await;
     let records = validate_snapshot(&exported).unwrap();
     let added = import_into_pool(&destination, &records).await.unwrap();
@@ -1265,7 +1267,7 @@ fn database_failure_rolls_back_every_table() {
   });
 }
 
-/// v2 追加的危战列按列名读写；祈愿缺值用旧版能导出的本机表示，不补造数据。
+/// 危战追加列按列名读写；祈愿缺值用旧版能导出的本机表示，不补造数据。
 /// @since Beta v0.14.2
 #[test]
 fn migrated_column_order_and_legacy_nulls_are_handled_without_fabrication() {
@@ -1585,27 +1587,52 @@ fn incompatible_required_columns_reject_the_entire_import() {
   });
 }
 
-/// 快照业务版本有独立错误；畸形版本和 v1 额外字段仍不接受。
+/// 固定快照版本只接受 3；旧版本、未来版本和畸形版本均不接受。
 /// @since Beta v0.14.2
 #[test]
 fn record_protocol_rejects_unknown_versions_separately() {
-  for future in [r#"{"version":4,"future_records":[]}"#, r#"{"tables":{},"version":4}"#] {
-    assert_eq!(validate_snapshot(future).unwrap_err(), VERSION_UNSUPPORTED);
+  let valid = snapshot(vec![gacha("100", "123456789", "测试")], vec![], vec![], vec![]);
+  assert!(validate_snapshot(&valid).is_ok());
+  let root: Value = serde_json::from_str(&valid).unwrap();
+  let tables = &root["tables"];
+  for unsupported in [1, 2, 4, u64::MAX] {
+    for payload in [
+      format!(r#"{{"version":{unsupported},"tables":{tables}}}"#),
+      format!(r#"{{"tables":{tables},"version":{unsupported}}}"#),
+    ] {
+      assert_eq!(validate_snapshot(&payload).unwrap_err(), VERSION_UNSUPPORTED);
+    }
+  }
+  for version in ["0", "-1", r#""3""#, "3.0", "3e0", "true", "null"] {
+    let payload = format!(r#"{{"version":{version},"tables":{tables}}}"#);
+    assert_eq!(validate_snapshot(&payload).unwrap_err(), INVALID, "{version}");
   }
   for invalid in [
-    "[4]",
-    r#"{"version":0,"tables":{}}"#,
-    r#"{"version":"2","tables":{}}"#,
-    r#"{"version":2.0,"tables":{}}"#,
-    r#"{"version":2,"version":1,"tables":{}}"#,
-    r#"{"version":1,"tables":{},"future_records":[]}"#,
+    "[4]".to_owned(),
+    format!(r#"{{"version":3,"version":3,"tables":{tables}}}"#),
+    format!(r#"{{"tables":{tables}}}"#),
   ] {
-    assert_eq!(validate_snapshot(invalid).unwrap_err(), INVALID);
+    assert_eq!(validate_snapshot(&invalid).unwrap_err(), INVALID);
   }
-  assert!(
-    validate_snapshot(&snapshot(vec![gacha("100", "123456789", "测试")], vec![], vec![], vec![]))
-      .is_ok()
-  );
+}
+
+/// 旧快照版本在数据库写入前拒绝，既有 v3 数据保持不变。
+/// @since Beta v0.14.2
+#[test]
+fn legacy_snapshot_versions_reject_without_database_writes() {
+  tauri::async_runtime::block_on(async {
+    let db = pool().await;
+    let valid = snapshot(vec![gacha("100", "123456789", "测试")], vec![], vec![], vec![]);
+    let records = validate_snapshot(&valid).unwrap();
+    import_into_pool(&db, &records).await.unwrap();
+    let before = export_from_pool(&db).await.unwrap();
+    for version in [1, 2] {
+      let mut old = serde_json::from_str::<Value>(&valid).unwrap();
+      old["version"] = json!(version);
+      assert_eq!(validate_snapshot(&old.to_string()).unwrap_err(), VERSION_UNSUPPORTED);
+      assert_eq!(export_from_pool(&db).await.unwrap(), before);
+    }
+  });
 }
 
 /// 同名临时表不能遮蔽主库或结构检查；有临时触发器时拒绝整包。
@@ -1806,7 +1833,7 @@ fn export_never_selects_unlisted_tables() {
 /// @since Beta v0.14.2
 #[test]
 fn malicious_or_ambiguous_input_is_rejected() {
-  let duplicate = r#"{"version":1,"version":1,"tables":{}}"#;
+  let duplicate = r#"{"version":3,"version":3,"tables":{}}"#;
   assert!(validate_snapshot(duplicate).is_err());
   let duplicated_id = snapshot(
     vec![gacha("100", "111111111", "一"), gacha("100", "222222222", "二")],
@@ -1896,7 +1923,7 @@ fn challenge_utc_schedule_roundtrips_without_reinterpreting_local_times() {
   });
 }
 
-/// 四个用时入口分别触发 v2；整包保留祈愿，接收库的实际用时不变。
+/// 四个小数用时入口均由固定 v3 保留；整包保留祈愿，接收库的实际用时不变。
 /// @since Beta v0.14.2
 #[test]
 fn fractional_challenge_sync_roundtrips_each_seconds_field_without_loss() {
@@ -1914,13 +1941,13 @@ fn fractional_challenge_sync_roundtrips_each_seconds_field_without_loss() {
       let mut detail = parse_nested(&row["single"]).unwrap();
       *detail.pointer_mut(path).unwrap() = json!(52.5);
       row[mode] = json!(detail.to_string());
-      let v1 = snapshot(vec![wish.clone()], vec![], vec![], vec![row.clone()]);
-      assert!(validate_snapshot(&v1).unwrap_err().contains("须为 0 到 1000000 的整数"));
+      let integer_wire = snapshot(vec![wish.clone()], vec![], vec![], vec![row.clone()]);
+      assert!(validate_snapshot(&integer_wire).is_ok());
       seed_legacy_local(&source, &TABLES[0], &wish).await;
       seed_legacy_local(&source, &TABLES[3], &row).await;
 
       let exported = export_from_pool(&source).await.unwrap();
-      assert_eq!(serde_json::from_str::<Value>(&exported).unwrap()["version"], json!(2));
+      assert_eq!(serde_json::from_str::<Value>(&exported).unwrap()["version"], json!(3));
       let snapshot = validate_snapshot(&exported).unwrap();
       let first = import_into_pool(&target, &snapshot).await.unwrap();
       assert_eq!((first.hard_challenge.inserted, first.gacha_records.inserted), (1, 1));
@@ -1975,10 +2002,10 @@ fn fractional_challenge_sync_preserves_seconds_when_projecting_json() {
   });
 }
 
-/// v2 只扩大用时字段的数值精度，不接受字符串、负数、超范围值或小数难度。
+/// 固定 v3 保留小数用时，但不接受字符串、负数、超范围值或小数难度。
 /// @since Beta v0.14.2
 #[test]
-fn fractional_challenge_sync_v2_keeps_value_and_structure_limits() {
+fn fractional_challenge_sync_keeps_value_and_structure_limits() {
   let mut row = challenge("123456789", 1, "一期");
   let mode = parse_nested(&row["single"]).unwrap();
   for (path, value, expected) in [
@@ -1993,9 +2020,9 @@ fn fractional_challenge_sync_v2_keeps_value_and_structure_limits() {
     *details.pointer_mut(path).unwrap() = value;
     row["single"] = json!(details.to_string());
     let raw = snapshot(vec![], vec![], vec![], vec![row.clone()]);
-    let mut v2 = serde_json::from_str::<Value>(&raw).unwrap();
-    v2["version"] = json!(2);
-    let error = validate_snapshot(&v2.to_string()).unwrap_err();
+    let mut wire = serde_json::from_str::<Value>(&raw).unwrap();
+    wire["version"] = json!(3);
+    let error = validate_snapshot(&wire.to_string()).unwrap_err();
     assert!(error.starts_with(&format!("SYNC_INVALID：HardChallenge{expected}（")), "{error}");
   }
 }
@@ -2019,10 +2046,10 @@ fn challenge_sync_diagnostics_identify_the_nested_field_in_both_directions() {
   });
 }
 
-/// 实机报告的数字标签只在本机投影为文本：出线可被 v1 读入、同键判同、本机不改写。
+/// 实机报告的数字标签只在本机投影为文本：导出使用文本表示、同键判同、本机不改写。
 /// @since Beta v0.14.2
 #[test]
-fn local_mp_numeric_monster_tag_types_export_as_equivalent_v1_text() {
+fn local_mp_numeric_monster_tag_types_export_as_equivalent_text() {
   tauri::async_runtime::block_on(async {
     let source = pool().await;
     let target = pool().await;
@@ -2124,7 +2151,7 @@ fn challenge_sync_diagnostics_do_not_echo_unknown_keys_or_raw_values() {
   let issue = validate_snapshot(&snapshot(vec![], vec![], vec![], vec![row.clone()])).unwrap_err();
   assert_eq!(
     issue,
-    "SYNC_INVALID：HardChallenge.mp.challenge[].monster.tags[]（含 v1 未知字段，未显示其名称；实际类型：对象）；未更改数据库"
+    "SYNC_INVALID：HardChallenge.mp.challenge[].monster.tags[]（含未知字段，未显示其名称；实际类型：对象）；未更改数据库"
   );
 
   mp = normal;
@@ -2133,7 +2160,7 @@ fn challenge_sync_diagnostics_do_not_echo_unknown_keys_or_raw_values() {
   let issue = validate_snapshot(&snapshot(vec![], vec![], vec![], vec![row])).unwrap_err();
   assert_eq!(
     issue,
-    "SYNC_INVALID：HardChallenge.mp.challenge[].monster.icon（图片路径不符合 v1 白名单；实际类型：文本）；未更改数据库"
+    "SYNC_INVALID：HardChallenge.mp.challenge[].monster.icon（图片路径不符合同步白名单；实际类型：文本）；未更改数据库"
   );
 }
 
@@ -2195,7 +2222,7 @@ fn image_boundaries_allow_only_known_static_paths() {
   assert!(validate_snapshot(&snapshot(vec![], vec![], vec![], vec![row])).is_err());
 }
 
-/// 写入模拟历史客户端或备份恢复产生的本机记录，不把它当作外部 v1 输入。
+/// 写入模拟历史客户端或备份恢复产生的本机记录，不把它当作外部快照输入。
 /// @since Beta v0.14.2
 async fn seed_legacy_local(db: &SqlitePool, table: &Table, row: &Value) {
   let mut tx = db.begin().await.unwrap();
@@ -2213,7 +2240,7 @@ async fn assert_legacy_retained(db: &SqlitePool, table: &Table, row: &Value) {
   assert_eq!(existing_row(&mut tx, table, &projection, raw).await.unwrap().as_ref(), Some(raw));
 }
 
-/// 验证单一历史写法不阻断四表快照，且源库未改写、外部 v1 仍拒绝未转换的记录。
+/// 验证单一历史写法不阻断四表快照，且源库未改写、外部快照仍拒绝未转换的记录。
 /// @since Beta v0.14.2
 async fn assert_legacy_roundtrip(index: usize, legacy: &Value, expected: &Value) {
   let fixtures = [
@@ -2250,7 +2277,7 @@ async fn assert_legacy_roundtrip(index: usize, legacy: &Value, expected: &Value)
   assert_legacy_retained(&source, &TABLES[index], legacy).await;
 }
 
-/// 旧版 UIGF 的空道具 ID 表示未知；只投影为 v1 允许的 null。
+/// 旧版 UIGF 的空道具 ID 表示未知；只投影为同步允许的 null。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_local_wish_without_item_id_roundtrips() {
@@ -2354,7 +2381,7 @@ fn legacy_local_wish_matches_not_null_storage_projection() {
   });
 }
 
-/// 旧导入省略名称时不阻断整包；缺名按 v1 允许的空字符串同步，原库仍保留 NULL。
+/// 旧导入省略名称时不阻断整包；缺名按同步允许的空字符串处理，原库仍保留 NULL。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_local_wish_without_name_roundtrips() {
@@ -2387,7 +2414,7 @@ async fn assert_v3_omission(index: usize, row: &Value, column: &str, path: &str)
   for version in [1, 2] {
     root["version"] = json!(version);
     let error = validate_snapshot(&root.to_string()).unwrap_err();
-    assert!(error.starts_with(&format!("SYNC_INVALID：{}.{column}", table.name)), "{error}");
+    assert_eq!(error, VERSION_UNSUPPORTED, "{}.{column}{path}", table.name);
   }
   let first = import_into_pool(&target, &records).await.unwrap();
   assert_eq!(first.gacha_records.inserted, 1);
@@ -2458,10 +2485,10 @@ fn snapshot_v3_preserves_each_missing_combat_field() {
   });
 }
 
-/// 新发布的两处增益词条均用 v3，历史 v1、v2 仍能读取同一词条。
+/// 固定 v3 发布并保留两处增益词条；旧版本明确拒绝。
 /// @since Beta v0.14.2
 #[test]
-fn snapshot_v3_publishes_combat_effect_links_but_reads_history() {
+fn snapshot_v3_publishes_combat_effect_links_and_rejects_history() {
   tauri::async_runtime::block_on(async {
     let base = combat("123456789", 1);
     for path in [
@@ -2478,12 +2505,12 @@ fn snapshot_v3_publishes_combat_effect_links_but_reads_history() {
         serde_json::from_str(&snapshot(vec![], vec![], vec![row.clone()], vec![])).unwrap();
       for version in [1, 2] {
         root["version"] = json!(version);
-        assert!(validate_snapshot(&root.to_string()).is_ok(), "历史 v{version}: {path}");
+        assert_eq!(validate_snapshot(&root.to_string()).unwrap_err(), VERSION_UNSUPPORTED);
       }
       seed_legacy_local(&source, &TABLES[2], &row).await;
       let exported: Value =
         serde_json::from_str(&export_from_pool(&source).await.unwrap()).unwrap();
-      root["version"] = json!(3);
+      root["version"] = json!(SNAPSHOT_VERSION);
       assert_eq!(exported, root, "{path}");
     }
   });
@@ -2518,16 +2545,16 @@ fn snapshot_v3_preserves_safe_challenge_descriptions() {
       import_into_pool(&target, &validate_snapshot(&wire).unwrap()).await.unwrap();
       assert_legacy_retained(&target, &TABLES[index], &row).await;
       let mut wire: Value = serde_json::from_str(&wire).unwrap();
-      assert_eq!(wire["version"], SNAPSHOT_V3);
-      for version in [SNAPSHOT_V1, SNAPSHOT_V2] {
+      assert_eq!(wire["version"], SNAPSHOT_VERSION);
+      for version in [1, 2] {
         wire["version"] = json!(version);
-        assert!(validate_snapshot(&wire.to_string()).is_err());
+        assert_eq!(validate_snapshot(&wire.to_string()).unwrap_err(), VERSION_UNSUPPORTED);
       }
     }
   });
 }
 
-/// 混合版本选最高所需版本；强制重新序列化后 v3 用时仍为完全相同的小数。
+/// 固定 v3 强制重新序列化后仍保留完全相同的小数用时。
 /// @since Beta v0.14.2
 #[test]
 fn snapshot_v3_preserves_fractional_challenge_time() {
@@ -2665,7 +2692,7 @@ fn legacy_local_combat_round_without_calendar_date_roundtrips() {
   });
 }
 
-/// 不把超出 v1 日历范围的时间或显式无效的日期伪装成合法记录。
+/// 不把超出同步日历范围的时间或显式无效的日期伪装成合法记录。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_local_combat_invalid_finish_date_still_blocks_export() {
@@ -2728,7 +2755,7 @@ async fn assert_combat_avatar_image_roundtrip(avatars_path: &str) {
   assert_legacy_roundtrip(2, &legacy, &expected).await;
 }
 
-/// 胡桃导入允许备用角色省略图标，已发布 v1 快照仍要求该字段。
+/// 胡桃导入允许备用角色省略图标，固定同步格式也允许该字段缺省。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_local_combat_backup_avatars_without_image_roundtrip() {
@@ -2834,7 +2861,7 @@ fn legacy_storage_projection_projects_only_absent_optional_abyss_details() {
   });
 }
 
-/// 当前剧诗最短用时面板把 null 作为无队伍展示，v1 用空列表表达同一含义。
+/// 当前剧诗最短用时面板把 null 作为无队伍展示，同步用空列表表达同一含义。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_storage_projection_handles_an_absent_combat_team() {
@@ -2860,7 +2887,7 @@ fn legacy_storage_projection_handles_an_absent_combat_team() {
 /// 危战页面和备份只要求业务字段存在；允许本机有额外数据，但不把它发到 DAV。
 /// @since Beta v0.14.2
 #[test]
-fn legacy_storage_projection_limits_challenge_objects_to_v1_fields() {
+fn legacy_storage_projection_limits_challenge_objects_to_sync_fields() {
   tauri::async_runtime::block_on(async {
     let source = pool().await;
     let target = pool().await;
@@ -2906,7 +2933,7 @@ fn legacy_storage_projection_limits_challenge_objects_to_v1_fields() {
   });
 }
 
-/// 单人和联机中的数字 DPS 使用 v1 文本表示，不改本机行或现有文本。
+/// 单人和联机中的数字 DPS 使用同步文本表示，不改本机行或现有文本。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_challenge_numeric_dps_exports_as_text_without_rewriting_source() {
@@ -2991,7 +3018,7 @@ fn legacy_challenge_dps_does_not_bypass_other_validation() {
   assert!(validate_snapshot(&snapshot(vec![], vec![], vec![], vec![row])).is_err());
 }
 
-/// 历史可选摘要只在 v1 快照内补为空值；接收、判同与原库保留一起验证。
+/// 历史可选摘要只在同步副本内补为空值；接收、判同与原库保留一起验证。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_combat_fight_can_export_missing_summaries_without_rewriting_source() {
@@ -3201,12 +3228,10 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
 
   let mut invalid = effect;
   invalid["links"]["123"]["url"] = json!("https://example.invalid/private");
-  assert!(!combat_effect(&invalid, SNAPSHOT_V1));
-  assert!(!combat_effect(&invalid, SNAPSHOT_V3));
+  assert!(!combat_effect(&invalid));
   invalid["links"]["123"].as_object_mut().unwrap().remove("url");
   invalid["links"]["123"]["desc"] = json!("<img src=x onerror=alert(1)>");
-  assert!(!combat_effect(&invalid, SNAPSHOT_V1));
-  assert!(!combat_effect(&invalid, SNAPSHOT_V3));
+  assert!(!combat_effect(&invalid));
   for text in [
     "{LINK#https://example.invalid}test{/LINK}",
     "{LINK#N123}unclosed",
@@ -3221,19 +3246,17 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   // 正式 API 用 -1 标记非月谕回合，不可将其当成无效负数或改写为成绩。
   let mut round = normalized["rounds_data"][0].clone();
   round["tarot_serial_no"] = json!(-1);
-  assert!(combat_round(&round, SNAPSHOT_V1));
+  assert!(combat_round(&round));
   round["is_tarot"] = json!(true);
-  assert!(!combat_round(&round, SNAPSHOT_V1));
+  assert!(!combat_round(&round));
   round["is_tarot"] = json!(false);
   round["tarot_serial_no"] = json!(-2);
-  assert!(!combat_round(&round, SNAPSHOT_V1));
+  assert!(!combat_round(&round));
   let mut tarot_stat = stat();
   tarot_stat["difficulty_id"] = json!(5);
   tarot_stat.as_object_mut().unwrap().remove("tarot_finished_cnt");
-  let mut version = SNAPSHOT_V1;
-  assert!(!normalize_legacy_combat_stat(&mut tarot_stat, &mut version));
-  assert_eq!(version, SNAPSHOT_V1);
-  assert!(!combat_stat(&tarot_stat, SNAPSHOT_V3));
+  assert!(!normalize_legacy_combat_stat(&mut tarot_stat));
+  assert!(!combat_stat(&tarot_stat));
   let mut missing_tarot_round = combat("123456789", 2);
   let mut detail = parse_nested(&missing_tarot_round["detail"]).unwrap();
   detail["detail_stat"]["difficulty_id"] = json!(5);
@@ -3244,7 +3267,7 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   normalize_export_record(&TABLES[2], missing_tarot_round.as_object_mut().unwrap()).unwrap();
   let detail = parse_nested(&missing_tarot_round["detail"]).unwrap();
   assert!(detail["rounds_data"][0].get("is_tarot").is_none());
-  assert!(!combat_detail(&detail, SNAPSHOT_V3));
+  assert!(!combat_detail(&detail));
 }
 
 /// 不猜测缺失的整个剧诗详情；保留安全的字段级错误而不泄露原内容。
@@ -3310,7 +3333,7 @@ fn lineup_links_stay_local_and_do_not_cause_conflicts() {
 #[test]
 fn quoted_business_text_round_trips_without_sql_restrictions() {
   tauri::async_runtime::block_on(async {
-    for version in [SNAPSHOT_V1, SNAPSHOT_V2, SNAPSHOT_V3] {
+    for version in [SNAPSHOT_VERSION] {
       let mut spiral = abyss("123456789", 1);
       spiral["maxFloor"] = json!("Floor's 12-3");
       let mut floors = parse_nested(&spiral["floors"]).unwrap();

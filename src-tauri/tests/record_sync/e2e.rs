@@ -351,7 +351,7 @@ fn semantic_equal(left: &Value, right: &Value) -> bool {
   }
 }
 
-/// 逐行核对接收库原值，独立检查 v1 祈愿空值是否转成预期的本机表示。
+/// 逐行核对接收库原值，独立检查旧祈愿空值是否转成预期的本机表示。
 /// @since Beta v0.14.2
 async fn verify_rows(pool: &SqlitePool, expected: &Records, stage: &'static str) -> E2eResult<()> {
   ensure(expected.len() == TABLES.len(), stage, "TABLE_COUNT_MISMATCH")?;
@@ -555,31 +555,14 @@ async fn challenge_timings(
     .collect()
 }
 
-/// 从原始已通过导出校验的危战值推导最低版本；其他表也可能合法地提高整包版本。
+/// 独立检查固定版本和同步字段集合。
 /// @since Beta v0.14.2
-fn minimum_challenge_version(rows: &[ChallengeTiming]) -> u64 {
-  // 对已通过校验的危战日期，毫秒 UTC 形式和旧裸时间的长度/后缀互斥。
-  let utc_millis = |time: &str| time.len() == 24 && time.ends_with('Z');
-  if rows.iter().any(|row| utc_millis(&row.start) || utc_millis(&row.end)) {
-    3
-  } else if rows
-    .iter()
-    .any(|row| row.best.iter().chain(&row.battles).any(|elapsed| elapsed.fract() != 0.0))
-  {
-    2
-  } else {
-    1
-  }
-}
-
-/// 独立检查版本和列白名单，返回用于构造增量用例的源快照版本。
-/// @since Beta v0.14.2
-fn verify_export_whitelist(snapshot: &str) -> E2eResult<u64> {
+fn verify_export_whitelist(snapshot: &str) -> E2eResult<()> {
   let root: Value = fixed(serde_json::from_str(snapshot), "whitelist", "JSON_INVALID")?;
   let root = root.as_object().ok_or(("whitelist", "ENVELOPE_INVALID"))?;
   let version =
     root.get("version").and_then(Value::as_u64).ok_or(("whitelist", "ENVELOPE_INVALID"))?;
-  ensure(root.len() == 2 && matches!(version, 1..=3), "whitelist", "ENVELOPE_INVALID")?;
+  ensure(root.len() == 2 && version == SNAPSHOT_VERSION, "whitelist", "ENVELOPE_INVALID")?;
   let tables =
     root.get("tables").and_then(Value::as_object).ok_or(("whitelist", "ENVELOPE_INVALID"))?;
   ensure(tables.len() == 4, "whitelist", "FOUR_TABLES_REQUIRED")?;
@@ -597,7 +580,7 @@ fn verify_export_whitelist(snapshot: &str) -> E2eResult<u64> {
     }
   }
   eprintln!("E2E whitelist_verified");
-  Ok(version)
+  Ok(())
 }
 
 /// 将同一快照两次拉入扩列接收库，确保默认值和本地标记不被同步改写。
@@ -686,7 +669,7 @@ async fn roundtrip(env: &Environment) -> E2eResult<()> {
   let source = source_pool(env).await?;
   let expected_counts = counts(&source).await?;
   let snapshot = checked(export_from_pool(&source).await, "export")?;
-  let version = verify_export_whitelist(&snapshot)?;
+  verify_export_whitelist(&snapshot)?;
   let validated_export = checked(validate_snapshot(&snapshot), "validate_source")?;
   ensure(
     validated_export
@@ -699,11 +682,6 @@ async fn roundtrip(env: &Environment) -> E2eResult<()> {
   )?;
   // 这些实际值直接来自独立只读源，只对已通过校验的源快照做保真验收。
   let expected_timing = challenge_timings(&source, None, "source_oracle").await?;
-  ensure(
-    version >= minimum_challenge_version(&expected_timing),
-    "source_oracle",
-    "CHALLENGE_VERSION_TOO_OLD",
-  )?;
   // 其余表继续用全列的 wire → SQLite 回读；合成四表夹具另外核对独立源预期。
   let receiver = receiver(env, "receiver.sqlite", None).await?;
   let absent = download(env, None).await;
@@ -742,7 +720,7 @@ async fn roundtrip(env: &Environment) -> E2eResult<()> {
   let manifest: Value =
     fixed(serde_json::from_slice(&manifest), "wire_oracle", "MANIFEST_INVALID")?;
   ensure(
-    manifest.get("format_version").and_then(Value::as_u64) == Some(version),
+    manifest.get("format_version").and_then(Value::as_u64) == Some(SNAPSHOT_VERSION),
     "wire_oracle",
     "MANIFEST_VERSION_MISMATCH",
   )?;
@@ -766,7 +744,7 @@ async fn roundtrip(env: &Environment) -> E2eResult<()> {
   eprintln!("E2E roundtrip_complete");
   safety_faults(env, &receiver, &snapshot, &validated_export, &expected_counts, &old_id, &new_id)
     .await?;
-  merge_semantics(env, &snapshot, &validated_export, &expected_counts, version).await?;
+  merge_semantics(env, &snapshot, &validated_export, &expected_counts).await?;
   receiver.close().await;
   Ok(())
 }
@@ -1007,7 +985,6 @@ async fn safety_faults(
 fn merge_variants(
   table: &Table,
   rows: &[Map<String, Value>],
-  version: u64,
 ) -> E2eResult<(Map<String, Value>, Map<String, Value>)> {
   let original = rows.first().ok_or(("merge", "REAL_ROWS_REQUIRED"))?;
   let mut conflict = original.clone();
@@ -1063,8 +1040,8 @@ fn merge_variants(
   }
   let mut budget = DecodeBudget::new(MAX_SNAPSHOT_NODES, MAX_ROWS);
   ensure(
-    validate_record(table, &conflict, version, &mut budget).is_ok()
-      && validate_record(table, &added, version, &mut budget).is_ok(),
+    validate_record(table, &conflict, &mut budget).is_ok()
+      && validate_record(table, &added, &mut budget).is_ok(),
     "merge",
     "GENERATED_ROW_INVALID",
   )?;
@@ -1078,9 +1055,9 @@ fn merge_variants(
   Ok((conflict, added))
 }
 
-/// 序列化并验证只含四表的内存增量包，上传前不允许发布不合法包。
+/// 序列化并验证只含四表的固定 v3 内存增量包，上传前不允许发布不合法包。
 /// @since Beta v0.14.2
-fn merge_snapshot(records: &Records, version: u64) -> E2eResult<String> {
+fn merge_snapshot(records: &Records) -> E2eResult<String> {
   ensure(records.len() == TABLES.len(), "merge", "TABLE_COUNT_MISMATCH")?;
   let mut tables = Map::new();
   for (table, rows) in TABLES.iter().zip(records) {
@@ -1088,7 +1065,7 @@ fn merge_snapshot(records: &Records, version: u64) -> E2eResult<String> {
       .insert(table.name.into(), Value::Array(rows.iter().cloned().map(Value::Object).collect()));
   }
   let snapshot = fixed(
-    serde_json::to_string(&serde_json::json!({"version":version,"tables":tables})),
+    serde_json::to_string(&serde_json::json!({"version":SNAPSHOT_VERSION,"tables":tables})),
     "merge",
     "JSON_INVALID",
   )?;
@@ -1128,7 +1105,6 @@ async fn merge_semantics(
   snapshot: &str,
   expected: &Records,
   expected_counts: &[u64],
-  version: u64,
 ) -> E2eResult<()> {
   let merge = receiver(env, "merge.sqlite", None).await?;
   let initial = checked(import_into_pool(&merge, expected).await, "merge_seed")?;
@@ -1142,7 +1118,7 @@ async fn merge_semantics(
       eprintln!("E2E merge_skipped_empty {} rows=0", table.name);
       continue;
     }
-    let (conflict, added) = merge_variants(table, &expected[index], version)?;
+    let (conflict, added) = merge_variants(table, &expected[index])?;
     mixed[index].extend([conflict, added.clone()]);
     sparse[index].push(added.clone());
     final_rows[index].push(added);
@@ -1161,7 +1137,7 @@ async fn merge_semantics(
     });
   }
   ensure(sparse.iter().any(|rows| !rows.is_empty()), "merge", "REAL_ROWS_REQUIRED")?;
-  let mixed_snapshot = merge_snapshot(&mixed, version)?;
+  let mixed_snapshot = merge_snapshot(&mixed)?;
   upload(env, &mixed_snapshot).await?;
   let mixed_stats = receive(env, &merge, None).await?;
   verify_merge_stats(&mixed_stats, expected, 1, 0, 1)?;
@@ -1169,7 +1145,7 @@ async fn merge_semantics(
   let repeated = receive(env, &merge, None).await?;
   verify_merge_stats(&repeated, expected, 0, 1, 1)?;
   verify_rows(&merge, &final_rows, "merge_repeat").await?;
-  upload(env, &merge_snapshot(&sparse, version)?).await?;
+  upload(env, &merge_snapshot(&sparse)?).await?;
   let sparse_stats = receive(env, &merge, None).await?;
   verify_merge_stats(&sparse_stats, expected, 0, 1, 0)?;
   verify_rows(&merge, &final_rows, "merge_sparse_no_deletions").await?;

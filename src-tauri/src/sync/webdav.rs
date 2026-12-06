@@ -6,7 +6,7 @@
 //! 本模块不保存凭证、不删除远程对象，也不将 URL、凭证或响应体写入错误或日志。
 //! @since Beta v0.14.2
 
-use super::data::{SNAPSHOT_V1, SNAPSHOT_V2, SNAPSHOT_V3};
+use super::data::SNAPSHOT_VERSION;
 use reqwest::{
   Client, Method, Response, StatusCode,
   header::{
@@ -25,9 +25,7 @@ use zeroize::Zeroizing;
 
 const MAX_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_METADATA_BYTES: usize = 8 * 1024;
-const MANIFEST_FORMAT_V1: u32 = 1;
-const MANIFEST_FORMAT_V2: u32 = 2;
-const MANIFEST_FORMAT_V3: u32 = 3;
+const MANIFEST_FORMAT_VERSION: u32 = 3;
 const CURRENT_FILE: &str = "teyvatguide-sync-current.json";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(300);
@@ -116,7 +114,7 @@ enum CurrentIssue {
   Unknown,
 }
 
-/// 只识别清单版本字段，不要求未来版本沿用现有字段。
+/// 只识别固定的 v3 清单版本字段，不要求未来版本沿用现有字段。
 ///
 /// @since Beta v0.14.2
 #[derive(Deserialize)]
@@ -124,7 +122,7 @@ struct ManifestVersion {
   format_version: u64,
 }
 
-/// current 和独立历史清单共用的信封；版本标记需要新版读取的记录。
+/// current 和独立历史清单共用的固定 v3 信封。
 ///
 /// @since Beta v0.14.2
 #[derive(Serialize, Deserialize, PartialEq, Eq)]
@@ -463,14 +461,10 @@ fn parse_metadata(bytes: &[u8], expected_id: Option<Uuid>) -> SyncResult<Snapsho
     return Err(INVALID_METADATA);
   }
   let version: ManifestVersion = serde_json::from_str(manifest).map_err(|_| INVALID_METADATA)?;
-  if version.format_version == 0 {
-    return Err(INVALID_METADATA);
-  }
-  if !matches!(
-    u32::try_from(version.format_version),
-    Ok(MANIFEST_FORMAT_V1 | MANIFEST_FORMAT_V2 | MANIFEST_FORMAT_V3)
-  ) {
-    return Err(VERSION_UNSUPPORTED);
+  match version.format_version {
+    0 => return Err(INVALID_METADATA),
+    value if value == MANIFEST_FORMAT_VERSION as u64 => {}
+    _ => return Err(VERSION_UNSUPPORTED),
   }
   let metadata: SnapshotMetadata = serde_json::from_str(manifest).map_err(|_| INVALID_METADATA)?;
   let id = parse_snapshot_id(&metadata.snapshot_id).ok_or(INVALID_METADATA)?;
@@ -485,18 +479,16 @@ fn parse_metadata(bytes: &[u8], expected_id: Option<Uuid>) -> SyncResult<Snapsho
   Ok(metadata)
 }
 
-/// 按记录版本选择清单版本，拒绝畸形或未知版本，不访问业务字段。
+/// 校验快照必须使用固定的 v3 记录版本，不访问业务字段。
 ///
 /// @since Beta v0.14.2
-fn manifest_version_for_payload(snapshot: &str) -> SyncResult<u32> {
+fn validate_payload_version(snapshot: &str) -> SyncResult<u64> {
   if !snapshot.trim_start().starts_with('{') {
     return Err(INTEGRITY);
   }
   let version: PayloadVersion = serde_json::from_str(snapshot).map_err(|_| INTEGRITY)?;
   match version.version {
-    SNAPSHOT_V1 => Ok(MANIFEST_FORMAT_V1),
-    SNAPSHOT_V2 => Ok(MANIFEST_FORMAT_V2),
-    SNAPSHOT_V3 => Ok(MANIFEST_FORMAT_V3),
+    value if value == SNAPSHOT_VERSION => Ok(value),
     0 => Err(INTEGRITY),
     _ => Err(VERSION_UNSUPPORTED),
   }
@@ -513,7 +505,7 @@ async fn verified_snapshot(webdav: &Webdav, metadata: &SnapshotMetadata) -> Sync
     return Err(INTEGRITY);
   }
   let snapshot = String::from_utf8(resource.bytes).map_err(|_| INTEGRITY)?;
-  if manifest_version_for_payload(&snapshot)? != metadata.format_version {
+  if validate_payload_version(&snapshot)? != u64::from(metadata.format_version) {
     return Err(INTEGRITY);
   }
   Ok(snapshot)
@@ -591,50 +583,32 @@ async fn verify_history_manifest(webdav: &Webdav, current: &SnapshotMetadata) ->
   Ok(())
 }
 
-/// 只读预检：核对已有快照及独立清单，保留同一次读取的 ETag 和格式。
+/// 只读预检：核对已有 v3 快照及独立清单，只保留同一次读取的 ETag。
 ///
 /// @since Beta v0.14.2
-async fn preflight_publish(webdav: &Webdav) -> SyncResult<Option<(HeaderValue, u32)>> {
+async fn preflight_publish(webdav: &Webdav) -> SyncResult<Option<HeaderValue>> {
   if let Some(resource) = webdav.get(CURRENT_FILE, MAX_METADATA_BYTES).await? {
     let metadata = parse_metadata(&resource.bytes, None)?;
     let etag = resource.etag.ok_or(UNSUPPORTED)?;
     // 保持失败关闭：已有快照损坏时不覆盖其指针，也不尝试修复。
     verified_snapshot(webdav, &metadata).await?;
     verify_history_manifest(webdav, &metadata).await?;
-    Ok(Some((etag, metadata.format_version)))
+    Ok(Some(etag))
   } else {
     webdav.check_directory().await?;
     Ok(None)
   }
 }
 
-/// 防止已经使用 v3 的目录回退到旧端可发布的格式；只更新信封版本，不投影记录。
-/// @since Beta v0.14.2
-fn preserve_directory_version(
-  snapshot: String,
-  previous_format: Option<u32>,
-) -> SyncResult<(String, u32)> {
-  let format = manifest_version_for_payload(&snapshot)?;
-  if previous_format != Some(MANIFEST_FORMAT_V3) || format == MANIFEST_FORMAT_V3 {
-    return Ok((snapshot, format));
-  }
-  let mut root: serde_json::Value = serde_json::from_str(&snapshot).map_err(|_| INTEGRITY)?;
-  root["version"] = SNAPSHOT_V3.into();
-  Ok((serde_json::to_string(&root).map_err(|_| INTEGRITY)?, MANIFEST_FORMAT_V3))
-}
-
 /// 创建并读回不可变的数据和历史清单，不触碰 current；返回已校验的 ID 和指针内容。
 /// @since Beta v0.14.2
-async fn upload_history(
-  webdav: &Webdav,
-  snapshot: String,
-  format_version: u32,
-) -> SyncResult<(String, Vec<u8>)> {
+async fn upload_history(webdav: &Webdav, snapshot: String) -> SyncResult<(String, Vec<u8>)> {
+  validate_payload_version(&snapshot)?;
   probe_conditions(webdav).await?;
 
   let id = Uuid::new_v4();
   let metadata = SnapshotMetadata {
-    format_version,
+    format_version: MANIFEST_FORMAT_VERSION,
     snapshot_id: id.to_string(),
     snapshot_file: snapshot_filename(id),
     byte_length: snapshot.len() as u64,
@@ -726,19 +700,12 @@ pub(crate) async fn upload_snapshot(
     create_webdav(address, username, password, use_proxy, unsafe_http).map_err(str::to_string)?;
   let deadline = Instant::now() + OPERATION_TIMEOUT;
   let (previous_etag, snapshot_id, pointer) = timeout_at(deadline, async {
-    let (previous_etag, previous_format) =
-      preflight_publish(&webdav).await.map_err(str::to_string)?.unzip();
+    let previous_etag = preflight_publish(&webdav).await.map_err(str::to_string)?;
     let snapshot = load_snapshot.await?;
     if snapshot.len() > MAX_SNAPSHOT_BYTES {
       return Err(TOO_LARGE.to_string());
     }
-    let (snapshot, format) =
-      preserve_directory_version(snapshot, previous_format).map_err(str::to_string)?;
-    if snapshot.len() > MAX_SNAPSHOT_BYTES {
-      return Err(TOO_LARGE.to_string());
-    }
-    let (snapshot_id, pointer) =
-      upload_history(&webdav, snapshot, format).await.map_err(str::to_string)?;
+    let (snapshot_id, pointer) = upload_history(&webdav, snapshot).await.map_err(str::to_string)?;
     Ok((previous_etag, snapshot_id, pointer))
   })
   .await

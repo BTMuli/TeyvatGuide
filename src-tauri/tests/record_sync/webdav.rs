@@ -77,7 +77,7 @@ fn downloaded_source_stays_bound_when_current_or_history_changes() {
   {
     let uuid = Uuid::parse_str(&id).unwrap();
     let metadata = SnapshotMetadata {
-      format_version: MANIFEST_FORMAT_V1,
+      format_version: MANIFEST_FORMAT_VERSION,
       snapshot_id: id.clone(),
       snapshot_file: snapshot_filename(uuid),
       byte_length: changed.len() as u64,
@@ -415,10 +415,10 @@ fn run<T>(future: impl Future<Output = T>) -> T {
   tauri::async_runtime::block_on(future)
 }
 
-/// 给传输测试的合成文本加上 v1 版本，业务形状另由记录层测试。
+/// 给传输测试的合成文本加上固定 v3 版本，业务形状另由记录层测试。
 /// @since Beta v0.14.2
 fn transport_fixture(text: &str) -> String {
-  serde_json::json!({"version": 1, "test": text}).to_string()
+  serde_json::json!({"version": 3, "test": text}).to_string()
 }
 
 /// 使用合成账号上传指定版本的 JSON 到本机测试服务。
@@ -439,7 +439,7 @@ fn upload_json(server: &FakeServer, snapshot: &str) -> Result<String, String> {
   })
 }
 
-/// 以原测试文本为输入发布可验证的 v1 快照。
+/// 以原测试文本为输入发布可验证的 v3 快照。
 /// @since Beta v0.14.2
 fn upload(server: &FakeServer, text: &str) -> Result<String, String> {
   upload_json(server, &transport_fixture(text))
@@ -570,82 +570,102 @@ fn upload_download_and_previous_snapshot_remains() {
   assert!(state.saw_basic_auth);
 }
 
-/// v2 数据发布使用 v2 最新及历史清单，新客户端仍能读回原 v1 历史。
-///
+/// 只有固定 v3 快照可发布；current 预检失败时不得触发导出或写入。
 /// @since Beta v0.14.2
 #[test]
-fn fractional_snapshot_uses_v2_manifests_and_preserves_v1_history() {
+fn legacy_snapshot_versions_are_rejected_before_any_put() {
   let server = FakeServer::new();
-  let old = r#"{"version":1,"tables":{}}"#;
-  let new = r#"{"version":2,"tables":{}}"#;
-  let first = upload_json(&server, old).unwrap();
-  let next = upload_json(&server, new).unwrap();
-  assert_eq!(download_json(&server, None).unwrap(), new);
-  assert_eq!(download_json(&server, Some(&next)).unwrap(), new);
-  assert_eq!(download_json(&server, Some(&first)).unwrap(), old);
-  let state = server.state.lock().unwrap();
-  let get_manifest = |name: &str| -> serde_json::Value {
-    serde_json::from_slice(&state.objects[name].bytes).unwrap()
-  };
-  let first_manifest = manifest_filename(Uuid::parse_str(&first).unwrap());
-  assert_eq!(get_manifest(&first_manifest)["format_version"], 1);
-  let current = get_manifest(CURRENT_FILE);
-  assert_eq!(current["format_version"], 2);
-  assert_eq!(current, get_manifest(&manifest_filename(Uuid::parse_str(&next).unwrap())));
-}
-
-/// v3 发布使用配套的 current 和历史清单，且可继续恢复 v1、v2 历史。
-/// @since Beta v0.14.2
-#[test]
-fn snapshot_v3_uses_paired_manifests_and_reads_old_history() {
-  let server = FakeServer::new();
-  let v1 = r#"{"version":1,"tables":{}}"#;
-  let v2 = r#"{"version":2,"tables":{}}"#;
-  let v3 = r#"{"version":3,"tables":{}}"#;
-  let first = upload_json(&server, v1).unwrap();
-  let second = upload_json(&server, v2).unwrap();
-  let third = upload_json(&server, v3).unwrap();
-  assert_eq!(download_json(&server, None).unwrap(), v3);
-  for (id, version, payload) in [(&first, 1, v1), (&second, 2, v2), (&third, 3, v3)] {
-    assert_eq!(download_json(&server, Some(id)).unwrap(), payload);
+  let current_payload = r#"{"version":3,"tables":{}}"#;
+  let current = upload_json(&server, current_payload).unwrap();
+  let history = manifest_filename(Uuid::parse_str(&current).unwrap());
+  let original_manifest = server.state.lock().unwrap().objects[&history].bytes.clone();
+  for version in [1, 2] {
+    let mut metadata: serde_json::Value = serde_json::from_slice(&original_manifest).unwrap();
+    metadata["format_version"] = serde_json::json!(version);
+    server.state.lock().unwrap().objects.get_mut(&history).unwrap().bytes =
+      serde_json::to_vec(&metadata).unwrap();
+    assert_eq!(download_json(&server, Some(&current)).unwrap_err(), VERSION_UNSUPPORTED);
+    server.state.lock().unwrap().objects.get_mut(&history).unwrap().bytes =
+      original_manifest.clone();
+  }
+  for version in [1, 2] {
+    let body = format!(r#"{{"version":{version},"tables":{{}}}}"#);
+    server.state.lock().unwrap().requests.clear();
+    assert_eq!(upload_json(&server, &body).unwrap_err(), VERSION_UNSUPPORTED);
+    assert_eq!(download_json(&server, Some(&current)).unwrap(), current_payload);
     let state = server.state.lock().unwrap();
-    let manifest = manifest_filename(Uuid::parse_str(id).unwrap());
-    let bytes = &state.objects[&manifest].bytes;
-    let metadata = parse_metadata(bytes, None).unwrap();
-    assert_eq!(metadata.format_version, version);
-    if version == 3 {
-      assert_eq!(&state.objects[CURRENT_FILE].bytes, bytes);
-    }
+    assert!(state.requests.iter().all(|(method, _)| method == "GET"));
   }
 }
 
-/// 已升级的目录发布普通记录时仍保留 v3，不能重新允许早期试验包发布。
+/// 新目录也必须在条件探针前拒绝旧版、未来版和畸形 payload，避免任何 PUT。
 /// @since Beta v0.14.2
 #[test]
-fn snapshot_v3_directory_keeps_its_version_when_publishing_plain_rows() {
+fn invalid_payload_versions_are_rejected_before_probe_put() {
+  for (body, expected) in [
+    (r#"{"version":1,"tables":{}}"#, VERSION_UNSUPPORTED),
+    (r#"{"version":2,"tables":{}}"#, VERSION_UNSUPPORTED),
+    (r#"{"version":4,"tables":{}}"#, VERSION_UNSUPPORTED),
+    (r#"{"version":0,"tables":{}}"#, INTEGRITY),
+    (r#"{}"#, INTEGRITY),
+    (r#"[3]"#, INTEGRITY),
+  ] {
+    let server = FakeServer::new();
+    assert_eq!(upload_json(&server, body).unwrap_err(), expected, "{body}");
+    let state = server.state.lock().unwrap();
+    assert!(state.requests.iter().all(|(method, _)| method != "PUT"));
+    assert!(state.objects.is_empty());
+  }
+}
+
+/// v3 发布使用配套的 current 和历史清单，且可按 ID 恢复历史 v3 内容。
+/// @since Beta v0.14.2
+#[test]
+fn snapshot_v3_uses_paired_manifests_and_reads_history() {
   let server = FakeServer::new();
-  let v3 = r#"{"version":3,"tables":{"test":"earlier"}}"#;
-  let before = upload_json(&server, v3).unwrap();
-  let simple = r#"{"version":1,"tables":{"test":"later"}}"#;
-  let after = upload_json(&server, simple).unwrap();
-  let current: serde_json::Value =
-    serde_json::from_str(&download_json(&server, None).unwrap()).unwrap();
-  assert_eq!(current, serde_json::json!({"version":3,"tables":{"test":"later"}}));
-  assert_eq!(download_json(&server, Some(&before)).unwrap(), v3);
+  let first_payload = r#"{"version":3,"tables":{"test":"earlier"}}"#;
+  let second_payload = r#"{"version":3,"tables":{"test":"later"}}"#;
+  let before = upload_json(&server, first_payload).unwrap();
+  let after = upload_json(&server, second_payload).unwrap();
+  assert_eq!(download_json(&server, None).unwrap(), second_payload);
+  assert_eq!(download_json(&server, Some(&before)).unwrap(), first_payload);
+  assert_eq!(download_json(&server, Some(&after)).unwrap(), second_payload);
   let state = server.state.lock().unwrap();
+  let current =
+    serde_json::from_slice::<serde_json::Value>(&state.objects[CURRENT_FILE].bytes).unwrap();
+  assert_eq!(current["format_version"], MANIFEST_FORMAT_VERSION);
   let manifest = manifest_filename(Uuid::parse_str(&after).unwrap());
-  let stored = &state.objects[&manifest].bytes;
-  assert_eq!(parse_metadata(stored, None).unwrap().format_version, MANIFEST_FORMAT_V3);
-  assert_eq!(&state.objects[CURRENT_FILE].bytes, stored);
+  assert_eq!(
+    current,
+    serde_json::from_slice::<serde_json::Value>(&state.objects[&manifest].bytes).unwrap()
+  );
+}
+
+/// 已升级的目录拒绝再次发布 v1/v2 内容，不将 payload 改写成 v3。
+/// @since Beta v0.14.2
+#[test]
+fn snapshot_v3_directory_rejects_legacy_payload_without_writes() {
+  let server = FakeServer::new();
+  upload_json(&server, r#"{"version":3,"tables":{"test":"earlier"}}"#).unwrap();
+  let previous = server.state.lock().unwrap().objects[CURRENT_FILE].clone();
+  for version in [1, 2] {
+    let body = format!(r#"{{"version":{version},"tables":{{"test":"later"}}}}"#);
+    server.state.lock().unwrap().requests.clear();
+    assert_eq!(upload_json(&server, &body).unwrap_err(), VERSION_UNSUPPORTED);
+    let state = server.state.lock().unwrap();
+    assert!(state.requests.iter().all(|(method, _)| method == "GET"));
+    assert_eq!(state.objects[CURRENT_FILE].bytes, previous.bytes);
+    assert_eq!(state.objects[CURRENT_FILE].revision, previous.revision);
+  }
 }
 
 /// v3 内容与清单不匹配时，读端和发布预检均不尝试写入。
 /// @since Beta v0.14.2
 #[test]
 fn snapshot_v3_mismatched_versions_block_all_writes() {
-  for (version, wrong_version) in [(1, 3), (2, 3), (3, 1), (3, 2)] {
+  for wrong_version in [1, 2, 4] {
     let server = FakeServer::new();
-    let body = format!(r#"{{"version":{version},"tables":{{}}}}"#);
+    let body = r#"{"version":3,"tables":{}}"#;
     let id = upload_json(&server, &body).unwrap();
     let (previous, revision, count) = {
       let mut state = server.state.lock().unwrap();
@@ -657,7 +677,7 @@ fn snapshot_v3_mismatched_versions_block_all_writes() {
       state.requests.clear();
       (previous, state.next_revision, state.objects.len())
     };
-    assert_eq!(download_json(&server, None).unwrap_err(), INTEGRITY);
+    assert_eq!(download_json(&server, None).unwrap_err(), VERSION_UNSUPPORTED);
     assert_eq!(
       run(upload_snapshot(
         &server.url(),
@@ -668,7 +688,7 @@ fn snapshot_v3_mismatched_versions_block_all_writes() {
         unexpected_snapshot_loader(),
       ))
       .unwrap_err(),
-      INTEGRITY
+      VERSION_UNSUPPORTED
     );
     assert_eq!(download_json(&server, Some(&id)).unwrap(), body);
     let state = server.state.lock().unwrap();
@@ -678,13 +698,62 @@ fn snapshot_v3_mismatched_versions_block_all_writes() {
   }
 }
 
-/// 即使内容和摘要一致，清单与内容版本不匹配也不能拉取或覆盖。
+/// v3 清单与非 v3 payload 的长度和摘要均匹配时，latest、history 和发布预检仍须拒绝。
+/// @since Beta v0.14.2
+#[test]
+fn v3_manifest_rejects_non_v3_payload_with_matching_integrity() {
+  for version in [1, 2, 4] {
+    let server = FakeServer::new();
+    let id = upload_json(&server, r#"{"version":3,"tables":{}}"#).unwrap();
+    let payload = format!(r#"{{"version":{version},"tables":{{}}}}"#);
+    let uuid = Uuid::parse_str(&id).unwrap();
+    let snapshot_file = snapshot_filename(uuid);
+    let manifest_file = manifest_filename(uuid);
+    let mut metadata: SnapshotMetadata =
+      serde_json::from_slice(&server.state.lock().unwrap().objects[CURRENT_FILE].bytes).unwrap();
+    metadata.byte_length = payload.len() as u64;
+    metadata.sha256 = digest(payload.as_bytes());
+    let metadata_bytes = serde_json::to_vec(&metadata).unwrap();
+    let (previous_current, previous_revision, object_count) = {
+      let mut state = server.state.lock().unwrap();
+      state.objects.get_mut(&snapshot_file).unwrap().bytes = payload.into_bytes();
+      state.objects.get_mut(CURRENT_FILE).unwrap().bytes = metadata_bytes.clone();
+      state.objects.get_mut(&manifest_file).unwrap().bytes = metadata_bytes;
+      state.requests.clear();
+      let current = state.objects[CURRENT_FILE].clone();
+      (current.bytes, current.revision, state.objects.len())
+    };
+
+    assert_eq!(download_json(&server, None).unwrap_err(), VERSION_UNSUPPORTED);
+    assert_eq!(download_json(&server, Some(&id)).unwrap_err(), VERSION_UNSUPPORTED);
+    assert_eq!(
+      run(upload_snapshot(
+        &server.url(),
+        "user".into(),
+        "secret".into(),
+        false,
+        true,
+        unexpected_snapshot_loader(),
+      ))
+      .unwrap_err(),
+      VERSION_UNSUPPORTED
+    );
+
+    let state = server.state.lock().unwrap();
+    assert!(state.requests.iter().all(|(method, _)| method == "GET"));
+    assert_eq!(state.objects.len(), object_count);
+    assert_eq!(state.objects[CURRENT_FILE].bytes, previous_current);
+    assert_eq!(state.objects[CURRENT_FILE].revision, previous_revision);
+  }
+}
+
+/// 清单版本不受支持时，即使内容和摘要一致也不能拉取或覆盖。
 ///
 /// @since Beta v0.14.2
 #[test]
-fn fractional_snapshot_rejects_mismatched_manifest_without_writes() {
+fn unsupported_manifest_version_rejects_without_writes() {
   let server = FakeServer::new();
-  let body = r#"{"version":1,"tables":{}}"#;
+  let body = r#"{"version":3,"tables":{}}"#;
   let id = upload_json(&server, body).unwrap();
   let previous = {
     let mut state = server.state.lock().unwrap();
@@ -696,7 +765,7 @@ fn fractional_snapshot_rejects_mismatched_manifest_without_writes() {
     state.requests.clear();
     previous
   };
-  assert_eq!(download_json(&server, None).unwrap_err(), INTEGRITY);
+  assert_eq!(download_json(&server, None).unwrap_err(), VERSION_UNSUPPORTED);
   assert_eq!(
     run(upload_snapshot(
       &server.url(),
@@ -707,7 +776,7 @@ fn fractional_snapshot_rejects_mismatched_manifest_without_writes() {
       unexpected_snapshot_loader(),
     ))
     .unwrap_err(),
-    INTEGRITY
+    VERSION_UNSUPPORTED
   );
   assert_eq!(download_json(&server, Some(&id)).unwrap(), body);
   let state = server.state.lock().unwrap();
@@ -971,15 +1040,21 @@ fn malformed_manifest_versions_are_invalid_metadata() {
   }
   let invalid_utf8 = b"{\"format_version\":2,\"future\":\"\xff\"}";
   assert_eq!(parse_metadata(invalid_utf8, None).err(), Some(INVALID_METADATA));
-  let future = br#"{"format_version":4294967296,"future":{"value":true}}"#;
-  assert_eq!(parse_metadata(future, None).err(), Some(VERSION_UNSUPPORTED));
+  for body in [
+    br#"{"format_version":1,"future":true}"# as &[u8],
+    br#"{"format_version":2,"future":true}"#,
+    br#"{"format_version":4,"future":true}"#,
+    br#"{"format_version":4294967296,"future":{"value":true}}"#,
+  ] {
+    assert_eq!(parse_metadata(body, None).err(), Some(VERSION_UNSUPPORTED));
+  }
 }
 
-/// 旧信封的字节格式保持不变；未知 current 不触发导出或写入，且旧历史仍可读取。
+/// v3 历史清单的字节保持不变；未知 current 不触发导出或写入，且 v3 历史仍可读取。
 ///
 /// @since Beta v0.14.2
 #[test]
-fn future_current_blocks_publish_without_touching_v1_history() {
+fn future_current_blocks_publish_without_touching_v3_history() {
   let server = FakeServer::new();
   let old_snapshot = "old";
   let old_id = upload(&server, old_snapshot).unwrap();
@@ -988,7 +1063,7 @@ fn future_current_blocks_publish_without_touching_v1_history() {
   let snapshot = format!("teyvatguide-sync-{old_id}.json");
   let old_payload = transport_fixture(old_snapshot);
   let legacy_pointer = format!(
-    r#"{{"format_version":1,"snapshot_id":"{old_id}","snapshot_file":"{snapshot}","byte_length":{},"sha256":"{}"}}"#,
+    r#"{{"format_version":3,"snapshot_id":"{old_id}","snapshot_file":"{snapshot}","byte_length":{},"sha256":"{}"}}"#,
     old_payload.len(),
     digest(old_payload.as_bytes())
   );
@@ -1182,8 +1257,9 @@ fn invalid_history_ids_and_manifests_are_rejected() {
   let original: serde_json::Value =
     serde_json::from_slice(&server.state.lock().unwrap().objects[&name].bytes).unwrap();
   for (field, replacement, error) in [
+    ("format_version", serde_json::json!(1), VERSION_UNSUPPORTED),
+    ("format_version", serde_json::json!(2), VERSION_UNSUPPORTED),
     ("format_version", serde_json::json!(4), VERSION_UNSUPPORTED),
-    ("format_version", serde_json::json!(3), INTEGRITY),
     ("future_field", serde_json::json!(true), INVALID_METADATA),
     ("byte_length", serde_json::json!(MAX_SNAPSHOT_BYTES + 1), INVALID_METADATA),
     ("sha256", serde_json::json!("g".repeat(64)), INVALID_METADATA),
