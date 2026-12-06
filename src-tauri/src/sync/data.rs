@@ -645,43 +645,9 @@ fn check_projection_rows(
   Ok(())
 }
 
-/// 发布前检查会被导出的列，避免将超大字段读入快照。
-/// @since Beta v0.14.2
-async fn check_export_field_sizes(
-  tx: &mut Transaction<'_, Sqlite>,
-  table: &Table,
-  projection: &SchemaProjection,
-) -> Result<(), String> {
-  let checks = table
-    .columns
-    .iter()
-    .filter(|column| !projection.missing.contains(&column.name))
-    .map(|c| format!("length(CAST(\"{}\" AS BLOB)) > $1", c.name))
-    .collect::<Vec<_>>()
-    .join(" OR ");
-  let sql = format!("SELECT 1 FROM main.\"{}\" WHERE {} LIMIT 1", table.name, checks);
-  // 表名和检查列来自 TABLES；字段大小上限仍通过参数绑定。
-  if sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
-    .bind(MAX_FIELD_BYTES as i64)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(|_| DATABASE.to_string())?
-    .is_some()
-  {
-    return Err(LIMIT.into());
-  }
-  Ok(())
-}
-
-/// 按固定协议次序读取值及存储类型；已知旧版缺列只投影为空值，不改变本地表。
+/// 在 SQLite 内截住超限值；不把它读进 Rust，也不误当 SQL NULL。
 /// @since Beta v0.14.2
 fn selection(table: &Table, projection: &SchemaProjection) -> String {
-  projected_selection(table, projection, false)
-}
-
-/// 核对同键记录时在 SQLite 内截住超限值；不把它读进 Rust，也不误当 SQL NULL。
-/// @since Beta v0.14.2
-fn projected_selection(table: &Table, projection: &SchemaProjection, bounded: bool) -> String {
   table
     .columns
     .iter()
@@ -690,15 +656,11 @@ fn projected_selection(table: &Table, projection: &SchemaProjection, bounded: bo
         return "NULL, 'null'".to_owned();
       }
       let column = format!("\"{}\"", c.name);
-      if bounded {
-        let too_large = format!("length(CAST({column} AS BLOB)) > {MAX_FIELD_BYTES}");
-        format!(
-          "CASE WHEN {too_large} THEN NULL ELSE {column} END, \
-           CASE WHEN {too_large} THEN 'sync_field_limit' ELSE typeof({column}) END"
-        )
-      } else {
-        format!("{column}, typeof({column})")
-      }
+      let too_large = format!("length(CAST({column} AS BLOB)) > {MAX_FIELD_BYTES}");
+      format!(
+        "CASE WHEN {too_large} THEN NULL ELSE {column} END, \
+         CASE WHEN {too_large} THEN 'sync_field_limit' ELSE typeof({column}) END"
+      )
     })
     .collect::<Vec<_>>()
     .join(", ")
@@ -734,13 +696,24 @@ fn decode_row(table: &Table, row: &sqlx::sqlite::SqliteRow) -> Result<Map<String
 /// 使用同一读取事务导出四表；读取结束即释放事务，超出上限时不返回部分结果。
 /// @since Beta v0.14.2
 async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
+  export_from_pool_with_limits(pool, MAX_SNAPSHOT_NODES, MAX_ROWS).await
+}
+
+/// 使用指定预算导出固定 v3 快照；仅测试调整预算，生产入口沿用完整上限。
+/// @since Beta v0.14.2
+async fn export_from_pool_with_limits(
+  pool: &SqlitePool,
+  max_nodes: usize,
+  max_rows: usize,
+) -> Result<String, String> {
   let mut tx = pool.begin().await.map_err(|_| DATABASE.to_string())?;
   let mut tables = Map::new();
   let mut total_rows = 0usize;
   let mut bytes = 0usize;
+  let mut budget = DecodeBudget::new(max_nodes.min(MAX_SNAPSHOT_NODES), max_rows.min(MAX_ROWS));
+  budget.nodes = budget.nodes.checked_sub(3 + TABLES.len()).ok_or(LIMIT)?;
   for table in TABLES {
     let projection = check_schema(&mut tx, table, SchemaUse::Export).await?;
-    check_export_field_sizes(&mut tx, table, &projection).await?;
     let order = if table.name == "GachaRecords" { "\"id\"" } else { "\"uid\", \"id\"" };
     let sql = format!(
       "SELECT {} FROM main.\"{}\" ORDER BY {}",
@@ -753,11 +726,16 @@ async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
     let mut records = Vec::new();
     while let Some(row) = stream.try_next().await.map_err(|_| DATABASE.to_string())? {
       total_rows += 1;
-      if total_rows > MAX_ROWS {
-        return Err(LIMIT.into());
-      }
+      budget.rows = budget.rows.checked_sub(1).ok_or(LIMIT)?;
       let mut record = decode_row(table, &row)?;
       normalize_export_record(table, &mut record)?;
+      if record
+        .values()
+        .any(|value| value.as_str().is_some_and(|text| text.len() > MAX_FIELD_BYTES))
+      {
+        return Err(LIMIT.into());
+      }
+      budget.nodes = budget.nodes.checked_sub(1 + record.len()).ok_or(LIMIT)?;
       let value = Value::Object(record);
       bytes = bytes
         .checked_add(serde_json::to_vec(&value).map_err(|_| DATABASE.to_string())?.len() + 1)
@@ -783,11 +761,7 @@ async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
   if serialized.len() > MAX_SNAPSHOT_BYTES {
     return Err(LIMIT.into());
   }
-  // 直接消费已构造的值，不重新解析刚编码的外层 JSON；仍共用节点预算和业务校验。
-  let mut budget = DecodeBudget::new(MAX_SNAPSHOT_NODES, MAX_ROWS);
-  let root = StrictDecoder { budget: &mut budget, shape: JsonShape::Snapshot }
-    .deserialize(root)
-    .map_err(|_| budget.rejection.unwrap_or(INVALID).to_string())?;
+  // 直接消费已构造的值；外层节点和行预算已在构造时扣除，内嵌 JSON 仍由同一预算校验。
   decode_records(root, &mut budget)?;
   Ok(serialized)
 }
@@ -2102,7 +2076,13 @@ fn align_derived_combat_finish_dates(local: &mut Value, incoming: &Value) {
 
 /// 比较投影中的字段；忽略不传输的外链和已知不改变业务值的储存差异。
 /// @since Beta v0.14.2
-fn same_projected_field(table: &Table, column: &Column, a: &Value, b: &Value) -> bool {
+fn same_projected_field(
+  table: &Table,
+  column: &Column,
+  a: &Value,
+  b: &Value,
+  incoming_json: &mut BTreeMap<&'static str, Option<Value>>,
+) -> bool {
   a == b
     || (table.name == "GachaRecords"
       && column.name == "name"
@@ -2112,19 +2092,30 @@ fn same_projected_field(table: &Table, column: &Column, a: &Value, b: &Value) ->
       && column.name == "skippedFloor"
       && no_skipped_floor(a)
       && no_skipped_floor(b))
-    || (column.kind == Kind::Json
-      && parse_nested(a).zip(parse_nested(b)).is_some_and(|(mut a, mut b)| {
-        if table.name == "RoleCombat" && column.name == "detail" {
-          // 阵容外链不在同步范围内，本机已有外链不构成业务冲突。
-          for value in [&mut a, &mut b] {
-            if let Some(detail) = value.as_object_mut() {
-              detail.remove("lineup_link");
-            }
+    || (column.kind == Kind::Json && {
+      let Some(mut local) = parse_nested(a) else { return false };
+      // incoming 来自已通过完整 validate_snapshot 的内部 Records；这里只需普通解析，
+      // 不再为同一快照 JSON 重扣独立的嵌套预算。local 仍走原有有界解析。
+      let Some(incoming) = incoming_json
+        .entry(column.name)
+        .or_insert_with(|| b.as_str().and_then(|text| serde_json::from_str::<Value>(text).ok()))
+      else {
+        return false;
+      };
+      if table.name == "RoleCombat" && column.name == "detail" {
+        // 阵容外链不在同步范围内，本机已有外链不构成业务冲突；不修改缓存原树。
+        let mut incoming = (*incoming).clone();
+        for value in [&mut local, &mut incoming] {
+          if let Some(detail) = value.as_object_mut() {
+            detail.remove("lineup_link");
           }
-          align_derived_combat_finish_dates(&mut a, &b);
         }
-        same_json(&a, &b)
-      }))
+        align_derived_combat_finish_dates(&mut local, &incoming);
+        same_json(&local, &incoming)
+      } else {
+        same_json(&local, incoming)
+      }
+    })
 }
 
 /// 检查期次两端是否都发生同一合理幅度的本地时钟平移。不推断来源时区或绝对时间。
@@ -2167,12 +2158,15 @@ fn business_differences(
   include_details: bool,
 ) -> Vec<&'static Column> {
   let limit = if include_details { table.columns.len() } else { 1 };
-  let differing = |left: &Map<String, Value>, limit| {
+  let mut incoming_json = BTreeMap::new();
+  let mut differing = |left: &Map<String, Value>, limit| {
     table
       .columns
       .iter()
       .filter(|c| c.name != "updated" && !projection.missing.contains(&c.name))
-      .filter(|c| !same_projected_field(table, c, &left[c.name], &incoming[c.name]))
+      .filter(|c| {
+        !same_projected_field(table, c, &left[c.name], &incoming[c.name], &mut incoming_json)
+      })
       .take(limit)
       .collect::<Vec<_>>()
   };
@@ -2460,7 +2454,7 @@ async fn existing_row(
     if table.name == "GachaRecords" { "\"id\" = $1" } else { "\"uid\" = $1 AND \"id\" = $2" };
   let sql = format!(
     "SELECT {} FROM main.\"{}\" WHERE {}",
-    projected_selection(table, projection, true),
+    selection(table, projection),
     table.name,
     condition
   );

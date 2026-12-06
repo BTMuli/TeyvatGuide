@@ -107,18 +107,10 @@ fn count_fixture_nodes(value: &Value) -> usize {
   }
 }
 
-/// 已构造值与外部 JSON 使用相同的固定版本规则及整包节点、行数预算。
+/// 独立统计已生成快照的外层与所有嵌套 JSON 节点。
 /// @since Beta v0.14.2
-#[test]
-fn constructed_snapshot_matches_wire_validation_and_budgets() {
-  let root: Value = serde_json::from_str(&snapshot(
-    vec![gacha("100", "123456789", "O'Brien")],
-    vec![abyss("123456789", 1)],
-    vec![combat("123456789", 1)],
-    vec![challenge("123456789", 1, "合成期次")],
-  ))
-  .unwrap();
-  let wire = root.to_string();
+fn count_wire_nodes(wire: &str) -> (Value, usize) {
+  let root: Value = serde_json::from_str(wire).unwrap();
   let mut nodes = count_fixture_nodes(&root);
   for table in TABLES {
     for row in root["tables"][table.name].as_array().unwrap() {
@@ -128,19 +120,112 @@ fn constructed_snapshot_matches_wire_validation_and_budgets() {
       }
     }
   }
-  for (max_nodes, max_rows) in [(nodes - 1, 4), (nodes, 3), (nodes, 4)] {
-    let expected = validate_snapshot_with_limits(&wire, max_nodes, max_rows);
-    let mut budget = DecodeBudget::new(max_nodes, max_rows);
-    let decoded = StrictDecoder { budget: &mut budget, shape: JsonShape::Snapshot }
-      .deserialize(root.clone())
-      .map_err(|_| budget.rejection.unwrap_or(INVALID).to_string());
-    let actual = decoded.and_then(|value| decode_records(value, &mut budget));
-    assert_eq!(
-      actual, expected,
-      "version={}, nodes={}, rows={}",
-      SNAPSHOT_VERSION, max_nodes, max_rows
+  (root, nodes)
+}
+
+/// 生产导出路径使用独立节点与行数预算，并保留规范化后的记录值。
+/// @since Beta v0.14.2
+#[test]
+fn constructed_snapshot_matches_wire_validation_and_budgets() {
+  tauri::async_runtime::block_on(async {
+    let db = pool().await;
+    let input = snapshot(
+      vec![gacha("100", "123456789", "O'Brien")],
+      vec![abyss("123456789", 1)],
+      vec![combat("123456789", 1)],
+      vec![challenge("123456789", 1, "合成期次")],
     );
-  }
+    import_into_pool(&db, &validate_snapshot(&input).unwrap()).await.unwrap();
+
+    let exported = export_from_pool_with_limits(&db, usize::MAX, 4).await.unwrap();
+    let (root, nodes) = count_wire_nodes(&exported);
+    let expected: Value = serde_json::from_str(&input).unwrap();
+    assert_eq!(root["tables"], expected["tables"]);
+    assert!(validate_snapshot_with_limits(&exported, nodes, 4).is_ok());
+    assert_eq!(export_from_pool_with_limits(&db, nodes - 1, 4).await.unwrap_err(), LIMIT);
+    assert_eq!(export_from_pool_with_limits(&db, nodes, 3).await.unwrap_err(), LIMIT);
+    assert_eq!(export_from_pool_with_limits(&db, nodes, 4).await.unwrap(), exported);
+    assert_eq!(export_from_pool_with_limits(&db, nodes + 1, 4).await.unwrap(), exported);
+  });
+}
+
+/// 规范化会补缺并投影掉本机扩展；预算以规范化后的 wire 计，源库原值不变。
+/// @since Beta v0.14.2
+#[test]
+fn production_export_budget_counts_normalized_wire_without_rewriting_source() {
+  tauri::async_runtime::block_on(async {
+    for remove_extra in [false, true] {
+      let db = pool().await;
+      let mut legacy = challenge("123456789", 1, "规范化期次");
+      let mut single = parse_nested(&legacy["single"]).unwrap();
+      single.as_object_mut().unwrap().remove("best");
+      if remove_extra {
+        single["PRIVATE_LOCAL_OBJECT"] = json!({"nested":[1,2,3]});
+      }
+      legacy["single"] = json!(single.to_string());
+      seed_legacy_local(&db, &TABLES[3], &legacy).await;
+
+      let raw_wire = snapshot(vec![], vec![], vec![], vec![legacy.clone()]);
+      let (_, raw_nodes) = count_wire_nodes(&raw_wire);
+      let exported = export_from_pool_with_limits(&db, usize::MAX, 1).await.unwrap();
+      let (root, normalized_nodes) = count_wire_nodes(&exported);
+      let normalized: Value =
+        serde_json::from_str(root["tables"]["HardChallenge"][0]["single"].as_str().unwrap())
+          .unwrap();
+      assert_eq!(normalized["best"], Value::Null);
+      assert!(normalized.get("PRIVATE_LOCAL_OBJECT").is_none());
+      if remove_extra {
+        assert!(normalized_nodes < raw_nodes);
+      } else {
+        assert_eq!(normalized_nodes, raw_nodes + 1);
+      }
+      assert_eq!(
+        export_from_pool_with_limits(&db, normalized_nodes - 1, 1).await.unwrap_err(),
+        LIMIT
+      );
+      assert_eq!(export_from_pool_with_limits(&db, normalized_nodes, 1).await.unwrap(), exported);
+      assert_eq!(
+        export_from_pool_with_limits(&db, normalized_nodes + 1, 1).await.unwrap(),
+        exported
+      );
+      assert_legacy_retained(&db, &TABLES[3], &legacy).await;
+    }
+  });
+}
+
+/// 单次有界读取及规范化后的字段膨胀都保留 SYNC_LIMIT，且不改写原库。
+/// @since Beta v0.14.2
+#[test]
+fn production_export_enforces_field_limit_before_and_after_normalization() {
+  tauri::async_runtime::block_on(async {
+    let oversized_db = pool().await;
+    let mut wish = gacha("100", "123456789", "测试");
+    wish["name"] = json!("x".repeat(MAX_FIELD_BYTES + 1));
+    seed_legacy_local(&oversized_db, &TABLES[0], &wish).await;
+    assert_eq!(export_from_pool(&oversized_db).await.unwrap_err(), LIMIT);
+    assert_eq!(
+      sqlx::query_scalar::<_, i64>("SELECT length(CAST(name AS BLOB)) FROM GachaRecords")
+        .fetch_one(&oversized_db)
+        .await
+        .unwrap(),
+      (MAX_FIELD_BYTES + 1) as i64
+    );
+
+    let normalized_db = pool().await;
+    let mut row = challenge("123456789", 1, "字段边界");
+    let mut single = parse_nested(&row["single"]).unwrap();
+    single.as_object_mut().unwrap().remove("best");
+    single["challenge"][0]["name"] = json!("");
+    let remaining = MAX_FIELD_BYTES - single.to_string().len();
+    single["challenge"][0]["name"] = json!("x".repeat(remaining));
+    let raw = single.to_string();
+    assert_eq!(raw.len(), MAX_FIELD_BYTES);
+    row["single"] = json!(raw);
+    seed_legacy_local(&normalized_db, &TABLES[3], &row).await;
+    // 补入缺失的 best:null 会使规范化后的列超过上限；仍须先按字段限额拒绝。
+    assert_eq!(export_from_pool(&normalized_db).await.unwrap_err(), LIMIT);
+    assert_legacy_retained(&normalized_db, &TABLES[3], &row).await;
+  });
 }
 
 /// 普通行和内嵌 JSON 共用同一个预算，多条记录不能各自重置预算。
@@ -382,6 +467,79 @@ fn adoption_preserves_extensions_and_lineup_without_merging_details() {
     let next = import_into_pool(&db, &rows).await.unwrap();
     assert_eq!(next.role_combat.identical, 1);
     assert_eq!(next.conflict_baselines, adopted.conflict_baselines);
+  });
+}
+
+/// 规范化本机缺省剧诗摘要后只报告真实标量差异；采用保留本机外链并完整接收远端详情。
+/// @since Beta v0.14.2
+#[test]
+fn role_combat_normalized_comparison_and_adoption_preserve_local_lineup() {
+  tauri::async_runtime::block_on(async {
+    let db = pool().await;
+    let uid = "123456789";
+    let link = "https://example.invalid/local-lineup";
+    let mut local = combat(uid, 1);
+    let mut local_detail = parse_nested(&local["detail"]).unwrap();
+    local_detail["lineup_link"] = json!(link);
+    local_detail["fight_statisic"].as_object_mut().unwrap().remove("max_defeat_avatar");
+    local["detail"] = json!(local_detail.to_string());
+    seed_legacy_local(&db, &TABLES[2], &local).await;
+    let local_detail_before = local["detail"].clone();
+    let local_has_detail_before: i64 =
+      sqlx::query_scalar("SELECT hasDetailData FROM main.RoleCombat WHERE uid=$1 AND id=$2")
+        .bind(uid)
+        .bind(1_i64)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+
+    let mut remote = combat(uid, 1);
+    remote["hasDetailData"] = json!(0);
+    let incoming = snapshot(vec![], vec![], vec![remote.clone()], vec![]);
+    let rows = validate_snapshot(&incoming).unwrap();
+    let rows_before = rows.clone();
+    let preview = import_into_pool(&db, &rows).await.unwrap();
+    let preview_json = serde_json::to_value(&preview).unwrap();
+    assert_eq!(preview.role_combat.conflicts, 1);
+    assert_eq!(
+      preview_json["conflictDetails"][0]["changes"],
+      json!([
+        {"field":"hasDetailData","values":{"local":true,"snapshot":false}}
+      ])
+    );
+    let local_after_preview: (i64, String) =
+      sqlx::query_as("SELECT hasDetailData, detail FROM main.RoleCombat WHERE uid=$1 AND id=$2")
+        .bind(uid)
+        .bind(1_i64)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(local_after_preview.0, local_has_detail_before);
+    assert_eq!(local_after_preview.1, local_detail_before.as_str().unwrap());
+
+    let expected = BTreeMap::from([(
+      SyncChallengeTable::RoleCombat,
+      preview.conflict_baselines[&SyncChallengeTable::RoleCombat].clone(),
+    )]);
+    let adopted = adopt_from_pool(&db, &incoming, &expected).await.unwrap();
+    assert_eq!(adopted.role_combat.adopted, 1);
+    assert_eq!(adopted.role_combat.conflicts, 0);
+    let (_, stored_detail): (i64, String) =
+      sqlx::query_as("SELECT hasDetailData, detail FROM main.RoleCombat WHERE uid=$1 AND id=$2")
+        .bind(uid)
+        .bind(1_i64)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let mut expected_detail = parse_nested(&remote["detail"]).unwrap();
+    expected_detail["lineup_link"] = json!(link);
+    assert_eq!(serde_json::from_str::<Value>(&stored_detail).unwrap(), expected_detail);
+    assert!(expected_detail["fight_statisic"].get("max_defeat_avatar").is_some());
+
+    let repeated = import_into_pool(&db, &rows).await.unwrap();
+    assert_eq!(repeated.role_combat.identical, 1);
+    assert_eq!(repeated.role_combat.conflicts, 0);
+    assert_eq!(rows, rows_before);
   });
 }
 
