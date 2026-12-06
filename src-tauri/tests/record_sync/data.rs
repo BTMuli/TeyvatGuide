@@ -1,4 +1,4 @@
-//! 记录快照数据层单元回归；通过 cfg(test) 挂载于 sync_data::tests。
+//! 记录快照数据层单元回归；通过 cfg(test) 挂载于 sync::data::tests。
 //! @since Beta v0.14.2
 
 use super::*;

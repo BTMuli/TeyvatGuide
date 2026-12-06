@@ -1,7 +1,7 @@
 //! WebDAV 凭据的本机硬件加密存储，不接入数据库、导出或同步快照。
 //! @since Beta v0.14.2
 
-use crate::sync_webdav::{parse_directory, validate_password, validate_username};
+use super::webdav::{parse_directory, validate_password, validate_username};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -13,10 +13,10 @@ use url::Url;
 use zeroize::Zeroizing;
 
 #[cfg(target_os = "macos")]
-#[path = "sync_credentials/macos.rs"]
+#[path = "macos.rs"]
 mod hardware;
 #[cfg(target_os = "windows")]
-#[path = "sync_credentials/windows.rs"]
+#[path = "windows.rs"]
 mod hardware;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod hardware {
@@ -261,5 +261,5 @@ pub(crate) fn forget(path: &Path) -> CredentialResult<()> {
 }
 
 #[cfg(test)]
-#[path = "../tests/record_sync/credentials.rs"]
+#[path = "../../../tests/record_sync/credentials.rs"]
 mod tests;

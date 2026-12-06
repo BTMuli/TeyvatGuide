@@ -1,4 +1,4 @@
-//! 记录同步命令契约单元回归；通过 cfg(test) 挂载于 sync_commands::tests。
+//! 记录同步命令契约单元回归；通过 cfg(test) 挂载于 sync::commands::tests。
 //! @since Beta v0.14.2
 
 use super::*;

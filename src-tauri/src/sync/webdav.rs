@@ -6,7 +6,7 @@
 //! 本模块不保存凭证、不删除远程对象，也不将 URL、凭证或响应体写入错误或日志。
 //! @since Beta v0.14.2
 
-use crate::sync_data::{SNAPSHOT_V1, SNAPSHOT_V2, SNAPSHOT_V3};
+use super::data::{SNAPSHOT_V1, SNAPSHOT_V2, SNAPSHOT_V3};
 use reqwest::{
   Client, Method, Response, StatusCode,
   header::{
@@ -809,7 +809,7 @@ pub(crate) async fn check_publish(
 }
 
 #[cfg(test)]
-#[path = "../tests/record_sync/webdav.rs"]
+#[path = "../../tests/record_sync/webdav.rs"]
 mod tests;
 
 #[cfg(test)]

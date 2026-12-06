@@ -1,4 +1,4 @@
-//! WebDAV 传输与发布单元回归；通过 cfg(test) 挂载于 sync_webdav::tests。
+//! WebDAV 传输与发布单元回归；通过 cfg(test) 挂载于 sync::webdav::tests。
 //! @since Beta v0.14.2
 
 use super::*;

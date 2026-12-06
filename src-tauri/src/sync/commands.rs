@@ -1,12 +1,13 @@
 //! 主窗口的手动同步和本机凭据命令：快照与已保存的密码不返回 WebView。
 //! @since Beta v0.14.2
 
-use crate::sync_credentials::{self, CredentialStatus};
-use crate::sync_data::{
+use super::credentials as sync_credentials;
+use super::credentials::CredentialStatus;
+use super::data::{
   SyncConflictBaselines, SyncImportStats, adopt_sync_snapshot_internal,
   export_sync_snapshot_internal, import_sync_snapshot_internal,
 };
-use crate::sync_webdav::{
+use super::webdav::{
   PublishCheck, PublishOutcome, SnapshotSource, check_publish as check_remote_publish,
   download_snapshot_with_source, upload_snapshot,
 };
@@ -288,5 +289,5 @@ pub(crate) fn init<R: Runtime>() -> plugin::TauriPlugin<R> {
 }
 
 #[cfg(test)]
-#[path = "../tests/record_sync/commands.rs"]
+#[path = "../../tests/record_sync/commands.rs"]
 mod tests;

@@ -1,4 +1,4 @@
-//! 本机凭据前置边界单元回归；通过 cfg(test) 挂载于 sync_credentials::tests。
+//! 本机凭据前置边界单元回归；通过 cfg(test) 挂载于 sync::credentials::tests。
 //! @since Beta v0.14.2
 
 use super::*;

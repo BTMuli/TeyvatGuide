@@ -1,12 +1,12 @@
 //! 显式授权的隔离实库与真实 WebDAV 验收；默认忽略，绝不定位应用数据库。
-//! 在 sync_data.rs 文件级通过 cfg(test) 与 ../tests/record_sync/e2e.rs 挂载。
+//! 在 sync/data.rs 文件级通过 cfg(test) 与 ../../tests/record_sync/e2e.rs 挂载。
 //! SOURCE 必须是已完成备份、无 WAL 的独立副本；WORKDIR 必须是新建、空且私有的目录。
 //! DAV_CONFIG 必须是 {address,username,password}，仅接受 /e2e-<random>/ 或 /dav/e2e-<random>/。
 //! 本测试保留私有接收库与专用远端对象供验收，不清理或打印任何用户数据、路径及秘密。
 //! @since Beta v0.14.2
 
 use super::*;
-use crate::sync_webdav;
+use crate::sync::webdav;
 use reqwest::{Client, Method, StatusCode, header, redirect::Policy};
 use serde::Deserialize as DeriveDeserialize;
 use sha2::{Digest, Sha256};
@@ -430,7 +430,7 @@ async fn publish(
   load_snapshot: impl std::future::Future<Output = Result<String, String>>,
 ) -> E2eResult<String> {
   let outcome = checked(
-    sync_webdav::upload_snapshot(
+    webdav::upload_snapshot(
       &env.dav.address,
       env.dav.username.clone(),
       env.dav.password.clone(),
@@ -454,7 +454,7 @@ async fn upload(env: &Environment, snapshot: &str) -> E2eResult<String> {
 /// 下载当前或独立历史清单，仍使用实际生产传输函数。
 /// @since Beta v0.14.2
 async fn download(env: &Environment, id: Option<String>) -> Result<String, String> {
-  sync_webdav::download_snapshot(
+  webdav::download_snapshot(
     &env.dav.address,
     env.dav.username.clone(),
     env.dav.password.clone(),
@@ -713,7 +713,7 @@ async fn roundtrip(env: &Environment) -> E2eResult<()> {
     "FRESH_DAV_REQUIRED",
   )?;
   let mut exported_with_bad_credentials = false;
-  let rejected = sync_webdav::upload_snapshot(
+  let rejected = webdav::upload_snapshot(
     &env.dav.address,
     env.dav.username.clone(),
     format!("wrong-{}", uuid::Uuid::new_v4()),

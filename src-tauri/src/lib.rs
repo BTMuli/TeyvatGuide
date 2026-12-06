@@ -7,10 +7,7 @@ mod game;
 #[cfg(target_os = "windows")]
 mod loopback;
 mod plugins;
-mod sync_commands;
-mod sync_credentials;
-mod sync_data;
-mod sync_webdav;
+mod sync;
 mod travelers_tales;
 mod tray;
 mod utils;
@@ -141,7 +138,7 @@ pub fn run() {
     .plugin(tauri_plugin_os::init())
     .plugin(tauri_plugin_process::init())
     .plugin(tauri_plugin_sql::Builder::default().build())
-    .plugin(sync_commands::init())
+    .plugin(sync::init())
     .plugin(tauri_plugin_machine_uid::init())
     .plugin(plugins::custom_log::build_log_plugin())
     .setup(|_app| {

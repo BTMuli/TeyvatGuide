@@ -2325,8 +2325,8 @@ fn is_catalog_wish_name(name: &str) -> bool {
   }
   static NAMES: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(|| {
     [
-      include_str!("../../src/data/app/character.json"),
-      include_str!("../../src/data/app/weapon.json"),
+      include_str!("../../../src/data/app/character.json"),
+      include_str!("../../../src/data/app/weapon.json"),
     ]
     .into_iter()
     .flat_map(|json| serde_json::from_str::<Vec<WikiName>>(json).unwrap_or_default())
@@ -2931,9 +2931,9 @@ async fn import_into_pool_with_policy(
 }
 
 #[cfg(test)]
-#[path = "../tests/record_sync/e2e.rs"]
+#[path = "../../tests/record_sync/e2e.rs"]
 mod e2e_tests;
 
 #[cfg(test)]
-#[path = "../tests/record_sync/data.rs"]
+#[path = "../../tests/record_sync/data.rs"]
 mod tests;
