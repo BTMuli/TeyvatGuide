@@ -32,7 +32,7 @@ const quarantineLogKeys = new Set<string>();
 const MaxQuarantineLogEntries = 100;
 
 /**
- * 转换危战数据，保留 API 给出的绝对期次时间。
+ * 转换危战数据，按既有本机时间格式保存 API 期次时间。
  * @since Beta v0.14.2
  * @param data - 挑战数据
  * @returns 转换后的数据
@@ -43,8 +43,8 @@ function transUserChallenge(
   return {
     uid: "",
     id: Number(data.schedule.schedule_id),
-    startTime: new Date(Number(data.schedule.start_time) * 1000).toISOString(),
-    endTime: new Date(Number(data.schedule.end_time) * 1000).toISOString(),
+    startTime: fmtUtil.dateTime(Number(data.schedule.start_time) * 1000),
+    endTime: fmtUtil.dateTime(Number(data.schedule.end_time) * 1000),
     name: data.schedule.name,
     single: data.single,
     mp: data.mp,

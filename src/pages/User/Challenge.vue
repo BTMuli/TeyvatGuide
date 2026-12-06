@@ -231,7 +231,7 @@ const tocItems = computed<Array<FloatingTocItem>>(() => {
 });
 const currentPeriod = computed<TGApp.Sqlite.Challenge.TableTrans | undefined>(() =>
   localChallenge.value.find((item) => {
-    // 历史写入器保存本机时间；UTC 新记录保留绝对时刻，两者分别按原存储约定解析。
+    // 按现有本机时间存储格式解析；已有 UTC 存量记录仍按 UTC 规则读取。
     const start = parsePeriodTime(item.startTime);
     const end = parsePeriodTime(item.endTime);
     const now = periodNow.value;
@@ -247,7 +247,7 @@ watch(showPopOverlay, (opened) => {
 });
 
 /**
- * 兼容 UTC 期次与历史写入器的本机时间格式，不推断或回写来源时区。
+ * 兼容当前本机时间格式与已有 UTC 存量记录，不推断或回写来源时区。
  * @since Beta v0.14.2
  */
 function parsePeriodTime(value: string): number | undefined {

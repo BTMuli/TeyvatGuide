@@ -17,14 +17,14 @@ declare namespace TGApp.Sqlite.Challenge {
     /** 数据 ID */
     id: number | null;
     /**
-     * 期次开始时间；新 API 写入为 UTC ISO 字符串 `yyyy-MM-ddTHH:mm:ss.SSSZ`。
-     * 旧 API 写入器保存无时区的 `yyyy-MM-dd HH:mm:ss`，现有页面按读取设备的本机时间解释。
+     * 期次开始时间；当前 API 按写入设备的本机时间保存 `yyyy-MM-dd HH:mm:ss` 字符串。
+     * 已有 UTC ISO 字符串 `yyyy-MM-ddTHH:mm:ss.SSSZ` 仅作为存量记录读取并原样保留。
      * 原始行可为 `null`；不猜测或改写旧值的来源时区。
      */
     startTime: string | null;
     /**
-     * 期次结束时间；新 API 写入为 UTC ISO 字符串 `yyyy-MM-ddTHH:mm:ss.SSSZ`。
-     * 旧 API 写入器保存无时区的 `yyyy-MM-dd HH:mm:ss`，现有页面按读取设备的本机时间解释。
+     * 期次结束时间；当前 API 按写入设备的本机时间保存 `yyyy-MM-dd HH:mm:ss` 字符串。
+     * 已有 UTC ISO 字符串 `yyyy-MM-ddTHH:mm:ss.SSSZ` 仅作为存量记录读取并原样保留。
      * 原始行可为 `null`；不猜测或改写旧值的来源时区。
      */
     endTime: string | null;
@@ -61,9 +61,9 @@ declare namespace TGApp.Sqlite.Challenge {
     uid: string;
     /** 数据 ID */
     id: number;
-    /** 期次开始时间；可为新 API 写入的 UTC ISO 字符串或旧本机时间字符串 */
+    /** 期次开始时间；新写入为本机时间字符串，已有 UTC 存量值原样传递 */
     startTime: string;
-    /** 期次结束时间；可为新 API 写入的 UTC ISO 字符串或旧本机时间字符串 */
+    /** 期次结束时间；新写入为本机时间字符串，已有 UTC 存量值原样传递 */
     endTime: string;
     /** 挑战名称 */
     name: string;

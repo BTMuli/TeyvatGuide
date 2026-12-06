@@ -1144,7 +1144,7 @@ fn date(value: &Value) -> bool {
   parse_wall_clock(value).is_some()
 }
 
-/// 只接受危战写入器的 UTC 毫秒格式；拒绝语义不明的时间、别名和闰秒。
+/// 只接受已有危战 UTC 记录的毫秒格式；拒绝语义不明的时间、别名和闰秒。
 /// @since Beta v0.14.2
 fn challenge_utc_time(value: &Value) -> Option<DateTime<FixedOffset>> {
   let text = value.as_str().filter(|text| text.len() == 24 && text.ends_with('Z'))?;
@@ -1153,7 +1153,7 @@ fn challenge_utc_time(value: &Value) -> Option<DateTime<FixedOffset>> {
     .then_some(time)
 }
 
-/// 旧裸时间仍可收录；危战也允许同一条记录的两端使用准确的 UTC 时间。
+/// 旧裸时间仍可收录；已有 UTC 试验记录也允许同一条记录的两端使用准确的 UTC 时间。
 /// @since Beta v0.14.2
 fn validate_period(table: &Table, row: &Map<String, Value>) -> Result<(), RecordIssue> {
   let start = &row["startTime"];
