@@ -15,13 +15,21 @@
       <div class="tab-link" title="点击查看商店页面" @click="toStore()">
         <img alt="store" src="/platforms/other/microsoft-store.webp" />
       </div>
-      <div class="tab-link" title="点击查看更新说明" @click="toSite()">
+      <button
+        aria-label="查看更新说明"
+        class="tab-link"
+        title="点击查看更新说明"
+        type="button"
+        @click="toSite()"
+      >
         <v-icon color="white">mdi-update</v-icon>
-      </div>
+      </button>
     </div>
   </div>
+  <TAppChangelog v-model="showChangelog" />
 </template>
 <script lang="ts" setup>
+import TAppChangelog from "@comp/app/t-app-changelog.vue";
 import { app } from "@tauri-apps/api";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { onMounted, ref } from "vue";
@@ -31,6 +39,7 @@ const buildTime = import.meta.env.VITE_BUILD_TIME;
 // @ts-expect-error import.meta
 const buildHash = import.meta.env.VITE_COMMIT_HASH;
 const versionApp = ref<string>();
+const showChangelog = ref<boolean>(false);
 
 onMounted(async () => (versionApp.value = await app.getVersion()));
 
@@ -50,8 +59,8 @@ async function toStore(): Promise<void> {
   await openUrl("https://apps.microsoft.com/detail/9NLBNNNBNSJN");
 }
 
-async function toSite(): Promise<void> {
-  await openUrl("https://app.btmuli.ink/docs/TeyvatGuide/changelogs.html");
+function toSite(): void {
+  showChangelog.value = true;
 }
 </script>
 <style lang="scss" scoped>
@@ -97,6 +106,9 @@ async function toSite(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
 }
 

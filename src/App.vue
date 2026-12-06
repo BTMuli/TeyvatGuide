@@ -16,6 +16,7 @@
       </v-container>
     </v-main>
     <TBackTop />
+    <TAppChangelog v-if="showChangelog" v-model="showChangelog" />
   </v-app>
 </template>
 <script lang="ts" setup>
@@ -34,7 +35,7 @@ import { app, core, event, webviewWindow } from "@tauri-apps/api";
 import type { Event, UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type CliMatches, getMatches } from "@tauri-apps/plugin-cli";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { compareAppVersions } from "@utils/app/TGChangelog.js";
 import { resizeWindow, setWindowPos } from "@utils/app/TGWindow.js";
 import { maskUid } from "@utils/display/TGUid.js";
 import TGLogger from "@utils/system/TGLogger.js";
@@ -49,6 +50,7 @@ import { useRouter } from "vue-router";
 import { useTheme } from "vuetify";
 
 const TBackTop = defineAsyncComponent(() => import("@comp/app/t-backTop.vue"));
+const TAppChangelog = defineAsyncComponent(() => import("@comp/app/t-app-changelog.vue"));
 
 const router = useRouter();
 const appStore = useAppStore();
@@ -65,13 +67,16 @@ const {
   closeToTray,
   showFeedback,
   useProxy,
+  lastChangelogVersion,
 } = storeToRefs(appStore);
 const userStore = useUserStore();
 const { uid, briefInfo, account, cookie } = storeToRefs(userStore);
 
 const isMain = ref<boolean>(false);
+const showChangelog = ref<boolean>(false);
 const vuetifyTheme = computed<string>(() => (theme.value === "dark" ? "dark" : "light"));
 const vuetifyThemeApi = useTheme();
+let databaseAppVersion: string | undefined;
 
 watch(
   vuetifyTheme,
@@ -457,6 +462,7 @@ async function listenOnInit(): Promise<void> {
   console.info("[App][listenOnInit] 监听初始化事件！");
   await event.listen<void>("initApp", async () => {
     void setSentryUser();
+    await captureDatabaseAppVersion();
     await checkAppLoad();
     const { migrateLegacyGameInstallation } = await import("@utils/game/TGGame.js");
     await migrateLegacyGameInstallation(gameDir.value);
@@ -474,7 +480,18 @@ async function listenOnInit(): Promise<void> {
       console.error("获取启动参数异常");
       console.error(e);
     }
+    void showChangelogIfNeeded();
   });
+}
+
+async function captureDatabaseAppVersion(): Promise<void> {
+  databaseAppVersion = undefined;
+  try {
+    const appData = await TGSqlite.getAppData();
+    databaseAppVersion = appData.find((item) => item.key === "appVersion")?.value;
+  } catch {
+    // 新安装时 AppData 尚未创建，后续数据库初始化会补齐当前版本。
+  }
 }
 
 async function setSentryUser(): Promise<void> {
@@ -639,7 +656,35 @@ async function checkUpdate(): Promise<void> {
   if (runSilently) return;
   showFeedback.value = true;
   showSnackbar.success("数据库已更新！", 3000);
-  await openUrl("https://app.btmuli.ink/docs/TeyvatGuide/changelogs.html");
+}
+
+async function showChangelogIfNeeded(): Promise<void> {
+  // @ts-expect-error import.meta
+  if (import.meta.env.MODE !== "production") return;
+  try {
+    const currentVersion = await app.getVersion();
+    if (lastChangelogVersion.value === "") {
+      const databaseComparison =
+        databaseAppVersion === undefined
+          ? null
+          : compareAppVersions(databaseAppVersion, currentVersion);
+      if (databaseComparison !== -1) {
+        lastChangelogVersion.value = currentVersion;
+        return;
+      }
+    } else {
+      const displayedComparison = compareAppVersions(currentVersion, lastChangelogVersion.value);
+      if (displayedComparison === -1) {
+        lastChangelogVersion.value = currentVersion;
+        return;
+      }
+      if (displayedComparison !== 1) return;
+    }
+    showChangelog.value = true;
+    lastChangelogVersion.value = currentVersion;
+  } catch (error) {
+    void TGLogger.Error(`[App][showChangelogIfNeeded] ${String(error)}`).catch(console.error);
+  }
 }
 
 /**
