@@ -1,0 +1,12 @@
+{
+  "$id": "https://schema.local/bbs/postUpvote.json",
+  "type": "object",
+  "title": "帖子点赞响应数据",
+  "required": ["current_upvote_type"],
+  "properties": {
+    "current_upvote_type": {
+      "type": ["string", "number"],
+      "title": "当前点赞类型"
+    }
+  }
+}

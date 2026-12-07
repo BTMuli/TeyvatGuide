@@ -116,8 +116,9 @@
             <TpPostLike
               v-if="metric.label === '点赞'"
               :count="metric.value"
-              :liked="(post.self_operation?.upvote_type ?? 0) > 0"
+              :gameId="post.post.game_id"
               :postId="post.post.post_id"
+              :upvoteType="post.self_operation?.upvote_type"
             />
             <template v-else>
               <v-icon :icon="metric.icon" aria-hidden="true" size="14" />

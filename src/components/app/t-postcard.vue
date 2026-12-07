@@ -133,9 +133,10 @@
           <TpPostLike
             :count="card.data.like"
             :disabled="props.selectMode"
+            :gameId="props.post.post.game_id"
             :iconSize="12"
-            :liked="(props.post.self_operation?.upvote_type ?? 0) > 0"
             :postId="props.post.post.post_id"
+            :upvoteType="props.post.self_operation?.upvote_type"
             class="tpc-info-item"
             icon="mdi-thumb-up"
           />

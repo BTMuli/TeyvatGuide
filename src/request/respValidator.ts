@@ -1,6 +1,6 @@
 /**
  * 米游社接口响应结构校验器
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 
 import { isRecord } from "@utils/common/typeGuards.js";
@@ -15,6 +15,7 @@ import PostDraftListJson from "./schema/postDraftList.json" with { type: "json" 
 import PostDraftSaveJson from "./schema/postDraftSave.json" with { type: "json" };
 import PostDynamicJson from "./schema/postDynamic.json" with { type: "json" };
 import PostFullJson from "./schema/postFull.json" with { type: "json" };
+import PostUpvoteJson from "./schema/postUpvote.json" with { type: "json" };
 
 const ajv = new Ajv.Ajv({ allErrors: true, strictTypes: false });
 
@@ -26,6 +27,7 @@ const ForumImageRankForumsValidate =
 const ForumImageRankPostsValidate =
   ajv.compile<TGApp.BBS.Forum.ImageRankPostsResp["data"]>(ForumImageRankPostsJson);
 const PostDynamicValidate = ajv.compile<TGApp.BBS.Post.DynamicResp["data"]>(PostDynamicJson);
+const PostUpvoteValidate = ajv.compile<TGApp.BBS.Upvote.Response["data"]>(PostUpvoteJson);
 const PostDraftListValidate =
   ajv.compile<TGApp.BBS.PostDraft.Api.ListResp["data"]>(PostDraftListJson);
 const PostDraftDetailValidate =
@@ -103,6 +105,16 @@ function isPostDynamicResp(value: unknown): value is TGApp.BBS.Post.DynamicResp 
 }
 
 /**
+ * 帖子点赞响应结构校验。
+ * @since Beta v0.14.2
+ * @param value - 接口返回的原始数据
+ * @returns 是否符合帖子点赞响应结构
+ */
+function isPostUpvoteResp(value: unknown): value is TGApp.BBS.Upvote.Response {
+  return checkBbsResp(value, PostUpvoteValidate, "upvotePost");
+}
+
+/**
  * 草稿列表响应结构校验。
  * @since Beta v0.13.1
  * @param value - 接口返回的原始数据
@@ -152,4 +164,5 @@ export {
   isPostDraftSaveResp,
   isPostDynamicResp,
   isPostFullResp,
+  isPostUpvoteResp,
 };

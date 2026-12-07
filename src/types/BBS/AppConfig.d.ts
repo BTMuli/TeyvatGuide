@@ -1,6 +1,6 @@
 /**
  * 米社应用配置类型
- * @since Beta v0.8.2
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.BBS.AppConfig {
@@ -21,7 +21,7 @@ declare namespace TGApp.BBS.AppConfig {
 
   /**
    * 应用配置
-   * @since Beta v0.8.2
+   * @since Beta v0.14.2
    */
   type FullData = {
     /**
@@ -29,6 +29,11 @@ declare namespace TGApp.BBS.AppConfig {
      * @remarks 序列化，反序列化后是 {@link GameUidCardConfigParse}
      */
     game_uid_card_config: string;
+    /**
+     * 帖子点赞类型配置
+     * @remarks 序列化，反序列化后是 {@link TGApp.BBS.Upvote.Config}
+     */
+    upvote_type_list: string;
   };
 
   /**

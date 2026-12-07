@@ -1,6 +1,6 @@
 /**
  * 帖子类型定义文件
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.BBS.Post {
@@ -526,11 +526,11 @@ declare namespace TGApp.BBS.Post {
 
   /**
    * 互动信息
-   * @since Beta v0.7.2
+   * @since Beta v0.14.2
    */
   type StatUpvote = {
     /** 互动类型 */
-    upvote_type: number;
+    upvote_type: TGApp.BBS.Upvote.TypeId;
     /** 互动数量 */
     upvote_cnt: number;
   };

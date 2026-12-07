@@ -124,6 +124,7 @@
       <template #default="{ index, width }">
         <VpRankPostCard
           :coverWidth="width"
+          :gameId="gid"
           :period
           :post="posts[index]"
           :rank="index + 1"

@@ -88,8 +88,9 @@
             <TpPostLike
               v-if="metric.label === '点赞'"
               :count="metric.value"
-              :liked="isLiked"
+              :gameId
               :postId="post.post.post_id"
+              :upvoteType="post.self_operation?.upvote_type"
             />
             <template v-else>
               <v-icon :icon="metric.icon" aria-hidden="true" size="14" />
@@ -124,6 +125,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
 type VpRankPostCardProps = {
   coverWidth: number;
+  gameId: number;
   period?: number;
   post: TGApp.BBS.Forum.ImageRankPost;
   rank: number;
@@ -134,7 +136,7 @@ type VpRankPostCardEmits = {
   imageClick: [cover: TGApp.BBS.Forum.ImageRankCover];
 };
 
-const { coverWidth, period, post, rank } = defineProps<VpRankPostCardProps>();
+const { coverWidth, gameId, period, post, rank } = defineProps<VpRankPostCardProps>();
 const emits = defineEmits<VpRankPostCardEmits>();
 const appStore = useAppStore();
 const cardEl = useTemplateRef<HTMLElement>("cardEl");
@@ -144,10 +146,6 @@ const imageFailed = ref<boolean>(false);
 const shareDate = ref<string>("");
 const sharing = ref<boolean>(false);
 const title = computed<string>(() => post.post.subject || "无标题帖子");
-const isLiked = computed<boolean | undefined>(() => {
-  const upvoteType = post.self_operation?.upvote_type;
-  return upvoteType === undefined ? undefined : upvoteType > 0;
-});
 const canOpenAuthor = computed<boolean>(() => /^[1-9]\d*$/.test(post.user?.uid ?? ""));
 const idBg = computed<string>(() => frostColor(post.post.post_id, 0));
 const rankBg = computed<string>(() =>
