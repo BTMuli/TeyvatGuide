@@ -46,7 +46,7 @@ type ClientCallback =
   string | Pick<TGApp.Plugins.JSBridge.Arg<unknown>, "callback" | "sessionId"> | undefined;
 
 class Client {
-  private listener: UnlistenFn | undefined;
+  private listener: Promise<UnlistenFn> | undefined;
   private openQueue: Promise<void> = Promise.resolve();
   private pendingOpen: { func: string; url: string; session: ClientSession } | undefined;
   private activeSession: ClientSession | undefined;
@@ -66,13 +66,13 @@ class Client {
   }
 
   /**
-   * 运行米游社客户端
-   * @since Beta v0.13.0
+   * 在当前窗口中初始化桥接监听，并合并并发初始化请求。
+   * @since Beta v0.14.2
    * @returns Promise<void>
    */
   async run(): Promise<void> {
     if (this.listener === undefined) {
-      this.listener = await event.listen<string>("post_mhy_client", async (arg: Event<string>) => {
+      this.listener = event.listen<string>("post_mhy_client", async (arg: Event<string>) => {
         try {
           await this.handleCallback(arg);
         } catch (error) {
@@ -81,8 +81,13 @@ class Client {
           await TGLogger.Warn("[TGClient][run] 米游社窗口已关闭，取消未完成的桥接回调", false);
         }
       });
-    } else {
-      console.warn("[TGClient][run] 监听器已存在");
+    }
+    const listener = this.listener;
+    try {
+      await listener;
+    } catch (error) {
+      if (this.listener === listener) this.listener = undefined;
+      throw error;
     }
   }
 
@@ -607,8 +612,8 @@ class Client {
   }
 
   /**
-   * 串行创建米游社客户端窗口
-   * @since Beta v0.14.1
+   * 在当前窗口完成桥接监听后，串行创建米游社客户端窗口。
+   * @since Beta v0.14.2
    * @param func - 功能名
    * @param url - 客户端地址
    * @param session - 与地址一同捕获的账号快照
@@ -617,6 +622,7 @@ class Client {
   private async openClient(func: string, url: string, session: ClientSession): Promise<void> {
     await TGLogger.Info(`[TGClient][open][${func}] ${url}`);
     try {
+      await this.run();
       this.activeSession = session;
       await core.invoke<void>("create_mhy_client", {
         func,
