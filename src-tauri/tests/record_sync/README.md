@@ -20,4 +20,10 @@ cargo test --locked --lib
 
 真实 WebDAV 验收不会由上述命令自动执行。运行前需按 `e2e.rs` 的隔离要求准备独立源库副本、私有工作目录与专用 WebDAV 配置，不能指向应用正在使用的数据库或生产同步目录。
 
-此目录的凭据测试在接触硬件前验证拒绝分支，不替代实体 TPM / Secure Enclave 的保存、重启、复用和忘记验收。Windows 的专用密钥按系统用户固定，不能仅靠临时凭据文件路径隔离真实硬件生命周期测试。
+凭据边界测试默认不访问系统凭据库。`system_vault_password_lifecycle` 默认忽略，需要在已登录的交互式 Windows/macOS 用户会话中显式执行：
+
+```sh
+cargo test --locked --lib sync::credentials::tests::system_vault_password_lifecycle -- --ignored --exact --test-threads=1
+```
+
+此用例为每次运行生成独立应用命名空间，只操作合成凭据并在退出时清理；验证系统凭据 API 往返、身份绑定、长度极值、命名空间隔离、忘记和重复保存。Windows 网络登录会话没有用户凭据库，不能用 SSH 网络进程代替交互式会话；macOS 需在目标签名和系统授权条件下实测。该用例不替代实际应用界面、进程/系统重启和双向同步验收。既有 `real_database_webdav_roundtrip` 仍默认 ignored。

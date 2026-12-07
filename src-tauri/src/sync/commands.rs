@@ -12,7 +12,6 @@ use super::webdav::{
   download_snapshot_with_source, upload_snapshot,
 };
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 use tauri::{Manager, Runtime, State, WebviewWindow, async_runtime, generate_handler, plugin};
 use tauri_plugin_sql::DbInstances;
 use tokio::sync::Mutex;
@@ -72,17 +71,13 @@ fn permits_sync(os: &str, window_label: &str, action: SyncAction) -> bool {
     }
 }
 
-/// 由后端解析密码存储的固定路径，不采信窗口传入的文件路径。
+/// 从可信应用配置选择系统凭据命名空间，不采信窗口传入的存储位置。
 /// @since Beta v0.14.2
-fn credential_path<R: Runtime>(window: &WebviewWindow<R>) -> Result<PathBuf, &'static str> {
-  window
-    .path()
-    .app_local_data_dir()
-    .map(|directory| directory.join(sync_credentials::FILE_NAME))
-    .map_err(|_| sync_credentials::STORAGE_UNAVAILABLE)
+fn credential_service<R: Runtime>(window: &WebviewWindow<R>) -> String {
+  window.app_handle().config().identifier.clone()
 }
 
-/// 操作系统密钥库和本机文件 I/O 不占用异步执行线程。
+/// 操作系统密钥库 I/O 不占用异步执行线程。
 /// @since Beta v0.14.2
 async fn credential_task<T: Send + 'static>(
   operation: impl FnOnce() -> Result<T, &'static str> + Send + 'static,
@@ -109,8 +104,8 @@ async fn credential_status<R: Runtime>(
   window: WebviewWindow<R>,
 ) -> Result<CredentialStatus, String> {
   check_credential_permission(&window)?;
-  let path = credential_path(&window)?;
-  credential_task(move || Ok(sync_credentials::status(&path))).await
+  let service = credential_service(&window);
+  credential_task(move || Ok(sync_credentials::status(&service))).await
 }
 
 /// 明确请求后才保存密码，和拉取、上传及忘记操作互斥。
@@ -125,25 +120,25 @@ async fn save_credential<R: Runtime>(
 ) -> Result<(), String> {
   let password = Zeroizing::new(password);
   check_credential_permission(&window)?;
-  let path = credential_path(&window)?;
+  let service = credential_service(&window);
   let guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
   credential_task(move || {
     let _guard = guard;
-    sync_credentials::save(&path, address, username, &password, unsafe_http)
+    sync_credentials::save(&service, address, username, &password, unsafe_http)
   })
   .await
 }
 
-/// 删除本机密码文件和专用硬件密钥；不访问 WebDAV 服务器。
+/// 删除本应用的系统凭据项；不访问 WebDAV 服务器。
 /// @since Beta v0.14.2
 #[tauri::command]
 async fn forget_credential<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
   check_credential_permission(&window)?;
-  let path = credential_path(&window)?;
+  let service = credential_service(&window);
   let guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
   credential_task(move || {
     let _guard = guard;
-    sync_credentials::forget(&path)
+    sync_credentials::forget(&service)
   })
   .await
 }
@@ -160,9 +155,9 @@ async fn resolve_password<R: Runtime>(
   if let Some(password) = password {
     return Ok(password);
   }
-  let path = credential_path(window)?;
+  let service = credential_service(window);
   let (address, username) = (address.to_owned(), username.to_owned());
-  credential_task(move || sync_credentials::load(&path, &address, &username, unsafe_http)).await
+  credential_task(move || sync_credentials::load(&service, &address, &username, unsafe_http)).await
 }
 
 /// Windows 和 macOS 主窗口发布；从连接预检到返回已验证的发布结果，整段操作互斥。

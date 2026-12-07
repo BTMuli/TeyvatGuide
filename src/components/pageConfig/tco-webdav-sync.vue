@@ -68,7 +68,7 @@
           variant="text"
           @click="forgetCredential"
         >
-          {{ pendingKeyCleanup ? "重试清理本机密钥" : "忘记本机密码" }}
+          忘记本机密码
         </v-btn>
       </div>
       <v-checkbox
@@ -365,11 +365,12 @@ type PublishOutcome = {
 };
 
 /**
- * 只包含后端的硬件可用性和凭据绑定信息，不包含密码。
+ * 只包含系统凭据状态和凭据绑定信息，不包含密码。
  * @since Beta v0.14.2
  */
 type SyncCredentialStatus = {
-  hardwareAvailable: boolean;
+  available: boolean;
+  maxPasswordBytes: number;
   hasSaved: boolean;
   saved: SyncEndpoint | null;
 };
@@ -390,7 +391,6 @@ const unsafeHttp = ref<boolean>(false);
 const busyOperation = ref<SyncOperation | "save" | "forget" | "check" | "adopt" | null>(null);
 const busy = computed<boolean>(() => busyOperation.value !== null);
 const credentialStatus = shallowRef<SyncCredentialStatus | null | undefined>(undefined);
-const pendingKeyCleanup = ref<boolean>(false);
 const publishText = ref<string>("");
 const publishedId = ref<string>("");
 const confirmationPending = ref<boolean>(false);
@@ -425,15 +425,18 @@ const canUseEndpoint = computed<boolean>(
   () =>
     syncSettings.value !== null && (syncSettings.value.protocol === "https:" || unsafeHttp.value),
 );
-const canOfferCredentialSave = computed<boolean>(
-  () => credentialStatus.value?.hardwareAvailable === true,
-);
-const canSaveCredential = computed<boolean>(
-  () => canOfferCredentialSave.value && canUseEndpoint.value && !!password.value,
-);
-const canForgetCredential = computed<boolean>(
-  () => pendingKeyCleanup.value || credentialStatus.value?.hasSaved === true,
-);
+const canOfferCredentialSave = computed<boolean>(() => credentialStatus.value?.available === true);
+const passwordBytes = computed<number>(() => new TextEncoder().encode(password.value).length);
+const canSaveCredential = computed<boolean>(() => {
+  const status = credentialStatus.value;
+  return (
+    status?.available === true &&
+    canUseEndpoint.value &&
+    passwordBytes.value > 0 &&
+    passwordBytes.value <= status.maxPasswordBytes
+  );
+});
+const canForgetCredential = computed<boolean>(() => credentialStatus.value?.hasSaved === true);
 const waitingForSavedPassword = computed<boolean>(
   () => !password.value && credentialStatus.value === undefined,
 );
@@ -441,7 +444,7 @@ const canUseSavedPassword = computed<boolean>(() => {
   const status = credentialStatus.value;
   const settings = syncSettings.value;
   return (
-    status?.hardwareAvailable === true &&
+    status?.available === true &&
     status.hasSaved &&
     canUseEndpoint.value &&
     status.saved !== null &&
@@ -452,8 +455,15 @@ const canUseSavedPassword = computed<boolean>(() => {
 const credentialHint = computed<string>(() => {
   const status = credentialStatus.value;
   if (status === undefined) return "正在查询本机密码状态…";
-  if (status === null) return "无法检查本机密码状态，可手动输入。";
-  if (!status.hardwareAvailable) return "本机硬件保护不可用，请手动输入密码。";
+  if (status === null) return "系统凭据库不可用，可手动输入密码。";
+  if (
+    status.available &&
+    status.maxPasswordBytes > 0 &&
+    passwordBytes.value > status.maxPasswordBytes
+  ) {
+    return `当前系统凭据库最多支持 ${status.maxPasswordBytes} 个 UTF-8 字节，可继续手动同步。`;
+  }
+  if (!status.available) return "系统凭据库不可用，可手动输入密码。";
   if (isHttp.value && !unsafeHttp.value) return "允许 HTTP 后才能保存或使用本机密码。";
   if (canUseSavedPassword.value) return "留空将尝试使用本机已保存的密码。";
   if (status.hasSaved) {
@@ -580,7 +590,6 @@ async function saveCredential(): Promise<void> {
       unsafeHttp: unsafeHttp.value,
     });
     saved = true;
-    pendingKeyCleanup.value = false;
     if (isCurrentEndpoint(panelAtStart, endpointAtStart)) password.value = "";
     if (endpointVersion === endpointAtStart) persistEndpoint(settings);
     if (isCurrentEndpoint(panelAtStart, endpointAtStart)) {
@@ -606,13 +615,8 @@ async function forgetCredential(): Promise<void> {
   busyOperation.value = "forget";
   try {
     await invoke<void>("plugin:record-sync|forget_credential");
-    pendingKeyCleanup.value = false;
     if (isCurrentPanel(version)) showSnackbar.success("已忘记本机保存的密码。");
   } catch (error) {
-    // 密码文件已删，但状态查询不一定能识别残留密钥。
-    if (typeof error === "string" && /^WEBDAV_CREDENTIAL_FORGET_KEY(?:：|$)/.test(error)) {
-      pendingKeyCleanup.value = true;
-    }
     if (isCurrentPanel(version)) {
       showSnackbar.error(describeFailure(error, "未能忘记本机密码，请重试。"));
     }
