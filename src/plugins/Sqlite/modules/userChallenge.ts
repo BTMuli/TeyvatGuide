@@ -1,6 +1,6 @@
 /**
  * 幽境危战模块
- * @since Beta v0.14.2
+ * @since Beta v0.12.0
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -32,8 +32,8 @@ const quarantineLogKeys = new Set<string>();
 const MaxQuarantineLogEntries = 100;
 
 /**
- * 转换危战数据，按既有本机时间格式保存 API 期次时间。
- * @since Beta v0.14.2
+ * 将通过 api 获取到的数据转换为数据库中的数据
+ * @since Beta v0.8.0
  * @param data - 挑战数据
  * @returns 转换后的数据
  */
