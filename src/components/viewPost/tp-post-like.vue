@@ -65,7 +65,12 @@
             @error="markIconFailed(item.tag_url)"
           />
           <v-icon v-else aria-hidden="true" icon="mdi-thumb-up-outline" size="32" />
-          <span>{{ item.name }}</span>
+          <span class="post-like-option-label">
+            <span>{{ item.name }}</span>
+            <span v-if="hasUpvoteCounts" class="post-like-option-count">
+              {{ fmtUtil.num(upvoteCount(item.id)) }}
+            </span>
+          </span>
         </button>
       </div>
     </v-menu>
@@ -92,6 +97,8 @@ type PostLikeProps = {
   gameId?: number | string;
   /** 未提供时，仅在普通模式首次点击时查询当前账号的点赞状态。 */
   upvoteType?: TGApp.BBS.Upvote.TypeId;
+  /** 各点赞类型的数量，用于点赞菜单展示。 */
+  upvoteStats?: Array<TGApp.BBS.Post.StatUpvote>;
   disabled?: boolean;
   icon?: string;
   iconSize?: number;
@@ -111,12 +118,14 @@ const menuOpen = ref<boolean>(false);
 const accountChanged = ref<boolean>(false);
 const failedIcons = ref<Array<string>>([]);
 const confirmed = shallowRef<TGApp.BBS.Upvote.Change>();
+const countsByType = shallowRef<Record<string, number>>({});
 const types = computed<Array<TGApp.BBS.Upvote.Item>>(() => getPostUpvoteTypes(props.gameId));
 const currentType = computed<string>(() =>
   String(confirmed.value?.upvoteType ?? (accountChanged.value ? 0 : (props.upvoteType ?? 0))),
 );
 const isLiked = computed<boolean>(() => Number(currentType.value) > 0);
 const likeCount = computed<number>(() => confirmed.value?.count ?? props.count);
+const hasUpvoteCounts = computed<boolean>(() => Object.keys(countsByType.value).length > 0);
 const unavailable = computed<boolean>(() => incognito.value || props.disabled || pending.value);
 const selectedIcon = computed<string>(() => {
   if (!isLiked.value) return "";
@@ -149,11 +158,45 @@ watch(
   },
   { flush: "sync" },
 );
+watch(
+  [() => props.postId, () => props.upvoteStats],
+  () => {
+    countsByType.value = readUpvoteCounts(props.upvoteStats);
+  },
+  { immediate: true },
+);
 watch(menuOpen, (open) => {
   if (open) void ensurePostUpvoteTypes();
 });
 onMounted(() => void ensurePostUpvoteTypes());
 onScopeDispose(() => version++);
+
+function readUpvoteCounts(stats?: Array<TGApp.BBS.Post.StatUpvote>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const stat of stats ?? []) {
+    counts[String(stat.upvote_type)] = Math.max(0, stat.upvote_cnt);
+  }
+  return counts;
+}
+
+function upvoteCount(type: TGApp.BBS.Upvote.TypeId): number {
+  return countsByType.value[String(type)] ?? 0;
+}
+
+function updateUpvoteCounts(prevType: string, nextType: string): void {
+  if (!hasUpvoteCounts.value) return;
+  const counts = { ...countsByType.value };
+  if (prevType !== "0") counts[prevType] = Math.max(0, (counts[prevType] ?? 0) - 1);
+  if (nextType !== "0") counts[nextType] = (counts[nextType] ?? 0) + 1;
+  countsByType.value = counts;
+}
+
+function snapshotUpvoteStats(): Array<TGApp.BBS.Post.StatUpvote> {
+  return Object.entries(countsByType.value).map(([type, count]) => ({
+    upvote_type: type,
+    upvote_cnt: count,
+  }));
+}
 
 function iconSource(item: TGApp.BBS.Upvote.Item): string {
   return failedIcons.value.includes(item.tag_url) ? "" : item.tag_url;
@@ -207,16 +250,19 @@ async function selectType(upvoteType: TGApp.BBS.Upvote.TypeId): Promise<void> {
       confirmed.value = { upvoteType: currentUpvoteType, count: currentCount };
     }
     const wasLiked = isLiked.value;
-    const cancel = currentType.value === String(upvoteType);
+    const prevType = currentType.value;
+    const cancel = prevType === String(upvoteType);
     const count = likeCount.value;
     const resp = await apiHubReq.post.like(postId, signCookie, cancel, upvoteType);
     if (!isCurrent()) return;
     if (resp.retcode !== 0) throw new Error(`[${resp.retcode}] ${resp.message}`);
     const nextType = String(resp.data.current_upvote_type);
     const nowLiked = Number(nextType) > 0;
+    updateUpvoteCounts(prevType, nextType);
     confirmed.value = {
       upvoteType: nextType,
       count: Math.max(0, count + Number(nowLiked) - Number(wasLiked)),
+      upvoteStats: hasUpvoteCounts.value ? snapshotUpvoteStats() : undefined,
     };
     accountChanged.value = false;
     emits("changed", confirmed.value);
@@ -280,11 +326,11 @@ async function selectType(upvoteType: TGApp.BBS.Upvote.TypeId): Promise<void> {
 }
 
 .post-like-option {
-  min-width: 52px;
   flex-direction: column;
   flex-shrink: 0;
   padding: 8px;
   border-radius: 8px;
+  background: var(--box-bg-4);
   font: inherit;
   font-size: 12px;
   gap: 4px;
@@ -297,8 +343,27 @@ async function selectType(upvoteType: TGApp.BBS.Upvote.TypeId): Promise<void> {
 
   &:hover:not(:disabled),
   &.post-like-option--active {
-    background: var(--box-bg-4);
+    background: var(--box-bg-3);
     color: var(--tgc-od-red);
   }
+}
+
+.post-like-option-label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.post-like-option-count {
+  color: inherit;
+  font-size: 11px;
+  line-height: 12px;
+  opacity: 0.8;
+}
+
+.post-like-option--active .post-like-option-count,
+.post-like-option:hover:not(:disabled) .post-like-option-count {
+  opacity: 1;
 }
 </style>

@@ -60,6 +60,7 @@
             :gameId="postData.post.game_id"
             :iconSize="16"
             :postId="postData.post.post_id"
+            :upvoteStats="postData.stat?.post_upvote_stat"
             :upvoteType="postData.self_operation?.upvote_type"
             class="mpm-item"
             @changed="handleLikeChanged"
@@ -145,6 +146,7 @@
         :gameId="postData.post.game_id"
         :iconSize="16"
         :postId="postData.post.post_id"
+        :upvoteStats="postData.stat?.post_upvote_stat"
         :upvoteType="postData.self_operation?.upvote_type"
         class="mpm-item"
         @changed="handleLikeChanged"
@@ -573,7 +575,10 @@ async function tryCollect(): Promise<void> {
 function handleLikeChanged(state: TGApp.BBS.Upvote.Change): void {
   const currentPost = postData.value;
   if (!currentPost) return;
-  if (currentPost.stat) currentPost.stat.like_num = state.count;
+  if (currentPost.stat) {
+    currentPost.stat.like_num = state.count;
+    if (state.upvoteStats) currentPost.stat.post_upvote_stat = state.upvoteStats;
+  }
   if (currentPost.self_operation) {
     currentPost.self_operation.upvote_type = state.upvoteType;
   } else {

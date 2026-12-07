@@ -136,6 +136,7 @@
             :gameId="props.post.post.game_id"
             :iconSize="12"
             :postId="props.post.post.post_id"
+            :upvoteStats="props.post.stat?.post_upvote_stat"
             :upvoteType="props.post.self_operation?.upvote_type"
             class="tpc-info-item"
             icon="mdi-thumb-up"

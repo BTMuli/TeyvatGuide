@@ -90,6 +90,7 @@
               :count="metric.value"
               :gameId
               :postId="post.post.post_id"
+              :upvoteStats="post.stat?.post_upvote_stat"
               :upvoteType="post.self_operation?.upvote_type"
             />
             <template v-else>

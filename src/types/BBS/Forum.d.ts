@@ -112,10 +112,15 @@ declare namespace TGApp.BBS.Forum {
         })
       | null;
     /** 帖子互动统计 */
-    stat: Pick<
-      TGApp.BBS.Post.Stat,
-      "view_num" | "like_num" | "reply_num" | "bookmark_num" | "forward_num"
-    > | null;
+    stat:
+      | (Pick<
+          TGApp.BBS.Post.Stat,
+          "view_num" | "like_num" | "reply_num" | "bookmark_num" | "forward_num"
+        > & {
+          /** 各点赞类型的数量；响应可能省略该字段 */
+          post_upvote_stat?: Array<TGApp.BBS.Post.StatUpvote>;
+        })
+      | null;
   };
 
   /**

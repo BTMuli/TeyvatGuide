@@ -49,5 +49,7 @@ declare namespace TGApp.BBS.Upvote {
     upvoteType: TypeId;
     /** 当前点赞数量 */
     count: number;
+    /** 各点赞类型的最新数量，未查询统计时不提供 */
+    upvoteStats?: Array<TGApp.BBS.Post.StatUpvote>;
   };
 }
