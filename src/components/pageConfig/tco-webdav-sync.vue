@@ -14,9 +14,7 @@
 
     <div class="sync-content">
       <p class="sync-description">
-        <span v-if="syncAvailable">
-          上传本机的原神祈愿、深渊、剧诗与危战记录，不含颂愿或登录信息。
-        </span>
+        上传本机的原神祈愿、深渊、剧诗与危战记录，不含颂愿或登录信息。
         普通拉取只导入本机缺少的祈愿与高难记录，不覆盖冲突，也不同步删除。
       </p>
       <v-text-field
@@ -198,14 +196,13 @@
       <v-btn
         :disabled="busy || waitingForSavedPassword"
         :loading="busyOperation === 'pull'"
-        :variant="syncAvailable ? 'outlined' : 'flat'"
+        variant="outlined"
         type="button"
         @click="sync('pull')"
       >
         拉取记录
       </v-btn>
       <v-btn
-        v-if="syncAvailable"
         :disabled="busy || waitingForSavedPassword"
         :loading="busyOperation === 'publish'"
         type="button"
@@ -225,7 +222,6 @@ import showSnackbar from "@comp/func/snackbar.js";
 import TGSqlite from "@Sql/index.js";
 import useAppStore from "@store/app.js";
 import { invoke } from "@tauri-apps/api/core";
-import { platform } from "@tauri-apps/plugin-os";
 import { maskUidTail } from "@utils/display/TGUid.js";
 import { computed, ref, shallowRef, useId, watch } from "vue";
 
@@ -381,7 +377,6 @@ const HistoryIdLabel = "历史快照 ID（仅拉取，可选）";
 const visible = defineModel<boolean>({ default: false });
 const titleId = useId();
 const conflictDetailsId = useId();
-const syncAvailable = computed<boolean>(() => ["windows", "macos"].includes(platform()));
 const appStore = useAppStore();
 const address = ref<string>(localStorage.getItem(AddressKey) ?? "");
 const username = ref<string>(localStorage.getItem(UsernameKey) ?? "");
@@ -400,7 +395,7 @@ const selectedAdoptionTypes = ref<Array<SyncChallengeTable>>([]);
 const conflictsExpanded = ref<boolean>(false);
 const adoptionOptions = computed<Array<SyncAdoptionOption>>(() => {
   const stats = pullStats.value;
-  if (!syncAvailable.value || stats === null) return [];
+  if (stats === null) return [];
   const options: Array<{ table: SyncChallengeTable; conflicts: number }> = [
     { table: "SpiralAbyss", conflicts: stats.spiralAbyss.conflicts },
     { table: "RoleCombat", conflicts: stats.roleCombat.conflicts },
@@ -736,7 +731,7 @@ function showPublishOutcome(outcome: PublishOutcome): void {
 }
 
 async function checkPublish(): Promise<void> {
-  if (!visible.value || !syncAvailable.value || busy.value || waitingForSavedPassword.value) return;
+  if (!visible.value || busy.value || waitingForSavedPassword.value) return;
   const snapshotId = publishedId.value;
   if (!snapshotId || !confirmationPending.value) return;
   const connection = getSyncConnection();
@@ -770,7 +765,7 @@ async function checkPublish(): Promise<void> {
  * @since Beta v0.14.2
  */
 async function adoptConflicts(): Promise<void> {
-  if (!visible.value || busy.value || waitingForSavedPassword.value || !syncAvailable.value) return;
+  if (!visible.value || busy.value || waitingForSavedPassword.value) return;
   const stats = pullStats.value;
   if (stats === null) return;
   const selected = adoptionOptions.value.filter((option) =>
@@ -834,7 +829,7 @@ async function adoptConflicts(): Promise<void> {
  * @param operation - 同步操作方向
  */
 async function sync(operation: SyncOperation): Promise<void> {
-  if (!visible.value || busy.value || waitingForSavedPassword.value || !syncAvailable.value) {
+  if (!visible.value || busy.value || waitingForSavedPassword.value) {
     return;
   }
   const connection = getSyncConnection();

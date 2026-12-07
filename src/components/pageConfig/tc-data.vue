@@ -23,7 +23,6 @@
       </template>
     </TcConfigItem>
     <TcConfigItem
-      v-if="syncAvailable"
       subtitle="通过 WebDAV 上传或拉取祈愿与高难记录"
       title="跨设备同步"
       icon="mdi-cloud-sync-outline"
@@ -122,7 +121,7 @@
   <TcoDeviceInfo v-model="showDeviceEditor" />
   <TcoHutaoImport v-model="showHutaoImport" />
   <TcoCacheSetting v-model="showCacheSettings" @cache-size-changed="cacheSize = $event" />
-  <TcoWebdavSync v-if="syncAvailable" v-model="showSync" />
+  <TcoWebdavSync v-model="showSync" />
 </template>
 <script lang="ts" setup>
 import showDialog from "@comp/func/dialog.js";
@@ -174,7 +173,6 @@ const displayedDeviceFp = computed<string>(() =>
 const showDeviceEditor = ref<boolean>(false);
 const showHutaoImport = ref<boolean>(false);
 const showCacheSettings = ref<boolean>(false);
-const syncAvailable = computed<boolean>(() => ["windows", "macos"].includes(platform()));
 const showSync = ref<boolean>(false);
 
 function getDisplayedDeviceValue(value: string): string {
