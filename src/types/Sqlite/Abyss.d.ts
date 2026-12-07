@@ -121,7 +121,7 @@ declare namespace TGApp.Sqlite.Abyss {
     id: number;
     /** 值 */
     value: number;
-    /** 星级 */
+    /** 星级；历史排行或胡桃导入可省略，展示时按角色 ID 查询静态资料 */
     star?: number;
   };
 
