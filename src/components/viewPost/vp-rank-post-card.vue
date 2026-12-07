@@ -88,6 +88,7 @@
             <TpPostLike
               v-if="metric.label === '点赞'"
               :count="metric.value"
+              :liked="isLiked"
               :postId="post.post.post_id"
             />
             <template v-else>
@@ -143,6 +144,10 @@ const imageFailed = ref<boolean>(false);
 const shareDate = ref<string>("");
 const sharing = ref<boolean>(false);
 const title = computed<string>(() => post.post.subject || "无标题帖子");
+const isLiked = computed<boolean | undefined>(() => {
+  const upvoteType = post.self_operation?.upvote_type;
+  return upvoteType === undefined ? undefined : upvoteType > 0;
+});
 const canOpenAuthor = computed<boolean>(() => /^[1-9]\d*$/.test(post.user?.uid ?? ""));
 const idBg = computed<string>(() => frostColor(post.post.post_id, 0));
 const rankBg = computed<string>(() =>

@@ -22,6 +22,10 @@
           },
           "cover": { "anyOf": [{ "$ref": "#/definitions/image" }, { "type": "null" }] },
           "image_list": { "type": "array", "items": { "$ref": "#/definitions/image" } },
+          "self_operation": {
+            "type": ["object", "null"],
+            "properties": { "upvote_type": { "type": "number" } }
+          },
           "user": {
             "type": ["object", "null"],
             "required": ["uid", "nickname", "avatar_url", "pendant", "introduce"],

@@ -176,8 +176,10 @@ import VpOverlayImage from "@comp/viewPost/vp-overlay-image.vue";
 import VpOverlayUser from "@comp/viewPost/vp-overlay-user.vue";
 import VpRankPostCard from "@comp/viewPost/vp-rank-post-card.vue";
 import forumRankReq from "@req/forumRankReq.js";
+import useAppStore from "@store/app.js";
 import useBBSStore from "@store/bbs.js";
 import useCommunityBrowsingStore from "@store/communityBrowsing.js";
+import useUserStore from "@store/user.js";
 import { getImageRankOptions, getRankCoverRatio } from "@utils/bbs/forumRank.js";
 import { getRankMasonryTimings } from "@utils/bbs/forumRankMasonry.js";
 import type { MasonryItem } from "@utils/bbs/forumRankMasonry.js";
@@ -209,6 +211,11 @@ const bbsStore = useBBSStore();
 const browsingStore = useCommunityBrowsingStore();
 const { forumList, gameList } = storeToRefs(bbsStore);
 const { forumByGid, rankPeriod, recentGid } = storeToRefs(browsingStore);
+const { incognito } = storeToRefs(useAppStore());
+const { cookie } = storeToRefs(useUserStore());
+const reqCk = computed<TGApp.App.Account.Cookie | undefined>(() =>
+  incognito.value ? undefined : cookie.value,
+);
 
 const gid = computed<number>(() => Number(route.params.gid) || 0);
 const forumId = computed<number>(() => Number(route.params.forum) || 0);
@@ -293,7 +300,7 @@ onScopeDispose(() => {
   request?.abort();
 });
 
-watch([gid, forumId, period], () => {
+watch([gid, forumId, period, reqCk], () => {
   showUser.value = false;
   showImage.value = false;
   if (period.value !== undefined) {
@@ -391,7 +398,7 @@ async function loadPosts(cursor: string = "0"): Promise<void> {
     nextCursor.value = undefined;
   }
   try {
-    const resp = await forumRankReq.imagePosts(forumId.value, type, cursor, signal);
+    const resp = await forumRankReq.imagePosts(forumId.value, type, cursor, signal, reqCk.value);
     if (signal.aborted) return;
     if (resp.retcode !== 0) throw new Error(`[${resp.retcode}] ${resp.message}`);
     const { list, is_last, last_id } = resp.data;
