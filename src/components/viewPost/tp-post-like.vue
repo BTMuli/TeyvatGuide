@@ -24,7 +24,7 @@
           :title="actionLabel"
           class="post-like tg-icon-button"
           type="button"
-          @click.stop="selectType('1')"
+          @click.stop="toggleLike"
         >
           <img
             v-if="selectedIcon"
@@ -134,8 +134,7 @@ const selectedIcon = computed<string>(() => {
 });
 const actionLabel = computed<string>(() => {
   if (incognito.value) return "无痕模式下无法点赞";
-  if (currentType.value === "1") return "取消点赞";
-  return isLiked.value ? "改为普通点赞" : "点赞";
+  return isLiked.value ? "取消点赞" : "点赞";
 });
 let version = 0;
 
@@ -206,7 +205,18 @@ function markIconFailed(url: string): void {
   if (!failedIcons.value.includes(url)) failedIcons.value.push(url);
 }
 
-async function selectType(upvoteType: TGApp.BBS.Upvote.TypeId): Promise<void> {
+function toggleLike(): void {
+  if (isLiked.value) {
+    void selectType(currentType.value, true);
+    return;
+  }
+  void selectType("1");
+}
+
+async function selectType(
+  upvoteType: TGApp.BBS.Upvote.TypeId,
+  forceCancel: boolean = false,
+): Promise<void> {
   if (unavailable.value) return;
   const accountCookie = cookie.value;
   if (!accountCookie) {
@@ -251,12 +261,14 @@ async function selectType(upvoteType: TGApp.BBS.Upvote.TypeId): Promise<void> {
     }
     const wasLiked = isLiked.value;
     const prevType = currentType.value;
-    const cancel = prevType === String(upvoteType);
+    const cancel = forceCancel || prevType === String(upvoteType);
+    const requestType = cancel ? prevType : upvoteType;
     const count = likeCount.value;
-    const resp = await apiHubReq.post.like(postId, signCookie, cancel, upvoteType);
+    const resp = await apiHubReq.post.like(postId, signCookie, cancel, requestType);
     if (!isCurrent()) return;
     if (resp.retcode !== 0) throw new Error(`[${resp.retcode}] ${resp.message}`);
-    const nextType = String(resp.data.current_upvote_type);
+    // 取消点赞时接口仍会回传被取消的类型，结果状态应由 cancel 决定。
+    const nextType = cancel ? "0" : String(resp.data.current_upvote_type);
     const nowLiked = Number(nextType) > 0;
     updateUpvoteCounts(prevType, nextType);
     confirmed.value = {

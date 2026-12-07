@@ -151,6 +151,7 @@
           {{ fmtUtil.num(post.stat.reply_num) }}
         </span>
         <TpPostLike
+          class="cp-post-like"
           :count="post.stat.like_num"
           :disabled="selectable"
           :gameId="post.post.game_id"
@@ -635,11 +636,18 @@ function handleCardClick(event: MouseEvent): void {
 }
 
 .cp-post-actions {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-shrink: 0;
   align-items: center;
   margin-left: auto;
   gap: 8px;
+}
+
+.cp-post-like {
+  position: relative;
+  z-index: 2;
 }
 
 @media (prefers-reduced-motion: reduce) {
