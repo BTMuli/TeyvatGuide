@@ -7,9 +7,7 @@
         :src="`/icon/combat/${getIcon()}.webp`"
         alt="combat"
       />
-      <span v-if="props.round.is_tarot" class="main">
-        圣牌挑战·{{ props.round.tarot_serial_no }}
-      </span>
+      <span v-if="isTarotRound()" class="main">圣牌挑战·{{ props.round.tarot_serial_no }}</span>
       <span v-else class="main">第{{ props.round.round_id }}幕</span>
       <span class="sub">{{ fmtUtil.dateTime(Number(props.round.finish_time) * 1000) }}</span>
     </div>
@@ -35,8 +33,12 @@ import TucAeBox from "./tuc-ae-box.vue";
 import TucBuffBox from "./tuc-buff-box.vue";
 import TucCardBox from "./tuc-card-box.vue";
 
+/**
+ * 剧诗单幕的持久化记录展示参数。
+ * @since Beta v0.14.2
+ */
 type TucRoundProps = {
-  round: TGApp.Game.Combat.RoundData;
+  round: TGApp.Sqlite.Combat.StoredRound;
   uid: string;
   id: number;
   anchorId?: string;
@@ -46,7 +48,11 @@ const showInfo = ref<boolean>(false);
 const tucrRef = useTemplateRef<HTMLDivElement>("tucrEl");
 
 function getIcon(): string {
-  return `${props.round.is_tarot ? "tarot" : "star"}_${props.round.is_get_medal ? "1" : "0"}`;
+  return `${isTarotRound() ? "tarot" : "star"}_${props.round.is_get_medal ? "1" : "0"}`;
+}
+
+function isTarotRound(): boolean {
+  return props.round.is_tarot === true && props.round.tarot_serial_no !== undefined;
 }
 
 async function shareRound(): Promise<void> {

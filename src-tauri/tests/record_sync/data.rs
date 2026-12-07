@@ -123,7 +123,7 @@ fn count_wire_nodes(wire: &str) -> (Value, usize) {
   (root, nodes)
 }
 
-/// 生产导出路径使用独立节点与行数预算，并保留规范化后的记录值。
+/// 生产导出路径使用独立节点与行数预算，并保留可证明等价的记录值。
 /// @since Beta v0.14.2
 #[test]
 fn constructed_snapshot_matches_wire_validation_and_budgets() {
@@ -149,7 +149,7 @@ fn constructed_snapshot_matches_wire_validation_and_budgets() {
   });
 }
 
-/// 规范化会补缺并投影掉本机扩展；预算以规范化后的 wire 计，源库原值不变。
+/// 导出只投影掉本机扩展；缺失业务字段不因预算核对而补入，源库原值不变。
 /// @since Beta v0.14.2
 #[test]
 fn production_export_budget_counts_normalized_wire_without_rewriting_source() {
@@ -158,7 +158,7 @@ fn production_export_budget_counts_normalized_wire_without_rewriting_source() {
       let db = pool().await;
       let mut legacy = challenge("123456789", 1, "规范化期次");
       let mut single = parse_nested(&legacy["single"]).unwrap();
-      single.as_object_mut().unwrap().remove("best");
+      single["best"]["icon"] = json!("https://unlisted.example/art.png?key=LOCAL_IMAGE_SENTINEL");
       if remove_extra {
         single["PRIVATE_LOCAL_OBJECT"] = json!({"nested":[1,2,3]});
       }
@@ -172,12 +172,13 @@ fn production_export_budget_counts_normalized_wire_without_rewriting_source() {
       let normalized: Value =
         serde_json::from_str(root["tables"]["HardChallenge"][0]["single"].as_str().unwrap())
           .unwrap();
-      assert_eq!(normalized["best"], Value::Null);
+      assert_eq!(normalized["best"]["icon"], json!(IMAGE_PLACEHOLDER));
+      assert!(!exported.contains("LOCAL_IMAGE_SENTINEL"));
       assert!(normalized.get("PRIVATE_LOCAL_OBJECT").is_none());
       if remove_extra {
         assert!(normalized_nodes < raw_nodes);
       } else {
-        assert_eq!(normalized_nodes, raw_nodes + 1);
+        assert_eq!(normalized_nodes, raw_nodes);
       }
       assert_eq!(
         export_from_pool_with_limits(&db, normalized_nodes - 1, 1).await.unwrap_err(),
@@ -193,7 +194,7 @@ fn production_export_budget_counts_normalized_wire_without_rewriting_source() {
   });
 }
 
-/// 单次有界读取及规范化后的字段膨胀都保留 SYNC_LIMIT，且不改写原库。
+/// 单次有界读取仍保留 SYNC_LIMIT；等价编码投影后的字段膨胀仍被拒绝且不改写原库。
 /// @since Beta v0.14.2
 #[test]
 fn production_export_enforces_field_limit_before_and_after_normalization() {
@@ -214,7 +215,7 @@ fn production_export_enforces_field_limit_before_and_after_normalization() {
     let normalized_db = pool().await;
     let mut row = challenge("123456789", 1, "字段边界");
     let mut single = parse_nested(&row["single"]).unwrap();
-    single.as_object_mut().unwrap().remove("best");
+    single["challenge"][0]["best_avatar"][0]["dps"] = json!(1234567);
     single["challenge"][0]["name"] = json!("");
     let remaining = MAX_FIELD_BYTES - single.to_string().len();
     single["challenge"][0]["name"] = json!("x".repeat(remaining));
@@ -222,9 +223,37 @@ fn production_export_enforces_field_limit_before_and_after_normalization() {
     assert_eq!(raw.len(), MAX_FIELD_BYTES);
     row["single"] = json!(raw);
     seed_legacy_local(&normalized_db, &TABLES[3], &row).await;
-    // 补入缺失的 best:null 会使规范化后的列超过上限；仍须先按字段限额拒绝。
+    // 数字 DPS 转为等价文本会增加引号；规范化后的字段仍须拒绝超限。
     assert_eq!(export_from_pool(&normalized_db).await.unwrap_err(), LIMIT);
     assert_legacy_retained(&normalized_db, &TABLES[3], &row).await;
+  });
+}
+
+/// 缺失危战最佳项不是可兼容形状；导出、导入和采用都在写库前拒绝且不补空值。
+/// @since Beta v0.14.2
+#[test]
+fn missing_challenge_best_is_rejected_without_database_change() {
+  tauri::async_runtime::block_on(async {
+    let db = pool().await;
+    let mut row = challenge("123456789", 1, "缺失最佳项");
+    let mut single = parse_nested(&row["single"]).unwrap();
+    single.as_object_mut().unwrap().remove("best");
+    row["single"] = json!(single.to_string());
+    seed_legacy_local(&db, &TABLES[3], &row).await;
+    let payload = snapshot(vec![], vec![], vec![], vec![row.clone()]);
+    let expected_error = validate_snapshot(&payload).unwrap_err();
+    assert!(expected_error.starts_with("SYNC_INVALID：HardChallenge.single.best"));
+
+    let instances = DbInstances::default();
+    instances.0.write().await.insert(DATABASE_URL.into(), DbPool::Sqlite(db.clone()));
+    let import_error = import_sync_snapshot_internal(&instances, &payload).await.err().unwrap();
+    assert_eq!(import_error, expected_error);
+    let expected = BTreeMap::from([(SyncChallengeTable::HardChallenge, "0".repeat(64))]);
+    let adopt_error =
+      adopt_sync_snapshot_internal(&instances, &payload, &expected).await.err().unwrap();
+    assert_eq!(adopt_error, expected_error);
+    assert_eq!(export_from_pool(&db).await.unwrap_err(), expected_error);
+    assert_legacy_retained(&db, &TABLES[3], &row).await;
   });
 }
 
@@ -470,7 +499,7 @@ fn adoption_preserves_extensions_and_lineup_without_merging_details() {
   });
 }
 
-/// 规范化本机缺省剧诗摘要后只报告真实标量差异；采用保留本机外链并完整接收远端详情。
+/// 缺省摘要与显式 null 仍是详情差异；采用保留本机外链并完整接收远端详情。
 /// @since Beta v0.14.2
 #[test]
 fn role_combat_normalized_comparison_and_adoption_preserve_local_lineup() {
@@ -498,13 +527,18 @@ fn role_combat_normalized_comparison_and_adoption_preserve_local_lineup() {
     let incoming = snapshot(vec![], vec![], vec![remote.clone()], vec![]);
     let rows = validate_snapshot(&incoming).unwrap();
     let rows_before = rows.clone();
+    let local_before_detail = parse_nested(&local_detail_before).unwrap();
+    assert!(local_before_detail["fight_statisic"].get("max_defeat_avatar").is_none());
+    let remote_detail = parse_nested(&remote["detail"]).unwrap();
+    assert!(remote_detail["fight_statisic"].get("max_defeat_avatar").is_some_and(Value::is_null));
     let preview = import_into_pool(&db, &rows).await.unwrap();
     let preview_json = serde_json::to_value(&preview).unwrap();
     assert_eq!(preview.role_combat.conflicts, 1);
     assert_eq!(
       preview_json["conflictDetails"][0]["changes"],
       json!([
-        {"field":"hasDetailData","values":{"local":true,"snapshot":false}}
+        {"field":"hasDetailData","values":{"local":true,"snapshot":false}},
+        {"field":"detail"}
       ])
     );
     let local_after_preview: (i64, String) =
@@ -524,17 +558,18 @@ fn role_combat_normalized_comparison_and_adoption_preserve_local_lineup() {
     let adopted = adopt_from_pool(&db, &incoming, &expected).await.unwrap();
     assert_eq!(adopted.role_combat.adopted, 1);
     assert_eq!(adopted.role_combat.conflicts, 0);
-    let (_, stored_detail): (i64, String) =
+    let (stored_has_detail_data, stored_detail): (i64, String) =
       sqlx::query_as("SELECT hasDetailData, detail FROM main.RoleCombat WHERE uid=$1 AND id=$2")
         .bind(uid)
         .bind(1_i64)
         .fetch_one(&db)
         .await
         .unwrap();
+    assert_eq!(stored_has_detail_data, 0);
     let mut expected_detail = parse_nested(&remote["detail"]).unwrap();
     expected_detail["lineup_link"] = json!(link);
     assert_eq!(serde_json::from_str::<Value>(&stored_detail).unwrap(), expected_detail);
-    assert!(expected_detail["fight_statisic"].get("max_defeat_avatar").is_some());
+    assert!(expected_detail["fight_statisic"].get("max_defeat_avatar").is_some_and(Value::is_null));
 
     let repeated = import_into_pool(&db, &rows).await.unwrap();
     assert_eq!(repeated.role_combat.identical, 1);
@@ -2120,7 +2155,7 @@ fn fractional_challenge_sync_preserves_seconds_when_projecting_json() {
     let source = pool().await;
     let target = pool().await;
     let mut row = challenge("123456789", 1, "一期");
-    let seconds = "1.5777777777770001";
+    let seconds = "24.5";
     let mode = row["single"].as_str().unwrap().replacen(
       "\"second\":12",
       &format!("\"second\":{seconds}"),
@@ -2821,7 +2856,7 @@ fn legacy_local_abyss_without_monster_icons_roundtrips() {
   });
 }
 
-/// 缺日历字段的剧诗保留原绝对时间；现有日历字段仍原样保留。
+/// 缺日历字段的剧诗保持缺失；时间数字只转换为等价文本，现有日期仍原样保留。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_local_combat_round_without_calendar_date_roundtrips() {
@@ -2834,8 +2869,6 @@ fn legacy_local_combat_round_without_calendar_date_roundtrips() {
     detail["rounds_data"].as_array_mut().unwrap().push(json!(round));
     legacy["detail"] = json!(detail.to_string());
     detail["rounds_data"][1]["finish_time"] = json!("1709251199");
-    detail["rounds_data"][1]["finish_date_time"] =
-      json!({"year":2024,"month":2,"day":29,"hour":23,"minute":59,"second":59});
     let mut expected = legacy.clone();
     expected["detail"] = json!(detail.to_string());
     assert_legacy_roundtrip(2, &legacy, &expected).await;
@@ -2863,6 +2896,23 @@ fn legacy_local_combat_invalid_finish_date_still_blocks_export() {
       assert!(error.starts_with("SYNC_INVALID：RoleCombat.detail"));
       assert_legacy_retained(&source, &TABLES[2], &row).await;
     }
+  });
+}
+
+/// 已有日历字段继续按原数字文本和日期范围校验，不额外要求 UTC 可转换。
+/// @since Beta v0.14.2
+#[test]
+fn legacy_local_combat_existing_date_keeps_timestamp_range() {
+  tauri::async_runtime::block_on(async {
+    let source = pool().await;
+    let mut row = combat("123456789", 1);
+    let mut detail = parse_nested(&row["detail"]).unwrap();
+    detail["rounds_data"][0]["finish_time"] = json!("253402300800");
+    row["detail"] = json!(detail.to_string());
+    seed_legacy_local(&source, &TABLES[2], &row).await;
+    let exported = export_from_pool(&source).await.unwrap();
+    assert!(validate_snapshot(&exported).is_ok());
+    assert_legacy_retained(&source, &TABLES[2], &row).await;
   });
 }
 
@@ -2919,28 +2969,41 @@ fn legacy_local_combat_round_avatars_without_image_roundtrip() {
   tauri::async_runtime::block_on(assert_combat_avatar_image_roundtrip("/rounds_data/0/avatars"));
 }
 
-/// 只有派生日期不同不构成冲突；同键记录的实际通关时间变化仍构成冲突。
+/// 日期缺失与显式日期是不同业务形状；双方都缺失或显式日期相同才判为相同。
 /// @since Beta v0.14.2
 #[test]
-fn legacy_local_combat_derived_date_is_not_a_business_conflict() {
+fn legacy_local_combat_date_presence_is_significant() {
   tauri::async_runtime::block_on(async {
     let target = pool().await;
     let original = combat("123456789", 1);
     seed_legacy_local(&target, &TABLES[2], &original).await;
-    let mut row = original.clone();
-    let mut detail = parse_nested(&row["detail"]).unwrap();
-    detail["rounds_data"][0]["finish_date_time"] =
-      json!({"year":2026,"month":1,"day":1,"hour":15,"minute":6,"second":40});
-    row["detail"] = json!(detail.to_string());
-    let records = validate_snapshot(&snapshot(vec![], vec![], vec![row.clone()], vec![])).unwrap();
+    let records =
+      validate_snapshot(&snapshot(vec![], vec![], vec![original.clone()], vec![])).unwrap();
     let stats = import_into_pool(&target, &records).await.unwrap();
     assert_eq!((stats.role_combat.identical, stats.role_combat.conflicts), (1, 0));
 
-    detail["rounds_data"][0]["finish_time"] = json!("1767280001");
-    row["detail"] = json!(detail.to_string());
-    let records = validate_snapshot(&snapshot(vec![], vec![], vec![row], vec![])).unwrap();
+    let mut different = original.clone();
+    let mut detail = parse_nested(&different["detail"]).unwrap();
+    detail["rounds_data"][0]["finish_date_time"] =
+      json!({"year":2026,"month":1,"day":1,"hour":15,"minute":6,"second":40});
+    different["detail"] = json!(detail.to_string());
+    let records = validate_snapshot(&snapshot(vec![], vec![], vec![different], vec![])).unwrap();
     let stats = import_into_pool(&target, &records).await.unwrap();
     assert_eq!((stats.role_combat.identical, stats.role_combat.conflicts), (0, 1));
+
+    let missing_target = pool().await;
+    let mut missing_local = original.clone();
+    let mut missing_detail = parse_nested(&missing_local["detail"]).unwrap();
+    missing_detail["rounds_data"][0].as_object_mut().unwrap().remove("finish_date_time");
+    missing_local["detail"] = json!(missing_detail.to_string());
+    seed_legacy_local(&missing_target, &TABLES[2], &missing_local).await;
+    let explicit =
+      validate_snapshot(&snapshot(vec![], vec![], vec![original.clone()], vec![])).unwrap();
+    let stats = import_into_pool(&missing_target, &explicit).await.unwrap();
+    assert_eq!((stats.role_combat.identical, stats.role_combat.conflicts), (0, 1));
+    let absent = validate_snapshot(&snapshot(vec![], vec![], vec![missing_local], vec![])).unwrap();
+    let stats = import_into_pool(&missing_target, &absent).await.unwrap();
+    assert_eq!((stats.role_combat.identical, stats.role_combat.conflicts), (1, 0));
     assert_legacy_retained(&target, &TABLES[2], &original).await;
   });
 }
@@ -3011,21 +3074,20 @@ fn legacy_storage_projection_projects_only_absent_optional_abyss_details() {
   });
 }
 
-/// 当前剧诗最短用时面板把 null 作为无队伍展示，同步用空列表表达同一含义。
+/// 当前剧诗最短用时面板保留历史 null；显式空列表与 null 仍分别有效。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_storage_projection_handles_an_absent_combat_team() {
   tauri::async_runtime::block_on(async {
     let db = pool().await;
     let table = &TABLES[2];
-    let canonical = combat("123456789", 1);
-    let mut detail = parse_nested(&canonical["detail"]).unwrap();
+    let mut legacy = combat("123456789", 1);
+    let mut detail = parse_nested(&legacy["detail"]).unwrap();
     detail["fight_statisic"]["shortest_avatar_list"] = Value::Null;
-    let mut legacy = canonical.clone();
     legacy["detail"] = json!(detail.to_string());
-    assert!(validate_snapshot(&snapshot(vec![], vec![], vec![legacy.clone()], vec![])).is_err());
+    assert!(validate_snapshot(&snapshot(vec![], vec![], vec![legacy.clone()], vec![])).is_ok());
     seed_legacy_local(&db, table, &legacy).await;
-    let expected = snapshot(vec![], vec![], vec![canonical], vec![]);
+    let expected = snapshot(vec![], vec![], vec![legacy.clone()], vec![]);
     assert_eq!(export_from_pool(&db).await.unwrap(), expected);
     let stats = import_into_pool(&db, &validate_snapshot(&expected).unwrap()).await.unwrap();
     assert_eq!((stats.role_combat.identical, stats.role_combat.conflicts), (1, 0));
@@ -3168,7 +3230,7 @@ fn legacy_challenge_dps_does_not_bypass_other_validation() {
   assert!(validate_snapshot(&snapshot(vec![], vec![], vec![], vec![row])).is_err());
 }
 
-/// 历史可选摘要只在同步副本内补为空值；接收、判同与原库保留一起验证。
+/// 历史缺失摘要与显式 null 构成详情差异；标量变化同时保留两项冲突。
 /// @since Beta v0.14.2
 #[test]
 fn legacy_combat_fight_can_export_missing_summaries_without_rewriting_source() {
@@ -3194,7 +3256,7 @@ fn legacy_combat_fight_can_export_missing_summaries_without_rewriting_source() {
     empty_legacy["detail"] = json!(empty_detail.to_string());
     let legacy_snapshot =
       snapshot(vec![], vec![], vec![legacy.clone(), empty_legacy.clone()], vec![]);
-    assert!(validate_snapshot(&legacy_snapshot).is_err());
+    assert!(validate_snapshot(&legacy_snapshot).is_ok());
 
     let table = &TABLES[2];
     let mut tx = source.begin().await.unwrap();
@@ -3205,15 +3267,18 @@ fn legacy_combat_fight_can_export_missing_summaries_without_rewriting_source() {
     tx.commit().await.unwrap();
 
     let exported = export_from_pool(&source).await.unwrap();
-    assert_eq!(
-      exported,
-      snapshot(vec![], vec![], vec![canonical.clone(), combat("123456789", 2)], vec![])
-    );
+    assert_eq!(exported, legacy_snapshot);
     let validated = validate_snapshot(&exported).unwrap();
     assert_eq!(import_into_pool(&target, &validated).await.unwrap().role_combat.inserted, 2);
     let report = import_into_pool(&source, &validated).await.unwrap();
     assert_eq!(report.role_combat.identical, 2);
     assert!(report.conflict_details.is_empty());
+    let detail_only =
+      validate_snapshot(&snapshot(vec![], vec![], vec![canonical.clone()], vec![])).unwrap();
+    let detail_result =
+      serde_json::to_value(import_into_pool(&source, &detail_only).await.unwrap()).unwrap();
+    assert_eq!(detail_result["roleCombat"]["conflicts"], json!(1));
+    assert_eq!(detail_result["conflictDetails"][0]["changes"], json!([{"field":"detail"}]));
     canonical["hasDetailData"] = json!(0);
     let actual = validate_snapshot(&snapshot(vec![], vec![], vec![canonical], vec![])).unwrap();
     let result = serde_json::to_value(import_into_pool(&source, &actual).await.unwrap()).unwrap();
@@ -3221,7 +3286,8 @@ fn legacy_combat_fight_can_export_missing_summaries_without_rewriting_source() {
     assert_eq!(
       result["conflictDetails"][0]["changes"],
       json!([
-        {"field":"hasDetailData","values":{"local":true,"snapshot":false}}
+        {"field":"hasDetailData","values":{"local":true,"snapshot":false}},
+        {"field":"detail"}
       ])
     );
     let mut tx = source.begin().await.unwrap();
@@ -3280,7 +3346,7 @@ fn legacy_export_normalizes_images_and_missing_fields_without_changing_source() 
 
     let mut challenge_row = challenge("123456789", 1, "历史危战");
     let mut single = parse_nested(&challenge_row["single"]).unwrap();
-    single.as_object_mut().unwrap().remove("best");
+    single["best"] = Value::Null;
     challenge_row["single"] = json!(single.to_string());
     let mp = json!({"best":{"difficulty":6,"second":42,"icon":unlisted},
         "has_data":true,"challenge":[]});
@@ -3310,9 +3376,7 @@ fn legacy_export_normalizes_images_and_missing_fields_without_changing_source() 
     expected_combat["rounds_data"][0]["avatars"][0]["image"] = json!(placeholder);
     expected_combat["lineup_link"] = json!("");
     assert_eq!(parse_nested(&records[2][0]["detail"]).unwrap(), expected_combat);
-    let mut expected_single = single;
-    expected_single["best"] = Value::Null;
-    assert_eq!(parse_nested(&records[3][0]["single"]).unwrap(), expected_single);
+    assert_eq!(parse_nested(&records[3][0]["single"]).unwrap(), single);
     let mut expected_mp = mp;
     expected_mp["best"]["icon"] = json!(placeholder);
     assert_eq!(parse_nested(&records[3][0]["mp"]).unwrap(), expected_mp);
@@ -3368,11 +3432,11 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   row["detail"] = json!(detail.to_string());
   normalize_export_record(&TABLES[2], row.as_object_mut().unwrap()).unwrap();
   assert!(validate_snapshot(&snapshot(vec![], vec![], vec![row.clone()], vec![])).is_ok());
-  assert_eq!(parse_nested(&row["stat"]).unwrap()["tarot_finished_cnt"], json!(0));
+  assert!(parse_nested(&row["stat"]).unwrap().get("tarot_finished_cnt").is_none());
   let normalized = parse_nested(&row["detail"]).unwrap();
-  assert_eq!(normalized["detail_stat"]["tarot_finished_cnt"], json!(0));
-  assert_eq!(normalized["rounds_data"][0]["is_tarot"], json!(false));
-  assert_eq!(normalized["rounds_data"][0]["tarot_serial_no"], json!(0));
+  assert!(normalized["detail_stat"].get("tarot_finished_cnt").is_none());
+  assert!(normalized["rounds_data"][0].get("is_tarot").is_none());
+  assert!(normalized["rounds_data"][0].get("tarot_serial_no").is_none());
   assert_eq!(normalized["rounds_data"][0]["finish_time"], json!("1767280000"));
   assert_eq!(normalized["rounds_data"][0]["splendour_buff"]["buffs"][0]["level_effect"][0], effect);
 
@@ -3395,6 +3459,7 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   assert!(marked_game_text(&json!("{LINK#N123}D's{/LINK}"), true));
   // 正式 API 用 -1 标记非月谕回合，不可将其当成无效负数或改写为成绩。
   let mut round = normalized["rounds_data"][0].clone();
+  round["is_tarot"] = json!(false);
   round["tarot_serial_no"] = json!(-1);
   assert!(combat_round(&round));
   round["is_tarot"] = json!(true);
@@ -3405,7 +3470,6 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   let mut tarot_stat = stat();
   tarot_stat["difficulty_id"] = json!(5);
   tarot_stat.as_object_mut().unwrap().remove("tarot_finished_cnt");
-  assert!(!normalize_legacy_combat_stat(&mut tarot_stat));
   assert!(!combat_stat(&tarot_stat));
   let mut missing_tarot_round = combat("123456789", 2);
   let mut detail = parse_nested(&missing_tarot_round["detail"]).unwrap();
@@ -3418,6 +3482,99 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   let detail = parse_nested(&missing_tarot_round["detail"]).unwrap();
   assert!(detail["rounds_data"][0].get("is_tarot").is_none());
   assert!(!combat_detail(&detail));
+}
+
+/// 历史剧诗与危战业务字段从源库到 wire 再到目标库都保持缺失，不写入推导默认值。
+/// @since Beta v0.14.2
+#[test]
+fn historical_business_field_absence_survives_export_and_import() {
+  tauri::async_runtime::block_on(async {
+    let source = pool().await;
+    let target = pool().await;
+    let mut combat_row = combat("123456789", 1);
+    let mut stat = parse_nested(&combat_row["stat"]).unwrap();
+    stat.as_object_mut().unwrap().remove("tarot_finished_cnt");
+    combat_row["stat"] = json!(stat.to_string());
+    let mut detail = parse_nested(&combat_row["detail"]).unwrap();
+    detail["detail_stat"].as_object_mut().unwrap().remove("tarot_finished_cnt");
+    let round = detail["rounds_data"][0].as_object_mut().unwrap();
+    round.remove("is_tarot");
+    round.remove("tarot_serial_no");
+    round.remove("finish_date_time");
+    let fight = detail["fight_statisic"].as_object_mut().unwrap();
+    for field in COMBAT_FIGHT_SUMMARIES {
+      fight.remove(field);
+    }
+    fight.remove("shortest_avatar_list");
+    combat_row["detail"] = json!(detail.to_string());
+
+    let mut challenge_row = challenge("123456789", 1, "历史危战");
+    let mut single = parse_nested(&challenge_row["single"]).unwrap();
+    single["best"] = Value::Null;
+    challenge_row["single"] = json!(single.to_string());
+
+    seed_legacy_local(&source, &TABLES[2], &combat_row).await;
+    seed_legacy_local(&source, &TABLES[3], &challenge_row).await;
+    let wire = export_from_pool(&source).await.unwrap();
+    let root: Value = serde_json::from_str(&wire).unwrap();
+    let wire_stat: Value =
+      serde_json::from_str(root["tables"]["RoleCombat"][0]["stat"].as_str().unwrap()).unwrap();
+    let wire_detail: Value =
+      serde_json::from_str(root["tables"]["RoleCombat"][0]["detail"].as_str().unwrap()).unwrap();
+    let wire_single: Value =
+      serde_json::from_str(root["tables"]["HardChallenge"][0]["single"].as_str().unwrap()).unwrap();
+    assert!(wire_stat.get("tarot_finished_cnt").is_none());
+    assert!(wire_detail["detail_stat"].get("tarot_finished_cnt").is_none());
+    assert!(wire_detail["rounds_data"][0].get("is_tarot").is_none());
+    assert!(wire_detail["rounds_data"][0].get("tarot_serial_no").is_none());
+    assert!(wire_detail["rounds_data"][0].get("finish_date_time").is_none());
+    assert!(wire_detail["fight_statisic"].get("max_defeat_avatar").is_none());
+    assert!(wire_detail["fight_statisic"].get("shortest_avatar_list").is_none());
+    assert!(wire_single["best"].is_null());
+
+    let rows = validate_snapshot(&wire).unwrap();
+    let inserted = import_into_pool(&target, &rows).await.unwrap();
+    assert_eq!(inserted.role_combat.inserted, 1);
+    assert_eq!(inserted.hard_challenge.inserted, 1);
+    let stored_stat: String =
+      sqlx::query_scalar("SELECT stat FROM main.RoleCombat WHERE uid=$1 AND id=$2")
+        .bind("123456789")
+        .bind(1_i64)
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    let stored_detail: String =
+      sqlx::query_scalar("SELECT detail FROM main.RoleCombat WHERE uid=$1 AND id=$2")
+        .bind("123456789")
+        .bind(1_i64)
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    let stored_single: String =
+      sqlx::query_scalar("SELECT single FROM main.HardChallenge WHERE uid=$1 AND id=$2")
+        .bind("123456789")
+        .bind(1_i64)
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    assert!(
+      serde_json::from_str::<Value>(&stored_stat).unwrap().get("tarot_finished_cnt").is_none()
+    );
+    let stored_detail: Value = serde_json::from_str(&stored_detail).unwrap();
+    assert!(stored_detail["detail_stat"].get("tarot_finished_cnt").is_none());
+    assert!(stored_detail["rounds_data"][0].get("is_tarot").is_none());
+    assert!(stored_detail["rounds_data"][0].get("tarot_serial_no").is_none());
+    assert!(stored_detail["rounds_data"][0].get("finish_date_time").is_none());
+    assert!(stored_detail["fight_statisic"].get("max_defeat_avatar").is_none());
+    assert!(stored_detail["fight_statisic"].get("shortest_avatar_list").is_none());
+    assert!(serde_json::from_str::<Value>(&stored_single).unwrap()["best"].is_null());
+
+    let again = import_into_pool(&source, &rows).await.unwrap();
+    assert_eq!(again.role_combat.identical, 1);
+    assert_eq!(again.hard_challenge.identical, 1);
+    assert_legacy_retained(&source, &TABLES[2], &combat_row).await;
+    assert_legacy_retained(&source, &TABLES[3], &challenge_row).await;
+  });
 }
 
 /// 不猜测缺失的整个剧诗详情；保留安全的字段级错误而不泄露原内容。

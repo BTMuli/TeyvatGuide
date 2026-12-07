@@ -22,9 +22,13 @@
 import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
 import { getWikiBrief } from "@utils/game/wikiBrief.js";
 
+/**
+ * 剧诗战斗摘要参数，保留历史缺失状态。
+ * @since Beta v0.14.2
+ */
 type TucFightProps = {
   label: string;
-  data: TGApp.Game.Combat.AvatarMini | Array<TGApp.Game.Combat.AvatarMini> | null;
+  data: TGApp.Game.Combat.AvatarMini | Array<TGApp.Game.Combat.AvatarMini> | null | undefined;
 };
 
 const props = defineProps<TucFightProps>();

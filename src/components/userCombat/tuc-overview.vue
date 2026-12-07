@@ -75,14 +75,18 @@ function getBestVal(): string {
   if (props.data.stat.difficulty_id < gameEnum.combat.diff.TAROT) {
     return `第${props.data.stat.max_round_id}幕`;
   }
-  return `第${props.data.stat.max_round_id}幕·圣牌${props.data.stat.tarot_finished_cnt}`;
+  const tarotFinishedCount = props.data.stat.tarot_finished_cnt;
+  if (tarotFinishedCount === undefined) return "—";
+  return `第${props.data.stat.max_round_id}幕·圣牌${tarotFinishedCount}`;
 }
 
 function getRoundVal(): string {
   if (props.data.stat.difficulty_id < gameEnum.combat.diff.TAROT) {
     return `第${props.data.stat.max_round_id}幕`;
   }
-  return `${props.data.stat.tarot_finished_cnt + props.data.stat.max_round_id}`;
+  const tarotFinishedCount = props.data.stat.tarot_finished_cnt;
+  if (tarotFinishedCount === undefined) return "—";
+  return `${tarotFinishedCount + props.data.stat.max_round_id}`;
 }
 
 function getTime(): string {
@@ -94,7 +98,12 @@ function getTime(): string {
 
 function isFinTarot(): boolean {
   if (!props.data.hasData) return false;
-  return props.data.stat.max_round_id === 10 && props.data.stat.tarot_finished_cnt > 0;
+  const tarotFinishedCount = props.data.stat.tarot_finished_cnt;
+  return (
+    props.data.stat.max_round_id === 10 &&
+    tarotFinishedCount !== undefined &&
+    tarotFinishedCount > 0
+  );
 }
 </script>
 <style lang="scss" scoped>

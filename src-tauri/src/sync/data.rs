@@ -1,7 +1,7 @@
 //! 有界的四表同步快照；默认只补缺，明确采用时仅更新基线一致的所选高难冲突。
 //! @since Beta v0.14.2
 
-use chrono::{DateTime, Datelike, Timelike};
+use chrono::{DateTime, Datelike, Timelike, Utc};
 use futures_util::TryStreamExt;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
@@ -794,20 +794,12 @@ fn normalize_export_record(table: &Table, row: &mut Map<String, Value>) -> Resul
     let mut changed = false;
     if table.name == "SpiralAbyss" {
       changed |= normalize_abyss_optional_details(&mut value);
-    } else if table.name == "RoleCombat" && column == "stat" {
-      changed |= normalize_legacy_combat_stat(&mut value);
     } else if table.name == "RoleCombat" && column == "detail" {
       let detail = value.as_object_mut().ok_or_else(invalid_column)?;
       // 阵容外链不属于可同步的战绩；字段缺失、为空或类型变化时同样不传原值。
       if detail.get("lineup_link").and_then(Value::as_str) != Some("") {
         detail.insert("lineup_link".into(), Value::String(String::new()));
         changed = true;
-      }
-      if let Some(stat) = detail.get_mut("detail_stat") {
-        changed |= normalize_legacy_combat_stat(stat);
-      }
-      if let Some(fight) = detail.get_mut("fight_statisic") {
-        changed |= normalize_legacy_combat_fight(fight);
       }
       changed |= fill_missing_combat_avatar_images(detail.get_mut("backup_avatars"));
       changed |= normalize_legacy_combat_rounds(detail);
@@ -821,11 +813,6 @@ fn normalize_export_record(table: &Table, row: &mut Map<String, Value>) -> Resul
           .message(table),
         );
       };
-      // 历史记录可能没有最佳项；保留已有挑战和最佳数据，不生成虚构成绩。
-      if !challenge.contains_key("best") {
-        challenge.insert("best".into(), Value::Null);
-        changed = true;
-      }
       changed |= normalize_legacy_challenge_dps(challenge);
       changed |= ChallengeObject::Mode.project(&mut value);
     } else if table.name == "HardChallenge" && column == "blings" {
@@ -928,36 +915,18 @@ fn fill_missing_combat_avatar_images(value: Option<&mut Value>) -> bool {
   changed
 }
 
-/// 投影已知旧回合字段并补齐可安全推导的日期、图标和月谕标记。
-/// 日期只从有效的秒级时间戳按 UTC 换算。
+/// 投影已知旧回合字段，并保留历史缺失的业务字段；只转换时间的等价文本编码。
 /// @since Beta v0.14.2
 fn normalize_legacy_combat_rounds(detail: &mut Map<String, Value>) -> bool {
-  let legacy_rounds = detail
-    .get("detail_stat")
-    .and_then(|stat| stat.get("difficulty_id"))
-    .and_then(Value::as_u64)
-    .is_some_and(|difficulty| difficulty <= 4);
   let Some(rounds) = detail.get_mut("rounds_data").and_then(Value::as_array_mut) else {
     return false;
   };
   let mut changed = false;
   for round in rounds.iter_mut().filter_map(Value::as_object_mut) {
-    // 只有旧非月谕难度能补双缺标记，不能推断月谕成绩。
-    if legacy_rounds && !round.contains_key("is_tarot") && !round.contains_key("tarot_serial_no") {
-      round.insert("is_tarot".into(), Value::Bool(false));
-      round.insert("tarot_serial_no".into(), Value::from(0));
-      changed = true;
-    }
     if let Some(timestamp) = round.get("finish_time").and_then(Value::as_u64)
       && timestamp <= 999_999_999_999_999
     {
       round.insert("finish_time".into(), Value::String(timestamp.to_string()));
-      changed = true;
-    }
-    if !round.contains_key("finish_date_time")
-      && let Some(date) = round.get("finish_time").and_then(combat_finish_date_utc)
-    {
-      round.insert("finish_date_time".into(), date);
       changed = true;
     }
     changed |= fill_missing_monster_icons(round.get_mut("enemies"));
@@ -966,58 +935,20 @@ fn normalize_legacy_combat_rounds(detail: &mut Map<String, Value>) -> bool {
   changed
 }
 
-/// 从剧诗实际完成时间生成日历表示；不能表示的时间不补日期。
+/// 将有界的完成时间文本解析为可表示的 UTC 时间；仅供缺失日期的校验。
 /// @since Beta v0.14.2
-fn combat_finish_date_utc(timestamp: &Value) -> Option<Value> {
+fn combat_finish_timestamp_utc(timestamp: &Value) -> Option<DateTime<Utc>> {
   if !digits(timestamp, 15) {
     return None;
   }
-  let date = DateTime::from_timestamp(timestamp.as_str()?.parse().ok()?, 0)?;
-  if date.year() > 9999 {
-    return None;
-  }
-  Some(serde_json::json!({
-    "year": date.year(), "month": date.month(), "day": date.day(),
-    "hour": date.hour(), "minute": date.minute(), "second": date.second(),
-  }))
+  let date = DateTime::<Utc>::from_timestamp(timestamp.as_str()?.parse().ok()?, 0)?;
+  (date.year() <= 9999).then_some(date)
 }
 
 const OPTIONAL_COMBAT_STATS: [&str; 3] = ["coin_num", "avatar_bonus_num", "rent_cnt"];
 
-/// 仅为旧非月谕难度补月谕计数；保留胡桃省略的三项统计。
-/// @since Beta v0.14.2
-fn normalize_legacy_combat_stat(value: &mut Value) -> bool {
-  let Some(stat) = value.as_object_mut() else { return false };
-  if !stat.contains_key("tarot_finished_cnt")
-    && stat.get("difficulty_id").and_then(Value::as_u64).is_some_and(|difficulty| difficulty <= 4)
-  {
-    stat.insert("tarot_finished_cnt".into(), Value::from(0));
-    return true;
-  }
-  false
-}
-
 const COMBAT_FIGHT_SUMMARIES: [&str; 4] =
   ["max_defeat_avatar", "max_damage_avatar", "max_take_damage_avatar", "total_coin_consumed"];
-
-/// 延续整个缺省摘要的旧投影；已有摘要内省略图标时保留省略。
-/// @since Beta v0.14.2
-fn normalize_legacy_combat_fight(value: &mut Value) -> bool {
-  let Some(fight) = value.as_object_mut() else { return false };
-  let mut changed = false;
-  for key in COMBAT_FIGHT_SUMMARIES {
-    if !fight.contains_key(key) {
-      fight.insert(key.to_owned(), Value::Null);
-      changed = true;
-    }
-  }
-  // 当前最短用时面板对 null 与 [] 都展示“暂无数据”，同步使用空列表。
-  if fight.get("shortest_avatar_list").is_none_or(Value::is_null) {
-    fight.insert("shortest_avatar_list".into(), Value::Array(Vec::new()));
-    changed = true;
-  }
-  changed
-}
 
 /// 旧危战队伍摘要可能用 JSON 数字存储 DPS，转为文本表示供同步接收。
 /// 不猜测缺失值、不改动其他路径，也不将布尔值或对象视为成绩。
@@ -1645,25 +1576,30 @@ impl ChallengeRule {
   }
 }
 
-/// 验证剧诗统计数据，允许胡桃合法省略的三项计数。
+/// 验证剧诗统计数据；历史非月谕记录可缺失月谕计数，月谕记录必须携带该字段。
 /// @since Beta v0.14.2
 fn combat_stat(value: &Value) -> bool {
   let Some(o) = object(
     value,
+    &["difficulty_id", "max_round_id", "heraldry", "get_medal_round_list", "medal_num"],
     &[
-      "difficulty_id",
-      "max_round_id",
-      "heraldry",
-      "get_medal_round_list",
-      "medal_num",
       "tarot_finished_cnt",
+      OPTIONAL_COMBAT_STATS[0],
+      OPTIONAL_COMBAT_STATS[1],
+      OPTIONAL_COMBAT_STATS[2],
     ],
-    &OPTIONAL_COMBAT_STATS,
   ) else {
     return false;
   };
-  number(&o["difficulty_id"], 5)
-    && numbers(o, &["max_round_id", "heraldry", "medal_num", "tarot_finished_cnt"], 1_000_000)
+  let difficulty_valid = number(&o["difficulty_id"], 5);
+  let tarot_valid = match o["difficulty_id"].as_i64() {
+    Some(5) => o.get("tarot_finished_cnt").is_some_and(|value| number(value, 1_000_000)),
+    Some(0..=4) => optional_field(o.get("tarot_finished_cnt"), |value| number(value, 1_000_000)),
+    _ => false,
+  };
+  difficulty_valid
+    && numbers(o, &["max_round_id", "heraldry", "medal_num"], 1_000_000)
+    && tarot_valid
     && OPTIONAL_COMBAT_STATS.iter().all(|key| optional_field(o.get(*key), |v| number(v, 1_000_000)))
     && array(&o["get_medal_round_list"], |v| number(v, 1))
 }
@@ -1705,26 +1641,26 @@ fn combat_avatar_or_null(value: &Value) -> bool {
   value.is_null() || combat_avatar_mini(value)
 }
 
-/// 验证剧诗战斗统计。
+/// 验证剧诗战斗统计；缺失摘要和最短队伍保持历史缺失，显式空值仍有效。
 /// @since Beta v0.14.2
 fn combat_fight(value: &Value) -> bool {
   let Some(o) = object(
     value,
+    &["total_use_time", "is_show_battle_stats"],
     &[
-      "max_defeat_avatar",
-      "max_damage_avatar",
-      "max_take_damage_avatar",
-      "total_coin_consumed",
+      COMBAT_FIGHT_SUMMARIES[0],
+      COMBAT_FIGHT_SUMMARIES[1],
+      COMBAT_FIGHT_SUMMARIES[2],
+      COMBAT_FIGHT_SUMMARIES[3],
       "shortest_avatar_list",
-      "total_use_time",
-      "is_show_battle_stats",
     ],
-    &[],
   ) else {
     return false;
   };
-  COMBAT_FIGHT_SUMMARIES.iter().all(|key| combat_avatar_or_null(&o[*key]))
-    && array(&o["shortest_avatar_list"], combat_avatar_mini)
+  COMBAT_FIGHT_SUMMARIES.iter().all(|key| optional_field(o.get(*key), combat_avatar_or_null))
+    && optional_field(o.get("shortest_avatar_list"), |value| {
+      value.is_null() || array(value, combat_avatar_mini)
+    })
     && number(&o["total_use_time"], 1_000_000)
     && o["is_show_battle_stats"].is_boolean()
 }
@@ -1866,9 +1802,16 @@ fn game_date(value: &Value) -> bool {
     && number(&o["second"], 59)
 }
 
-/// 验证剧诗每一幕；非月谕回合保留官方 -1 序号哨兵，不接受其他负数。
+/// 验证剧诗每一幕；非月谕记录可双缺月谕字段，显式 -1 只接受明确的 false 标记。
 /// @since Beta v0.14.2
+#[cfg(test)]
 fn combat_round(value: &Value) -> bool {
+  combat_round_for_difficulty(value, None)
+}
+
+/// 按详情统计中的难度验证回合字段；缺失只对已知非月谕难度开放。
+/// @since Beta v0.14.2
+fn combat_round_for_difficulty(value: &Value, difficulty: Option<i64>) -> bool {
   let Some(o) = object(
     value,
     &[
@@ -1878,28 +1821,37 @@ fn combat_round(value: &Value) -> bool {
       "is_get_medal",
       "round_id",
       "finish_time",
-      "finish_date_time",
       "enemies",
       "splendour_buff",
-      "is_tarot",
-      "tarot_serial_no",
     ],
-    &[],
+    &["finish_date_time", "is_tarot", "tarot_serial_no"],
   ) else {
     return false;
   };
+  let lunar_fields_valid = match (o.get("is_tarot"), o.get("tarot_serial_no")) {
+    (None, None) => difficulty.is_some_and(|value| (0..=4).contains(&value)),
+    (Some(is_tarot), Some(serial)) if is_tarot.is_boolean() => {
+      if is_tarot.as_bool() == Some(true) {
+        number(serial, 1_000)
+      } else {
+        number(serial, 1_000) || serial.as_i64() == Some(-1)
+      }
+    }
+    _ => false,
+  };
+  let finish_date_valid = o
+    .get("finish_date_time")
+    .map_or_else(|| combat_finish_timestamp_utc(&o["finish_time"]).is_some(), game_date);
   array(&o["avatars"], combat_avatar)
     && array(&o["choice_cards"], combat_card)
     && array(&o["buffs"], combat_buff)
     && o["is_get_medal"].is_boolean()
     && number(&o["round_id"], 1_000)
     && digits(&o["finish_time"], 15)
-    && game_date(&o["finish_date_time"])
+    && finish_date_valid
     && array(&o["enemies"], combat_enemy)
     && combat_splendour(&o["splendour_buff"])
-    && o["is_tarot"].is_boolean()
-    && (number(&o["tarot_serial_no"], 1_000)
-      || (o["is_tarot"].as_bool() == Some(false) && o["tarot_serial_no"].as_i64() == Some(-1)))
+    && lunar_fields_valid
 }
 
 /// 验证剧诗详情；暂不接受任何外部阵容链接。
@@ -1912,7 +1864,8 @@ fn combat_detail(value: &Value) -> bool {
   ) else {
     return false;
   };
-  array(&o["rounds_data"], combat_round)
+  let difficulty = o["detail_stat"].get("difficulty_id").and_then(Value::as_i64);
+  array(&o["rounds_data"], |round| combat_round_for_difficulty(round, difficulty))
     && combat_stat(&o["detail_stat"])
     && o["lineup_link"].as_str() == Some("")
     && array(&o["backup_avatars"], combat_avatar)
@@ -2015,33 +1968,6 @@ fn same_json(left: &Value, right: &Value) -> bool {
   }
 }
 
-/// 相同通关时刻的原有日期与 UTC 派生日期等价；只在比较副本上对齐表示。
-/// @since Beta v0.14.2
-fn align_derived_combat_finish_dates(local: &mut Value, incoming: &Value) {
-  let (Some(local_rounds), Some(incoming_rounds)) = (
-    local.get_mut("rounds_data").and_then(Value::as_array_mut),
-    incoming.get("rounds_data").and_then(Value::as_array),
-  ) else {
-    return;
-  };
-  for (local, incoming) in local_rounds.iter_mut().zip(incoming_rounds) {
-    let (Some(time), Some(local_date), Some(incoming_date)) =
-      (local.get("finish_time"), local.get("finish_date_time"), incoming.get("finish_date_time"))
-    else {
-      continue;
-    };
-    if local_date != incoming_date
-      && incoming.get("finish_time") == Some(time)
-      && game_date(local_date)
-      && game_date(incoming_date)
-      && combat_finish_date_utc(time)
-        .is_some_and(|utc| same_json(local_date, &utc) || same_json(incoming_date, &utc))
-    {
-      local["finish_date_time"].clone_from(incoming_date);
-    }
-  }
-}
-
 /// 比较投影中的字段；忽略不传输的外链和已知不改变业务值的储存差异。
 /// @since Beta v0.14.2
 fn same_projected_field(
@@ -2078,7 +2004,6 @@ fn same_projected_field(
             detail.remove("lineup_link");
           }
         }
-        align_derived_combat_finish_dates(&mut local, &incoming);
         same_json(&local, &incoming)
       } else {
         same_json(&local, incoming)

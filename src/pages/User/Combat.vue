@@ -239,11 +239,12 @@ const tocItems = computed<Array<FloatingTocItem>>(() => {
     });
   }
   for (const [index, round] of selected.detail.rounds_data.entries()) {
+    const isTarotRound = round.is_tarot === true && round.tarot_serial_no !== undefined;
     items.push({
       id: `${prefix}-round-${round.round_id}-${index}`,
-      label: round.is_tarot ? `圣牌挑战·${round.tarot_serial_no}` : `第${round.round_id}幕`,
-      icon: round.is_tarot ? "mdi-cards-outline" : "mdi-sword-cross",
-      badge: round.is_tarot ? round.tarot_serial_no : round.round_id,
+      label: isTarotRound ? `圣牌挑战·${round.tarot_serial_no}` : `第${round.round_id}幕`,
+      icon: isTarotRound ? "mdi-cards-outline" : "mdi-sword-cross",
+      badge: isTarotRound ? round.tarot_serial_no : round.round_id,
     });
   }
   return items;
