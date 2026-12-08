@@ -43,9 +43,9 @@
                   type="button"
                   @click="emits('setCover', url)"
                 >
-                  <v-icon size="16">{{
-                    cover === url ? "mdi-check-circle" : "mdi-circle-outline"
-                  }}</v-icon>
+                  <v-icon size="16">
+                    {{ cover === url ? "mdi-check-circle" : "mdi-circle-outline" }}
+                  </v-icon>
                 </button>
                 <button
                   :aria-label="'上移第 ' + (index + 1) + ' 张图片'"
@@ -88,13 +88,17 @@
       >
         <v-icon size="28">mdi-plus-circle</v-icon>
         <span>点击添加图片</span>
-        <small>{{ images.length }} / {{ maxCount }} 张<br />JPG、PNG、GIF、WebP</small>
+        <small>
+          {{ images.length }} / {{ maxCount }} 张
+          <br />
+          JPG、PNG、GIF、WebP
+        </small>
       </button>
     </div>
     <div v-if="pageCount > 1 || (images.length > 1 && !disabled)" class="post-picture-meta">
-      <span v-if="images.length > 1 && !disabled" class="post-picture-hint"
-        >拖动图片可调整顺序</span
-      >
+      <span v-if="images.length > 1 && !disabled" class="post-picture-hint">
+        拖动图片可调整顺序
+      </span>
       <div v-if="pageCount > 1" aria-label="图片分页" class="post-picture-dots" role="group">
         <button
           v-for="page in pageCount"

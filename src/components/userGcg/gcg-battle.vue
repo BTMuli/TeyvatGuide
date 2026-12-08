@@ -121,9 +121,9 @@
           <p v-if="challengeLoading" class="gcg-status" role="status">正在加载挑战记录…</p>
           <div v-else-if="challengeError" class="gcg-feedback" role="alert">
             <p>{{ challengeError }}</p>
-            <v-btn size="small" type="button" variant="outlined" @click="retryChallenge"
-              >重试</v-btn
-            >
+            <v-btn size="small" type="button" variant="outlined" @click="retryChallenge">
+              重试
+            </v-btn>
           </div>
           <template v-else-if="challenge">
             <div class="gcg-challenge-summary">
@@ -229,9 +229,9 @@
               <span class="gcg-match-name">{{ match.self.name }}</span>
             </div>
             <div class="gcg-match-result">
-              <span :class="match.is_win ? 'is-win' : 'is-loss'">{{
-                match.is_win ? "胜利" : "失败"
-              }}</span>
+              <span :class="match.is_win ? 'is-win' : 'is-loss'">
+                {{ match.is_win ? "胜利" : "失败" }}
+              </span>
               <small>{{ match.match_type }}</small>
               <time>{{ formatMatchTime(match) }}</time>
             </div>
@@ -529,8 +529,8 @@ function parseScheduleName(name: string): ParsedScheduleName | undefined {
 
 .gcg-panel-heading {
   display: flex;
-  flex-shrink: 0;
   min-width: 0;
+  flex-shrink: 0;
   align-items: flex-start;
   justify-content: space-between;
   background: var(--box-bg-1);
@@ -739,9 +739,11 @@ function parseScheduleName(name: string): ParsedScheduleName | undefined {
 }
 
 .gcg-schedule-month-label {
+  --gcg-month-label-text: color-mix(in srgb, var(--app-page-content) 70%, var(--app-page-bg));
+
   width: 32px;
   min-width: 32px;
-  color: color-mix(in srgb, var(--app-page-content) 70%, var(--app-page-bg));
+  color: var(--gcg-month-label-text);
   font-size: 14px;
   text-align: end;
 }
@@ -920,8 +922,8 @@ function parseScheduleName(name: string): ParsedScheduleName | undefined {
   span {
     width: 100%;
     min-height: 16px;
-    overflow-wrap: anywhere;
     line-height: 16px;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -1003,6 +1005,13 @@ function parseScheduleName(name: string): ParsedScheduleName | undefined {
 }
 
 .gcg-match-result {
+  --gcg-win-border: color-mix(in srgb, var(--tgc-od-green) 36%, var(--box-bg-2));
+  --gcg-win-bg: color-mix(in srgb, var(--tgc-od-green) 12%, var(--box-bg-2));
+  --gcg-win-text: color-mix(in srgb, var(--tgc-od-green) 50%, var(--box-text-1));
+  --gcg-loss-border: color-mix(in srgb, var(--tgc-od-red) 36%, var(--box-bg-2));
+  --gcg-loss-bg: color-mix(in srgb, var(--tgc-od-red) 12%, var(--box-bg-2));
+  --gcg-loss-text: color-mix(in srgb, var(--tgc-od-red) 50%, var(--box-text-1));
+
   display: flex;
   min-width: 70px;
   flex-direction: column;
@@ -1026,15 +1035,15 @@ function parseScheduleName(name: string): ParsedScheduleName | undefined {
   }
 
   .is-win {
-    border-color: color-mix(in srgb, var(--tgc-od-green) 36%, var(--box-bg-2));
-    background: color-mix(in srgb, var(--tgc-od-green) 12%, var(--box-bg-2));
-    color: color-mix(in srgb, var(--tgc-od-green) 50%, var(--box-text-1));
+    border-color: var(--gcg-win-border);
+    background: var(--gcg-win-bg);
+    color: var(--gcg-win-text);
   }
 
   .is-loss {
-    border-color: color-mix(in srgb, var(--tgc-od-red) 36%, var(--box-bg-2));
-    background: color-mix(in srgb, var(--tgc-od-red) 12%, var(--box-bg-2));
-    color: color-mix(in srgb, var(--tgc-od-red) 50%, var(--box-text-1));
+    border-color: var(--gcg-loss-border);
+    background: var(--gcg-loss-bg);
+    color: var(--gcg-loss-text);
   }
 
   small,

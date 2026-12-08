@@ -31,8 +31,9 @@
           title="通过Yae导入（请确保导入前游戏未启动）"
           variant="elevated"
           @click="tryImportWeapon()"
-          ><span class="pbw-action-label">导入</span></v-btn
         >
+          <span class="pbw-action-label">导入</span>
+        </v-btn>
         <v-btn
           aria-label="新建存档"
           class="pbw-ne-btn"
@@ -40,8 +41,9 @@
           title="新建存档"
           variant="elevated"
           @click="createUid()"
-          ><span class="pbw-action-label">新建存档</span></v-btn
         >
+          <span class="pbw-action-label">新建存档</span>
+        </v-btn>
         <v-btn
           aria-label="删除存档"
           class="pbw-ne-btn danger-btn"
@@ -49,8 +51,9 @@
           title="删除存档"
           variant="elevated"
           @click="deleteUid()"
-          ><span class="pbw-action-label">删除存档</span></v-btn
         >
+          <span class="pbw-action-label">删除存档</span>
+        </v-btn>
       </div>
     </template>
     <template #extension>
@@ -80,12 +83,12 @@
             mandatory
             variant="text"
           >
-            <v-btn :value="BagViewMode.Individual" aria-label="单件视图" title="单件视图"
-              ><v-icon size="16">mdi-view-grid</v-icon></v-btn
-            >
-            <v-btn :value="BagViewMode.Merged" aria-label="合并视图" title="合并视图"
-              ><v-icon size="20">mdi-layers-triple-outline</v-icon></v-btn
-            >
+            <v-btn :value="BagViewMode.Individual" aria-label="单件视图" title="单件视图">
+              <v-icon size="16">mdi-view-grid</v-icon>
+            </v-btn>
+            <v-btn :value="BagViewMode.Merged" aria-label="合并视图" title="合并视图">
+              <v-icon size="20">mdi-layers-triple-outline</v-icon>
+            </v-btn>
           </v-btn-toggle>
           <v-btn
             :class="{ 'pbw-filter-active': activeFilterCount > 0 }"
@@ -95,10 +98,11 @@
             title="筛选武器"
             variant="elevated"
             @click="showFilter = true"
-            ><span class="pbw-filter-label">筛选</span>
-            <span v-if="activeFilterCount > 0" class="pbw-filter-count">{{
-              activeFilterCount
-            }}</span>
+          >
+            <span class="pbw-filter-label">筛选</span>
+            <span v-if="activeFilterCount > 0" class="pbw-filter-count">
+              {{ activeFilterCount }}
+            </span>
           </v-btn>
         </div>
         <div class="pbw-toolbar-summary">
@@ -107,12 +111,17 @@
               {{ isFilteringActive ? "mdi-filter-check-outline" : "mdi-layers-triple-outline" }}
             </v-icon>
             <span v-if="isFilteringActive">
-              匹配 <strong>{{ visibleGroups.length }}</strong> / {{ allGroups.length }} 组 ·
-              <strong>{{ visibleItems.length }}</strong> / {{ sourceItems.length }} 件
+              匹配
+              <strong>{{ visibleGroups.length }}</strong>
+              / {{ allGroups.length }} 组 ·
+              <strong>{{ visibleItems.length }}</strong>
+              / {{ sourceItems.length }} 件
             </span>
-            <span v-else
-              >共 <strong>{{ allGroups.length }}</strong> 组 · {{ sourceItems.length }} 件</span
-            >
+            <span v-else>
+              共
+              <strong>{{ allGroups.length }}</strong>
+              组 · {{ sourceItems.length }} 件
+            </span>
           </div>
           <v-checkbox-btn
             v-if="YAE_AVATAR_AVAILABLE"

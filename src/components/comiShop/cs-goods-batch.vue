@@ -1,9 +1,9 @@
 <!-- 商店下一批放量与开售时间 -->
 <template>
   <span v-if="hasBatch" class="cs-gb-batch">
-    <v-icon aria-hidden="true" class="cs-gb-icon" size="16" title="下一批"
-      >mdi-tray-arrow-down</v-icon
-    >
+    <v-icon aria-hidden="true" class="cs-gb-icon" size="16" title="下一批">
+      mdi-tray-arrow-down
+    </v-icon>
     <span class="cs-gb-sr-only">下一批</span>
     <span class="cs-gb-details">
       <span

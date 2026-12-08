@@ -194,8 +194,8 @@ async function copyShareCode(): Promise<void> {
 }
 
 .gcg-deck-title {
-  min-width: 0;
   overflow: hidden;
+  min-width: 0;
   margin: 0;
   font-family: var(--font-title);
   font-size: 20px;

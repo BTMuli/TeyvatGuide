@@ -44,9 +44,9 @@
         />
         <span v-else class="pb-rdp-icon" aria-hidden="true" />
         <span class="pb-rdp-label">{{ props.cur.mp.info.filter_name }}</span>
-        <span class="pb-rdp-value">{{
-          wikiUtils.propFmt(props.cur.mp.type, props.cur.mp.val)
-        }}</span>
+        <span class="pb-rdp-value">
+          {{ wikiUtils.propFmt(props.cur.mp.type, props.cur.mp.val) }}
+        </span>
       </div>
       <div v-for="prop in props.cur.sp" :key="prop.type" class="pb-rdp-sub">
         <img v-if="prop.info.icon !== ''" :src="prop.info.icon" alt="" class="pb-rdp-icon" />

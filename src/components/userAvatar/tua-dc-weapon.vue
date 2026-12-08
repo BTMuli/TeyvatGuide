@@ -18,7 +18,7 @@
                 <img :src="weaponStarBg" alt="star" />
                 <img :src="weaponIcon" alt="weapon" />
               </div>
-              <span>{{ weaponName }}</span>
+              <span class="tua-dcw-menu-name">{{ weaponName }}</span>
               <small>
                 Lv.{{ props.modelValue.level }} ·
                 <span :class="{ 'tua-dcw-refine--max': props.modelValue.affix_level === 5 }">
@@ -302,7 +302,7 @@ function toHtml(desc: string): string {
     flex-shrink: 0;
   }
 
-  span {
+  .tua-dcw-menu-name {
     min-width: 0;
     flex: 1;
   }

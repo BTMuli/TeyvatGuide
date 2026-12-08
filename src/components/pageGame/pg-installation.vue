@@ -281,9 +281,7 @@
                     variant="tonal"
                   >
                     {{ item.label }}
-                    <template v-if="item.bytes !== null">
-                      · {{ fmtUtil.size(item.bytes) }}
-                    </template>
+                    <template v-if="item.bytes !== null">· {{ fmtUtil.size(item.bytes) }}</template>
                   </v-chip>
                 </div>
                 <strong v-else>未识别</strong>
@@ -338,7 +336,7 @@
               variant="tonal"
             >
               {{ item.label }}
-              <template v-if="item.bytes !== null"> · {{ fmtUtil.size(item.bytes) }}</template>
+              <template v-if="item.bytes !== null">· {{ fmtUtil.size(item.bytes) }}</template>
             </v-chip>
           </div>
           <strong v-else>未识别</strong>

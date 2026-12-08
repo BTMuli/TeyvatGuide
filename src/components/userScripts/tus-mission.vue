@@ -44,7 +44,7 @@
             <span>{{ mission.name }} - {{ mission.reward }}</span>
             <img alt="米游币" src="/UI/app/miyou-coin.webp" />
           </span>
-          <span v-if="mission.cycleTimes"> - Day{{ mission.cycleTimes }}</span>
+          <span v-if="mission.cycleTimes">- Day{{ mission.cycleTimes }}</span>
         </div>
         <div class="right">
           <span>

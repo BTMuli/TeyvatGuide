@@ -44,7 +44,7 @@
             <div class="tuc-buff-summary">
               <div :title="`${buff.name} Lv.${buff.level}`" class="tuc-buff-icon">
                 <img :alt="buff.name" :src="buff.icon" />
-                <span class="tuc-buff-level-badge"> Lv. {{ buff.level }} </span>
+                <span class="tuc-buff-level-badge">Lv. {{ buff.level }}</span>
               </div>
               <span class="tuc-buff-name">{{ buff.name }}</span>
             </div>

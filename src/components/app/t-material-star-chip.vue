@@ -89,6 +89,23 @@ const isEmpty = computed<boolean>(() => {
     min-width: 200px;
   }
 
+  .tmsc-owned {
+    position: absolute;
+    top: 0;
+    right: 0;
+    box-sizing: border-box;
+    padding-right: 4px;
+    padding-left: 12px;
+    border-top: unset;
+    border-right: unset;
+    border-bottom-left-radius: 12px;
+    font-family: var(--font-title);
+    font-size: 10px;
+    font-weight: normal;
+    line-height: 12px;
+    text-align: center;
+  }
+
   &.empty {
     opacity: 0.4;
 
@@ -150,23 +167,6 @@ const isEmpty = computed<boolean>(() => {
   font-size: 8px;
   font-style: italic;
   opacity: 0.8;
-}
-
-.tmsc-owned {
-  position: absolute;
-  top: 0;
-  right: 0;
-  box-sizing: border-box;
-  padding-right: 4px;
-  padding-left: 12px;
-  border-top: unset;
-  border-right: unset;
-  border-bottom-left-radius: 12px;
-  font-family: var(--font-title);
-  font-size: 10px;
-  font-weight: normal;
-  line-height: 12px;
-  text-align: center;
 }
 
 @for $i from 0 through 5 {

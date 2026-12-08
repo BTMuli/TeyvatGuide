@@ -48,7 +48,7 @@
 
     <template #share>
       <span>UID {{ maskUid(uid) }}</span>
-      <span> · TeyvatGuide v{{ version }}</span>
+      <span>· TeyvatGuide v{{ version }}</span>
     </template>
   </TopOverlay>
 </template>

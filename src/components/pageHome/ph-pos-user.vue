@@ -90,18 +90,18 @@
           </template>
           <!-- 处理累登活动 -->
           <template v-else-if="props.pos.type === gameEnum.actCalendar.actType.SignIn">
-            <span
-              >{{ props.pos.sign_in_detail.progress }}/{{ props.pos.sign_in_detail.total }}</span
-            >
+            <span>
+              {{ props.pos.sign_in_detail.progress }}/{{ props.pos.sign_in_detail.total }}
+            </span>
             <span>当天{{ props.pos.sign_in_detail.status === 1 ? "未领取" : "已领取" }}</span>
           </template>
         </div>
       </div>
       <div class="ph-puc-duration">
         <template v-if="isStart">
-          <span data-html2canvas-ignore title="剩余时间">{{
-            fmtUtil.remainingTime(restTs * 1000)
-          }}</span>
+          <span data-html2canvas-ignore title="剩余时间">
+            {{ fmtUtil.remainingTime(restTs * 1000) }}
+          </span>
           <span title="活动时间">
             {{ fmtUtil.dateTime(Number(props.pos.start_timestamp) * 1000) }} ~
             {{ fmtUtil.dateTime(Number(props.pos.end_timestamp) * 1000) }}

@@ -6,7 +6,11 @@
       <TcDebug />
       <TcDataDir />
     </div>
-    <div class="config-right"><TcAppBadge /><TcUserBadge /><TcHutaoBadge /></div>
+    <div class="config-right">
+      <TcAppBadge />
+      <TcUserBadge />
+      <TcHutaoBadge />
+    </div>
   </div>
 </template>
 <script lang="ts" setup>

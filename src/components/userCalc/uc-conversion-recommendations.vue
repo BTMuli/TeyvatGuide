@@ -45,10 +45,8 @@
                 class="ucr-target-count"
                 :title="option.intent ? '当前可转换数量 / 计划数量' : '可额外转换数量'"
               >
-                可转 {{ fmtUtil.num(option.recommendation.count)
-                }}<template v-if="option.intent">
-                  / {{ fmtUtil.num(option.intent.count) }}</template
-                >
+                可转 {{ fmtUtil.num(option.recommendation.count) }}
+                <template v-if="option.intent">/ {{ fmtUtil.num(option.intent.count) }}</template>
                 个
               </span>
               <v-chip

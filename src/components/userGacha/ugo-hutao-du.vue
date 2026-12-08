@@ -31,8 +31,9 @@
           :class="{ 'danger-btn': props.mode === 'delete' }"
           class="ugo-hdi-btn"
           @click="handleSelected()"
-          >确定</v-btn
         >
+          确定
+        </v-btn>
       </div>
     </div>
   </TOverlay>

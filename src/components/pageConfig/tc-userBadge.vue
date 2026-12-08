@@ -25,8 +25,8 @@
           >
             <v-list-item-title>{{ ac.nickname }}</v-list-item-title>
             <v-list-item-subtitle>
-              {{ maskUidTail(ac.gameUid) }}({{ ac.regionName }})</v-list-item-subtitle
-            >
+              {{ maskUidTail(ac.gameUid) }}({{ ac.regionName }})
+            </v-list-item-subtitle>
             <template #append>
               <div v-if="ac.gameUid === account.gameUid" title="当前登录账号">
                 <v-icon color="green">mdi-check</v-icon>

@@ -9,7 +9,9 @@
         </div>
         <div class="twm-load-status">
           <span class="twm-load-count">
-            已显示 <strong>{{ visibleMaterials.length }}</strong> / {{ sortMaterialsData.length }}
+            已显示
+            <strong>{{ visibleMaterials.length }}</strong>
+            / {{ sortMaterialsData.length }}
           </span>
           <v-progress-linear
             :color="hasMoreMaterials ? 'var(--tgc-od-blue)' : 'var(--tgc-od-green)'"

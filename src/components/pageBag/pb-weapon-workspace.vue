@@ -114,16 +114,16 @@
               />
             </span>
             <span class="pb-wws-group-copy">
-              <span class="pb-wws-group-title-row"
-                ><span class="pb-wws-group-name">{{ group.name }}</span>
+              <span class="pb-wws-group-title-row">
+                <span class="pb-wws-group-name">{{ group.name }}</span>
                 <span class="pb-wws-group-count">
                   <template v-if="group.visibleCount < group.totalCount">
                     <v-icon aria-hidden="true" size="12">mdi-filter-check-outline</v-icon>
                     <span>{{ group.visibleCount }} / {{ group.totalCount }}</span>
                   </template>
                   <span v-else>{{ group.totalCount }} 件</span>
-                </span></span
-              >
+                </span>
+              </span>
               <span class="pb-wws-group-summary">
                 <span>{{ group.weaponType }}</span>
                 <span aria-hidden="true">·</span>
@@ -249,7 +249,8 @@
               size="18"
               tag="span"
               width="2"
-            /><v-icon v-else aria-hidden="true" size="18">mdi-share-variant-outline</v-icon>
+            />
+            <v-icon v-else aria-hidden="true" size="18">mdi-share-variant-outline</v-icon>
           </button>
           <button
             :disabled="!canMovePrevious"
@@ -834,6 +835,21 @@ function backToGrid(): void {
   text-align: left;
 }
 
+.pb-wws-load-more {
+  min-height: 36px;
+  align-self: center;
+  padding: 6px 12px;
+}
+
+.pb-wws-header-button:focus-visible,
+.pb-wws-icon-button:focus-visible,
+.pb-wws-type-menu-clear:focus-visible,
+.pb-wws-type-option:focus-visible,
+.pb-wws-load-more:focus-visible {
+  outline: 2px solid var(--common-text-title);
+  outline-offset: 2px;
+}
+
 .pb-wws-type-option:hover,
 .pb-wws-type-menu-clear:hover:not(:disabled) {
   background: var(--box-bg-3);
@@ -868,26 +884,11 @@ function backToGrid(): void {
   line-height: 16px;
 }
 
-.pb-wws-load-more {
-  min-height: 36px;
-  align-self: center;
-  padding: 6px 12px;
-}
-
 .pb-wws-header-button:hover,
 .pb-wws-icon-button:hover,
 .pb-wws-load-more:hover {
   border-color: var(--bag-stroke-strong);
   background: var(--bag-surface-hover);
-}
-
-.pb-wws-header-button:focus-visible,
-.pb-wws-icon-button:focus-visible,
-.pb-wws-type-menu-clear:focus-visible,
-.pb-wws-type-option:focus-visible,
-.pb-wws-load-more:focus-visible {
-  outline: 2px solid var(--common-text-title);
-  outline-offset: 2px;
 }
 
 .pb-wws-header-button:disabled,

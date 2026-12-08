@@ -27,9 +27,7 @@
         >
           预下载 {{ task.sourceTag }} → {{ task.targetTag }}
         </strong>
-        <strong v-else-if="task !== null">
-          更新 {{ task.sourceTag }} → {{ task.targetTag }}
-        </strong>
+        <strong v-else-if="task !== null">更新 {{ task.sourceTag }} → {{ task.targetTag }}</strong>
         <strong v-else-if="plan !== null">等待开始 {{ plan.targetTag }}</strong>
       </div>
       <div class="task-heading-actions">

@@ -30,7 +30,8 @@
     <div :aria-labelledby="optionsTitleId" class="vpve-options-section" role="group">
       <div class="vpve-options-header">
         <h3 :id="optionsTitleId" class="vpve-label">
-          投票选项<span class="vpve-count">共 {{ options.length }} 项</span>
+          投票选项
+          <span class="vpve-count">共 {{ options.length }} 项</span>
         </h3>
         <v-btn
           :disabled="fieldsLocked"

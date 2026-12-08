@@ -145,13 +145,17 @@
 
       <section v-else-if="step === 3" class="install-section install-review">
         <div v-if="existingInstallation !== null" class="review-facts">
-          <div><span>操作</span><strong>完整性校验</strong></div>
+          <div>
+            <span>操作</span>
+            <strong>完整性校验</strong>
+          </div>
           <div>
             <span>渠道</span>
             <strong>{{ gameEnum.installation.schemeDesc(existingInstallation.schemeId) }}</strong>
           </div>
           <div>
-            <span>游戏版本</span><strong>{{ existingInstallation.version ?? "未读取版本" }}</strong>
+            <span>游戏版本</span>
+            <strong>{{ existingInstallation.version ?? "未读取版本" }}</strong>
           </div>
           <div>
             <span>已安装语音</span>
@@ -168,7 +172,8 @@
             <strong v-else>未读取</strong>
           </div>
           <div class="review-fact-wide">
-            <span>安装位置</span><strong>{{ planLocation }}</strong>
+            <span>安装位置</span>
+            <strong>{{ planLocation }}</strong>
           </div>
         </div>
       </section>
@@ -188,32 +193,37 @@
         </div>
         <div v-else-if="plan !== null" class="review-facts">
           <div>
-            <span>渠道</span><strong>{{ gameEnum.installation.schemeDesc(scheme) }}</strong>
+            <span>渠道</span>
+            <strong>{{ gameEnum.installation.schemeDesc(scheme) }}</strong>
           </div>
           <div>
-            <span>语音包</span><strong>{{ selectedAudioLabel }}</strong>
+            <span>语音包</span>
+            <strong>{{ selectedAudioLabel }}</strong>
           </div>
           <div class="review-fact-wide">
-            <span>安装位置</span><strong>{{ planLocation }}</strong>
+            <span>安装位置</span>
+            <strong>{{ planLocation }}</strong>
           </div>
           <div class="review-fact-row">
             <div>
               <span>预计下载</span>
-              <strong>{{
-                formatBytes(Math.max(0, plan.downloadBytes - plan.cacheHitBytes))
-              }}</strong>
+              <strong>
+                {{ formatBytes(Math.max(0, plan.downloadBytes - plan.cacheHitBytes)) }}
+              </strong>
             </div>
             <div>
-              <span>安装后占用</span><strong>{{ formatBytes(plan.installBytes) }}</strong>
+              <span>安装后占用</span>
+              <strong>{{ formatBytes(plan.installBytes) }}</strong>
             </div>
             <div>
-              <span>需预留空间</span
-              ><strong>{{ formatBytes(plan.installRequiredFreeBytes) }}</strong>
+              <span>需预留空间</span>
+              <strong>{{ formatBytes(plan.installRequiredFreeBytes) }}</strong>
             </div>
           </div>
           <div class="review-fact-row">
             <div>
-              <span>已命中缓存</span><strong>{{ formatBytes(plan.cacheHitBytes) }}</strong>
+              <span>已命中缓存</span>
+              <strong>{{ formatBytes(plan.cacheHitBytes) }}</strong>
             </div>
             <div>
               <span>任务临时空间</span>
@@ -221,9 +231,9 @@
             </div>
             <div>
               <span>完成后预计释放</span>
-              <strong>{{
-                formatBytes(Math.max(0, plan.downloadBytes - plan.cacheHitBytes))
-              }}</strong>
+              <strong>
+                {{ formatBytes(Math.max(0, plan.downloadBytes - plan.cacheHitBytes)) }}
+              </strong>
             </div>
           </div>
           <div class="review-fact-row">

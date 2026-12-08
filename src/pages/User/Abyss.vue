@@ -124,9 +124,7 @@
             </div>
             <div class="uaw-share">深境螺旋 | Render by TeyvatGuide v{{ version }}</div>
           </div>
-          <TSubLine class="uaw-period">
-            统计周期 {{ item.startTime }} ~ {{ item.endTime }}
-          </TSubLine>
+          <TSubLine class="uaw-period">统计周期 {{ item.startTime }} ~ {{ item.endTime }}</TSubLine>
           <div :id="`user-abyss-${item.id}-overview`" class="uaw-o-box">
             <TuaOverview :val-text="item.totalBattleTimes" title="战斗次数" />
             <TuaOverview :val-text="item.totalStar" title="获得渊星" />

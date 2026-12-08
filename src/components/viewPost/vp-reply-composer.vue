@@ -14,9 +14,10 @@
     >
       <div class="vpr-target-copy">
         <v-icon size="16">mdi-reply-outline</v-icon>
-        <span
-          >回复 <strong>{{ target.user.nickname }}</strong></span
-        >
+        <span>
+          回复
+          <strong>{{ target.user.nickname }}</strong>
+        </span>
       </div>
       <v-btn
         :disabled="busy || !canWrite"

@@ -103,9 +103,7 @@
     </section>
 
     <template #footer>
-      <v-btn prepend-icon="mdi-open-in-new" variant="text" @click="openObcDetail">
-        观测枢资料
-      </v-btn>
+      <v-btn prepend-icon="mdi-open-in-new" variant="text" @click="openObcDetail">观测枢资料</v-btn>
       <v-btn prepend-icon="mdi-book-open-page-variant-outline" variant="flat" @click="openDetail">
         {{ itemTypeLabel }}详情
       </v-btn>

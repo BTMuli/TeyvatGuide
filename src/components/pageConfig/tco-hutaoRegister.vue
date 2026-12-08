@@ -98,9 +98,7 @@
         </v-text-field>
         <v-card-actions class="thrc-actions">
           <v-spacer />
-          <v-btn :disabled="formDisabled || codeLoad" type="button" @click="onCancel()">
-            取消
-          </v-btn>
+          <v-btn :disabled="formDisabled || codeLoad" type="button" @click="onCancel()">取消</v-btn>
           <v-btn :loading="formLoad" color="var(--tgc-od-blue)" type="submit" variant="flat">
             注册
           </v-btn>

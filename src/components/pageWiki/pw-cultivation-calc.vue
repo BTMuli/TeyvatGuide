@@ -108,9 +108,11 @@
               hide-details
               label="当前等级已突破"
             />
-            <span>{{
-              currentAtAscensionLevel ? "未勾选会计入本次突破材料" : "当前等级不是突破临界等级"
-            }}</span>
+            <span>
+              {{
+                currentAtAscensionLevel ? "未勾选会计入本次突破材料" : "当前等级不是突破临界等级"
+              }}
+            </span>
           </div>
           <div
             :class="{ 'is-unavailable': !targetAtAscensionLevel }"

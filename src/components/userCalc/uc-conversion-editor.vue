@@ -15,7 +15,8 @@
       <template #header>
         <div class="ucce-heading">
           <h2 :id="titleId">
-            <span v-if="props.entryName">{{ props.entryName }} · </span>调整转换方案
+            <span v-if="props.entryName">{{ props.entryName }} ·</span>
+            调整转换方案
           </h2>
           <p>保存计划用量与缺口；当前可执行部分计入养成进度</p>
         </div>
@@ -35,9 +36,9 @@
                 :size="36"
                 :star="targetMaterial.star"
               />
-              <span class="ucce-material-name" :title="targetMaterial.name">{{
-                targetMaterial.name
-              }}</span>
+              <span class="ucce-material-name" :title="targetMaterial.name">
+                {{ targetMaterial.name }}
+              </span>
             </div>
             <div class="ucce-field">
               <v-number-input
@@ -141,8 +142,9 @@
                   size="x-small"
                   variant="text"
                   @click="updateSourceLimit(source.id, getSourceMax(source.id))"
-                  >填满</v-btn
                 >
+                  填满
+                </v-btn>
               </div>
             </div>
           </div>
