@@ -39,7 +39,10 @@
     </template>
     <div class="import-content">
       <div v-for="row in rows" :key="row.type" class="import-row">
-        <h3 class="import-title"><img :src="row.icon" alt="" />{{ row.label }}</h3>
+        <h3 class="import-title">
+          <img :src="row.icon" alt="" />
+          {{ row.label }}
+        </h3>
         <p class="import-file" :title="row.path">
           <v-icon class="import-file-icon" icon="mdi-file-document-outline" size="16" />
           <span>{{ fileName(row.path) }}</span>

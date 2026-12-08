@@ -185,7 +185,7 @@ onUnmounted(() => {
 
 .tur-toc-item {
   --toc-item-bg: color-mix(in srgb, var(--app-page-bg) 20%, transparent);
-  --toc-item-color: color-mix(in srgb, var(--common-text-title) 60%, var(--app-page-bg));
+  --toc-item-text: color-mix(in srgb, var(--common-text-title) 60%, var(--app-page-bg));
 
   position: relative;
   display: flex;
@@ -200,18 +200,18 @@ onUnmounted(() => {
   backdrop-filter: blur(4px);
   background: var(--toc-item-bg);
   box-shadow: 0 0 4px var(--common-shadow-2);
-  color: var(--toc-item-color);
+  color: var(--toc-item-text);
   cursor: pointer;
 
   &:hover,
   &:focus-visible {
     --toc-item-bg: color-mix(in srgb, var(--app-page-bg) 72%, transparent);
-    --toc-item-color: var(--common-text-title);
+    --toc-item-text: var(--common-text-title);
   }
 
   &.active {
     --toc-item-bg: color-mix(in srgb, var(--box-text-4) 24%, var(--app-page-bg) 60%);
-    --toc-item-color: var(--box-text-4);
+    --toc-item-text: var(--box-text-4);
   }
 
   &:focus-visible {

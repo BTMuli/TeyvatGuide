@@ -91,9 +91,9 @@
           <span>{{ props.rolesError }}</span>
         </p>
         <p v-if="props.goods.type === 1" class="cs-status is-info">
-          <v-icon aria-hidden="true" class="cs-status-icon" size="18"
-            >mdi-information-outline</v-icon
-          >
+          <v-icon aria-hidden="true" class="cs-status-icon" size="18">
+            mdi-information-outline
+          </v-icon>
           <span>实物商品请前往官方商店填写收货地址。</span>
         </p>
       </template>

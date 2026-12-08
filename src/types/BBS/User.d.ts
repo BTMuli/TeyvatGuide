@@ -1,6 +1,6 @@
 /**
  * 用户类型定义文件
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.BBS.User {
@@ -131,7 +131,7 @@ declare namespace TGApp.BBS.User {
 
   /**
    * 用户操作
-   * @since Beta v0.10.0
+   * @since Beta v0.14.2
    */
   type SelfOperation = {
     /** 操作类型 */
@@ -139,7 +139,7 @@ declare namespace TGApp.BBS.User {
     /** 是否收藏 */
     is_collected: boolean;
     /** 互动类型 */
-    upvote_type?: number;
+    upvote_type?: TGApp.BBS.Upvote.TypeId;
   };
 
   /**

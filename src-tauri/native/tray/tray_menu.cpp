@@ -28,10 +28,13 @@ class TrayMenu {
 
   // 接管 context，直到取消、执行操作或显示失败时交还 Rust。
   // @since Beta v0.14.2
-  bool Open(TrayMenuCallback callback, void* context) {
+  bool Open(TrayMenuCallback callback, void* context, const TrayMenuInfo& info) {
     Hide();
     callback_ = callback;
     context_ = context;
+    if (!renderer_) renderer_ = std::make_unique<TrayMenuRenderer>();
+    logged_in_ = info.is_logged_in != 0;
+    renderer_->SetAppInfo(info);
     if (Show()) return true;
     Hide();
     return false;
@@ -104,6 +107,7 @@ class TrayMenu {
     positioning_ = false;
     for (int i = 0; i < kActions; ++i) {
       const auto bounds = ButtonBounds(i, dpi);
+      EnableWindow(buttons_[i], IsEnabled(i, logged_in_));
       SetWindowPos(buttons_[i], nullptr, bounds.left, bounds.top,
           bounds.right - bounds.left, bounds.bottom - bounds.top, SWP_NOZORDER | SWP_NOACTIVATE);
     }
@@ -231,8 +235,9 @@ class TrayMenu {
         return 0;
       case WM_COMMAND: {
         const int action = LOWORD(wparam);
-        if (lparam && HIWORD(wparam) == BN_CLICKED && action >= 1 && action <= kActions)
-          menu->Hide(action);
+        if (lparam && HIWORD(wparam) == BN_CLICKED && action >= 1 && action <= kActions &&
+            IsEnabled(action - 1, menu->logged_in_))
+          menu->Hide(Action(action - 1));
         return 0;
       }
     }
@@ -245,6 +250,7 @@ class TrayMenu {
   bool hovered_[kActions] = {};
   bool pressed_[kActions] = {};
   bool positioning_ = false;
+  bool logged_in_ = false;
   TrayMenuCallback callback_ = nullptr;
   void* context_ = nullptr;
 };
@@ -254,10 +260,11 @@ std::unique_ptr<TrayMenu> menu;
 
 // 不允许 C++ 异常跨越 FFI；失败时仍释放本次 context。
 // @since Beta v0.14.2
-extern "C" int teyvat_tray_menu_show(TrayMenuCallback callback, void* context) {
+extern "C" int teyvat_tray_menu_show(TrayMenuCallback callback, void* context,
+                                    const TrayMenuInfo* info) {
   try {
     if (!menu) menu = std::make_unique<TrayMenu>();
-    return menu->Open(callback, context) ? 1 : 0;
+    return menu->Open(callback, context, *info) ? 1 : 0;
   } catch (...) {
     if (menu) menu->Hide();
     else if (callback) callback(context, 0);

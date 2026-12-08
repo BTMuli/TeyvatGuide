@@ -187,9 +187,9 @@
           @click="formatHeader(level)"
           @mousedown.prevent="rememberEditorSelection"
         >
-          <v-icon size="20">{{
-            level === 1 ? "mdi-format-header-1" : "mdi-format-header-2"
-          }}</v-icon>
+          <v-icon size="20">
+            {{ level === 1 ? "mdi-format-header-1" : "mdi-format-header-2" }}
+          </v-icon>
         </button>
         <v-menu
           v-model="colorOpen"

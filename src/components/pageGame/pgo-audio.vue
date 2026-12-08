@@ -124,7 +124,7 @@
       <PgNotice v-if="errorMessage !== null" :text="errorMessage" tone="error" />
     </div>
 
-    <template #footerStart> 确认后会下载并自动应用；检测到游戏运行时将先询问是否退出。 </template>
+    <template #footerStart>确认后会下载并自动应用；检测到游戏运行时将先询问是否退出。</template>
 
     <template #footer>
       <v-btn :disabled="busy" variant="text" @click="visible = false">取消</v-btn>

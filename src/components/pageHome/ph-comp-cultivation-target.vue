@@ -47,9 +47,7 @@
           circular
         />
       </button>
-      <span v-if="sortedMissingMaterials.length > 4">
-        +{{ sortedMissingMaterials.length - 4 }}
-      </span>
+      <span v-if="sortedMissingMaterials.length > 4">+{{ sortedMissingMaterials.length - 4 }}</span>
     </div>
   </div>
   <PboMaterial

@@ -28,7 +28,8 @@
     </template>
     <div class="trp-details" aria-label="兑换详情">
       <div class="trp-details-title">
-        兑换详情 <span>{{ completed }} / {{ items.length }}</span>
+        兑换详情
+        <span>{{ completed }} / {{ items.length }}</span>
       </div>
       <div class="trp-list">
         <div v-for="item in items" :key="item.code" class="trp-detail" :data-state="item.state">

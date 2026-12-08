@@ -82,6 +82,8 @@ const useAppStore = defineStore(
     const closeToTray = ref<boolean>(false);
     /** 展示反馈按钮 */
     const showFeedback = ref<boolean>(true);
+    /** 上次展示更新说明的应用版本 */
+    const lastChangelogVersion = ref<string>("");
     /** 是否跟随系统代理；关闭时所有请求直连 */
     const useProxy = ref<boolean>(false);
     /**
@@ -144,6 +146,7 @@ const useAppStore = defineStore(
       cancelLike.value = true;
       closeToTray.value = false;
       showFeedback.value = true;
+      lastChangelogVersion.value = "";
       useProxy.value = false;
       lastUcts.value = 0;
       initDevice();
@@ -220,6 +223,7 @@ const useAppStore = defineStore(
       cancelLike,
       closeToTray,
       showFeedback,
+      lastChangelogVersion,
       useProxy,
       lastUcts,
       initializePaths,
@@ -258,6 +262,7 @@ const useAppStore = defineStore(
           "cancelLike",
           "closeToTray",
           "showFeedback",
+          "lastChangelogVersion",
           "useProxy",
           "lastUcts",
         ],

@@ -4,9 +4,9 @@
     <div v-if="loading" class="post-composer-state" role="status">正在加载帖子设置…</div>
     <div v-else-if="loadError" class="post-composer-state" role="alert">
       <p>{{ loadError }}</p>
-      <v-btn :disabled="busy" size="small" variant="tonal" @click="initialize(true)"
-        >重新载入</v-btn
-      >
+      <v-btn :disabled="busy" size="small" variant="tonal" @click="initialize(true)">
+        重新载入
+      </v-btn>
     </div>
     <template v-else>
       <div class="post-composer-main">
@@ -15,9 +15,9 @@
           <div class="post-composer-row">
             <label :for="titleId" class="post-composer-label post-composer-title-label">
               <span>标题</span>
-              <span :id="titleCounterId" aria-live="polite" class="post-composer-counter"
-                >{{ draft.subject.length }} / 30</span
-              >
+              <span :id="titleCounterId" aria-live="polite" class="post-composer-counter">
+                {{ draft.subject.length }} / 30
+              </span>
             </label>
             <v-text-field
               :id="titleId"
@@ -78,8 +78,9 @@
                     variant="text"
                     size="small"
                     @click="reloadPost"
-                    >载入最新帖子</v-btn
                   >
+                    载入最新帖子
+                  </v-btn>
                 </div>
                 <div class="post-composer-content-footer-meta">
                   <span
@@ -97,12 +98,12 @@
                       取消上传
                     </button>
                   </span>
-                  <span
-                    >{{ contentLength }} / {{ isPicture ? 500 : 30000
-                    }}<template v-if="!isPicture">
-                      · {{ previewDocument.images.length }} / 50 张图片</template
-                    ></span
-                  >
+                  <span>
+                    {{ contentLength }} / {{ isPicture ? 500 : 30000 }}
+                    <template v-if="!isPicture">
+                      · {{ previewDocument.images.length }} / 50 张图片
+                    </template>
+                  </span>
                 </div>
               </div>
             </div>
@@ -167,9 +168,9 @@
                     :size="20"
                     :src="forum.icon"
                   />
-                  <v-icon v-else size="18">{{
-                    forum.id === 0 ? "mdi-forum-remove-outline" : "mdi-forum-outline"
-                  }}</v-icon>
+                  <v-icon v-else size="18">
+                    {{ forum.id === 0 ? "mdi-forum-remove-outline" : "mdi-forum-outline" }}
+                  </v-icon>
                   <span>{{ forum.name }}</span>
                 </button>
               </div>

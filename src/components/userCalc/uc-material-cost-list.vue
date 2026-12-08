@@ -5,9 +5,8 @@
       <v-icon :color="iconColor" size="18">{{ icon }}</v-icon>
       <h3>{{ title }}</h3>
       <span class="ucmcl-count">
-        {{ items.length }} 种<span v-if="missingKinds > 0" class="ucmcl-shortage">
-          · 缺 {{ missingKinds }} 种</span
-        >
+        {{ items.length }} 种
+        <span v-if="missingKinds > 0" class="ucmcl-shortage">· 缺 {{ missingKinds }} 种</span>
       </span>
     </header>
     <button
@@ -23,9 +22,8 @@
         <v-icon :color="iconColor" size="18">{{ icon }}</v-icon>
         <span class="ucmcl-toggle-title">{{ title }}</span>
         <span class="ucmcl-count">
-          {{ items.length }} 种<span v-if="missingKinds > 0" class="ucmcl-shortage">
-            · 缺 {{ missingKinds }} 种</span
-          >
+          {{ items.length }} 种
+          <span v-if="missingKinds > 0" class="ucmcl-shortage">· 缺 {{ missingKinds }} 种</span>
         </span>
       </span>
       <v-icon :icon="expanded ? 'mdi-chevron-down' : 'mdi-chevron-up'" size="20" />

@@ -43,16 +43,16 @@
             />
           </span>
           <span class="pb-rw-group-copy">
-            <span class="pb-rw-group-title-row"
-              ><span class="pb-rw-group-title">{{ group.setName }}</span>
+            <span class="pb-rw-group-title-row">
+              <span class="pb-rw-group-title">{{ group.setName }}</span>
               <span class="pb-rw-group-total">
                 <template v-if="group.visibleCount < group.totalCount">
                   <v-icon aria-hidden="true" size="12">mdi-filter-check-outline</v-icon>
                   <span>{{ group.visibleCount }} / {{ group.totalCount }}</span>
                 </template>
                 <span v-else>{{ group.totalCount }} 件</span>
-              </span></span
-            >
+              </span>
+            </span>
             <span class="pb-rw-group-positions" aria-label="部位分布">
               <template v-for="position in group.positionCounts" :key="position.position">
                 <span class="pb-rw-group-position">
@@ -75,20 +75,21 @@
           <h2 :id="itemsTitleId">
             {{ props.individual ? "圣遗物" : (currentGroup?.setName ?? "圣遗物分组") }}
           </h2>
-          <span v-if="currentGroup" class="pb-rw-position-summary"
-            ><span
+          <span v-if="currentGroup" class="pb-rw-position-summary">
+            <span
               v-for="position in summaryPositions"
               :key="position.position"
               :title="position.name"
               :aria-label="position.name + ' ' + position.count"
-              ><img :src="`/icon/relic/${position.position}.webp`" alt="" />{{
-                position.count
-              }}</span
-            ><span class="pb-rw-items-count">{{ itemsSummary }}</span></span
-          >
-          <span v-else-if="props.individual" class="pb-rw-items-count"
-            >{{ currentItems.length }} 件</span
-          >
+            >
+              <img :src="`/icon/relic/${position.position}.webp`" alt="" />
+              {{ position.count }}
+            </span>
+            <span class="pb-rw-items-count">{{ itemsSummary }}</span>
+          </span>
+          <span v-else-if="props.individual" class="pb-rw-items-count">
+            {{ currentItems.length }} 件
+          </span>
         </div>
         <div v-if="!props.individual" class="pb-rw-items-actions">
           <v-menu
@@ -192,9 +193,9 @@
         />
       </div>
       <div v-else class="pb-rw-empty pb-rw-items-empty" role="status">
-        <span>{{
-          hasPositionFilter ? "当前部件筛选没有匹配的物品" : "当前分组没有符合条件的物品"
-        }}</span>
+        <span>
+          {{ hasPositionFilter ? "当前部件筛选没有匹配的物品" : "当前分组没有符合条件的物品" }}
+        </span>
         <div class="pb-rw-empty-actions">
           <button
             v-if="hasPositionFilter"
@@ -258,7 +259,8 @@
               size="18"
               tag="span"
               width="2"
-            /><v-icon v-else aria-hidden="true" size="18">mdi-share-variant-outline</v-icon>
+            />
+            <v-icon v-else aria-hidden="true" size="18">mdi-share-variant-outline</v-icon>
           </button>
           <button
             :aria-label="'上一件圣遗物'"
@@ -290,9 +292,9 @@
             <v-icon aria-hidden="true" size="20">mdi-arrow-left</v-icon>
           </button>
         </div>
-        <span v-if="selectedInstance" class="pb-rw-detail-guid"
-          >GUID:{{ selectedInstance.guid }}</span
-        >
+        <span v-if="selectedInstance" class="pb-rw-detail-guid">
+          GUID:{{ selectedInstance.guid }}
+        </span>
       </div>
     </template>
 
@@ -304,15 +306,17 @@
         :cur="selectedInstance"
       />
       <div v-else class="pb-rw-empty pb-rw-detail-empty" role="status">
-        <span>{{
-          selectedInstance
-            ? "详情已收起，选择任一物品可重新打开"
-            : props.individual
-              ? "当前条件下没有圣遗物"
-              : hasPositionFilter
-                ? "当前部件筛选没有匹配的物品"
-                : "当前分组没有符合条件的物品"
-        }}</span>
+        <span>
+          {{
+            selectedInstance
+              ? "详情已收起，选择任一物品可重新打开"
+              : props.individual
+                ? "当前条件下没有圣遗物"
+                : hasPositionFilter
+                  ? "当前部件筛选没有匹配的物品"
+                  : "当前分组没有符合条件的物品"
+          }}
+        </span>
         <div class="pb-rw-empty-actions">
           <button
             v-if="!props.individual && hasPositionFilter"

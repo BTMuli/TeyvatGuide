@@ -85,10 +85,20 @@
             :key="metric.label"
             :title="metric.label + ' ' + metric.value"
           >
-            <v-icon :icon="metric.icon" aria-hidden="true" size="14" />
-            <span :aria-label="metric.label + ' ' + metric.value">{{
-              fmtUtil.num(metric.value)
-            }}</span>
+            <TpPostLike
+              v-if="metric.label === '点赞'"
+              :count="metric.value"
+              :gameId
+              :postId="post.post.post_id"
+              :upvoteStats="post.stat?.post_upvote_stat"
+              :upvoteType="post.self_operation?.upvote_type"
+            />
+            <template v-else>
+              <v-icon :icon="metric.icon" aria-hidden="true" size="14" />
+              <span :aria-label="metric.label + ' ' + metric.value">
+                {{ fmtUtil.num(metric.value) }}
+              </span>
+            </template>
           </li>
         </ul>
         <div v-if="dates.length" class="rank-post-times">
@@ -104,6 +114,7 @@
 
 <script lang="ts" setup>
 import TpAvatar from "@comp/viewPost/tp-avatar.vue";
+import TpPostLike from "@comp/viewPost/tp-post-like.vue";
 import useAppStore from "@store/app.js";
 import { createPost } from "@utils/app/TGWindow.js";
 import { getImageRankOption, getRankCover, getRankCoverRatio } from "@utils/bbs/forumRank.js";
@@ -115,6 +126,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
 type VpRankPostCardProps = {
   coverWidth: number;
+  gameId: number;
   period?: number;
   post: TGApp.BBS.Forum.ImageRankPost;
   rank: number;
@@ -125,7 +137,7 @@ type VpRankPostCardEmits = {
   imageClick: [cover: TGApp.BBS.Forum.ImageRankCover];
 };
 
-const { coverWidth, period, post, rank } = defineProps<VpRankPostCardProps>();
+const { coverWidth, gameId, period, post, rank } = defineProps<VpRankPostCardProps>();
 const emits = defineEmits<VpRankPostCardEmits>();
 const appStore = useAppStore();
 const cardEl = useTemplateRef<HTMLElement>("cardEl");
@@ -416,9 +428,9 @@ async function shareCard(): Promise<void> {
 
 .rank-post-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   padding: 12px;
   gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
 
   h2 {
     margin: 0;

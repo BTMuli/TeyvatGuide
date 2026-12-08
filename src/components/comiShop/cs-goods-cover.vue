@@ -7,9 +7,9 @@
       loading="lazy"
       referrerpolicy="no-referrer"
     />
-    <span v-if="limitBadge" :title="getShopLimitText(goods)" class="cs-good-limit"
-      >可兑换 {{ limitBadge }}</span
-    >
+    <span v-if="limitBadge" :title="getShopLimitText(goods)" class="cs-good-limit">
+      可兑换 {{ limitBadge }}
+    </span>
     <span class="cs-good-status">{{ getShopStatusText(goods) }}</span>
   </div>
 </template>

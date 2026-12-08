@@ -1,6 +1,6 @@
 <!-- 米社视频组件 -->
 <template>
-  <div class="tp-vod-box">
+  <div :class="{ 'is-narrow': !postViewWide }" class="tp-vod-box">
     <div
       v-if="!isPreview && highestResolution"
       :id="`tp-vod-${props.data.insert.vod.id}`"
@@ -18,9 +18,9 @@
         indeterminate
         size="25"
       />
-      <span v-if="!isPreview && !highestResolution" class="tp-vod-fallback" role="status"
-        >视频暂不可播放</span
-      >
+      <span v-if="!isPreview && !highestResolution" class="tp-vod-fallback" role="status">
+        视频暂不可播放
+      </span>
       <img
         v-if="isPreview || highestResolution"
         alt="icon"
@@ -329,13 +329,17 @@ onUnmounted(() => {
   }
 
   .art-controls {
-    height: fit-content;
+    height: auto;
     flex-wrap: wrap;
-  }
 
-  .art-controls-left,
-  .art-controls-right {
-    height: fit-content;
+    .art-controls-left,
+    .art-controls-right {
+      height: auto;
+    }
+
+    .art-controls-right {
+      margin-left: auto;
+    }
   }
 }
 
@@ -347,5 +351,11 @@ onUnmounted(() => {
   margin: 0 4px;
   cursor: pointer;
   font-size: 20px;
+}
+
+/** 窄屏：缩小播放器中央状态图标，避免与控件栏拥挤 */
+
+.tp-vod-box.is-narrow :deep(.art-video-player) {
+  --art-state-size: 48px;
 }
 </style>

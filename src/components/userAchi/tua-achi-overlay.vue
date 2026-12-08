@@ -46,7 +46,8 @@
                 <span class="tua-ao-task-content">
                   <span class="tua-ao-task-name">{{ item.name }}</span>
                   <span :title="item.type" class="tua-ao-task-meta">
-                    {{ getTaskTypeLabel(item.type) }}<b v-if="item.count > 1"> ×{{ item.count }}</b>
+                    {{ getTaskTypeLabel(item.type) }}
+                    <b v-if="item.count > 1">×{{ item.count }}</b>
                   </span>
                 </span>
               </button>

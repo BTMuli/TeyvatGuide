@@ -20,9 +20,7 @@
         >
           刷新
         </v-btn>
-        <v-btn prepend-icon="mdi-open-in-new" variant="text" @click="openOfficial">
-          官方商店
-        </v-btn>
+        <v-btn prepend-icon="mdi-open-in-new" variant="text" @click="openOfficial">官方商店</v-btn>
       </div>
     </header>
 

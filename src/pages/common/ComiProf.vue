@@ -10,9 +10,7 @@
     >
       <v-icon size="36">mdi-account-lock-outline</v-icon>
       <p>{{ profileAccessMessage }}</p>
-      <v-btn :to="{ name: '设置' }" prepend-icon="mdi-cog-outline" variant="tonal">
-        前往设置
-      </v-btn>
+      <v-btn :to="{ name: '设置' }" prepend-icon="mdi-cog-outline" variant="tonal">前往设置</v-btn>
     </section>
 
     <section v-else class="community-profile-layout">

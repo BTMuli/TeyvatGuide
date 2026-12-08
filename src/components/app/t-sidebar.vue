@@ -338,9 +338,7 @@
               @click="openTravelersTales"
             >
               <template #prepend>
-                <v-icon class="side-icon-menu" size="20">
-                  mdi-book-open-page-variant-outline
-                </v-icon>
+                <v-icon class="side-icon-menu" size="20">mdi-book-open-page-variant-outline</v-icon>
               </template>
             </v-list-item>
           </v-list>

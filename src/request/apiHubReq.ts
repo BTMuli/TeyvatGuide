@@ -1,14 +1,16 @@
 /**
  * apiHub下的请求
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  */
 
+import { isPostUpvoteResp } from "@req/respValidator.js";
 import TGBbs from "@utils/bbs/TGBbs.js";
 import { getRequestHeader } from "@utils/network/getRequestHeader.js";
 import TGHttps from "@utils/network/TGHttps.js";
 
 // MysApiHubBaseUrl => Mahbu
 const Mahbu: Readonly<string> = "https://bbs-api.miyoushe.com/apihub/";
+const postUpvoteUrl: Readonly<string> = "https://bbs-api.miyoushe.com/post/api/post/upvote";
 const Referer: Readonly<string> = "https://bbs.mihoyo.com/";
 
 /**
@@ -41,14 +43,20 @@ async function getForumMain(forumId: number, gid: number): Promise<TGApp.BBS.For
 
 /**
  * 获取应用配置
- * @since Beta v0.10.1
+ * @since Beta v0.14.2
  * @param gid - 分区ID
  * @returns 应用配置响应数据
  */
 async function getAppConfig(gid?: string): Promise<TGApp.BBS.AppConfig.Resp> {
   const query = gid ? { gid } : undefined;
   const resp = await TGHttps.get<TGApp.BBS.AppConfig.Resp>(`${Mahbu}api/getAppConfig`, {
-    headers: { "Content-Type": "application/json", referer: Referer },
+    headers: {
+      "Content-Type": "application/json",
+      "user-agent": TGBbs.ua,
+      "x-rpc-app_version": TGBbs.version,
+      "x-rpc-client_type": "2",
+      referer: Referer,
+    },
     query,
   });
   return resp.data;
@@ -203,27 +211,33 @@ async function signIn(
 
 /**
  * 点赞
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  * @param id - 帖子 ID
- * @param cookie - 用户 Cookie，需包含 ltoken_v2、ltmid_v2 与 ltuid_v2
+ * @param cookie - APK 原生 Cookie，需包含 stuid、stoken 与 mid
  * @param cancel - 是否取消点赞
- * @returns 基础响应数据
+ * @param upvoteType - 点赞类型；取消时传入当前点赞类型
+ * @returns 点赞响应数据
  */
 async function upVotePost(
   id: string,
-  cookie: TGApp.App.Account.LoginCookie,
+  cookie: TGApp.App.Account.SignCookie,
   cancel: boolean = false,
-): Promise<TGApp.BBS.Response.Base> {
-  const data = { is_cancel: cancel, post_id: id };
+  upvoteType: TGApp.BBS.Upvote.TypeId = "1",
+): Promise<TGApp.BBS.Upvote.Response> {
+  const data = { is_cancel: cancel, post_id: id, upvote_type: String(upvoteType) };
   const header = {
-    ...getRequestHeader(cookie, "POST", data, "K2", true),
+    ...getRequestHeader(
+      { stuid: cookie.stuid, stoken: cookie.stoken, mid: cookie.mid },
+      "POST",
+      data,
+      "K2",
+      true,
+    ),
+    "user-agent": TGBbs.ua,
     "x-rpc-client_type": "2",
     "Content-Type": "application/json",
   };
-  const resp = await TGHttps.post<TGApp.BBS.Response.Base>(`${Mahbu}api/upvotePost`, {
-    headers: header,
-    body: data,
-  });
+  const resp = await TGHttps.post(postUpvoteUrl, { headers: header, body: data }, isPostUpvoteResp);
   return resp.data;
 }
 

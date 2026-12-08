@@ -11,6 +11,17 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
 
+/// 同步托盘的登录相关入口可用性，非 Windows 平台无需原生菜单同步。
+///
+/// @since Beta v0.14.2
+#[tauri::command]
+pub fn sync_tray_login(is_logged_in: bool) {
+  #[cfg(target_os = "windows")]
+  windows::set_logged_in(is_logged_in);
+  #[cfg(not(target_os = "windows"))]
+  let _ = is_logged_in;
+}
+
 /// 显示主窗口（带最小化判断）
 fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
   if let Some(window) = app.get_webview_window("TeyvatGuide") {
@@ -32,6 +43,12 @@ pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
   // 创建托盘菜单
   #[cfg(target_os = "windows")]
   let launch_item = MenuItemBuilder::with_id("launch", "启动游戏").build(app)?;
+  #[cfg(target_os = "windows")]
+  let daily_note_item =
+    MenuItemBuilder::with_id("daily_note", "实时便笺").enabled(false).build(app)?;
+  #[cfg(target_os = "windows")]
+  let game_record_item =
+    MenuItemBuilder::with_id("game_record", "战绩").enabled(false).build(app)?;
   let show_item = MenuItemBuilder::with_id("show", "显示窗口").build(app)?;
   let separator = PredefinedMenuItem::separator(app)?;
   let quit_item = MenuItemBuilder::with_id("quit", "退出应用").build(app)?;
@@ -39,7 +56,7 @@ pub fn create_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
   let menu = MenuBuilder::new(app);
   #[cfg(target_os = "windows")]
-  let menu = menu.item(&launch_item);
+  let menu = menu.item(&launch_item).item(&daily_note_item).item(&game_record_item);
   let menu = menu.item(&show_item).item(&separator).item(&quit_item).build()?;
 
   // 加载托盘图标
@@ -100,6 +117,12 @@ fn handle_menu_action<R: Runtime>(app: &AppHandle<R>, action: &str) {
     }
     "show" => {
       show_main_window(app);
+    }
+    #[cfg(target_os = "windows")]
+    "daily_note" | "game_record" => {
+      if let Err(error) = app.emit_to("TeyvatGuide", "tray://open-client", action) {
+        log::warn!("[tray] 发送{action}事件失败：{error}");
+      }
     }
     "quit" => {
       let app_handle = app.clone();

@@ -1,6 +1,6 @@
 /**
  * 米社版块类型
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.BBS.Forum {
@@ -89,7 +89,7 @@ declare namespace TGApp.BBS.Forum {
 
   /**
    * 图区榜单卡片数据。
-   * @since Beta v0.13.2
+   * @since Beta v0.14.2
    */
   type ImageRankPost = {
     /** 帖子标题、ID、发帖时间与备用封面 */
@@ -101,6 +101,8 @@ declare namespace TGApp.BBS.Forum {
     cover: ImageRankCover | null;
     /** 帖子图片，可在缺少封面时使用 */
     image_list: Array<ImageRankCover>;
+    /** 当前账号的点赞状态；匿名响应可能为空或省略 */
+    self_operation?: Pick<TGApp.BBS.User.SelfOperation, "upvote_type"> | null;
     /** 作者资料 */
     user:
       | (Pick<TGApp.BBS.Post.User, "uid" | "nickname" | "avatar_url" | "pendant" | "introduce"> & {
@@ -110,10 +112,15 @@ declare namespace TGApp.BBS.Forum {
         })
       | null;
     /** 帖子互动统计 */
-    stat: Pick<
-      TGApp.BBS.Post.Stat,
-      "view_num" | "like_num" | "reply_num" | "bookmark_num" | "forward_num"
-    > | null;
+    stat:
+      | (Pick<
+          TGApp.BBS.Post.Stat,
+          "view_num" | "like_num" | "reply_num" | "bookmark_num" | "forward_num"
+        > & {
+          /** 各点赞类型的数量；响应可能省略该字段 */
+          post_upvote_stat?: Array<TGApp.BBS.Post.StatUpvote>;
+        })
+      | null;
   };
 
   /**

@@ -81,9 +81,9 @@
         <strong>{{ resultTitle }}</strong>
       </div>
       <span v-if="running">正在发送打卡请求…</span>
-      <span v-else-if="result"
-        >{{ result.board }} · [{{ result.retcode }}] {{ result.message }}</span
-      >
+      <span v-else-if="result">
+        {{ result.board }} · [{{ result.retcode }}] {{ result.message }}
+      </span>
       <span v-else>暂无测试结果</span>
     </div>
 

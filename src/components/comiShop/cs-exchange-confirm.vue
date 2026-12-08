@@ -51,7 +51,7 @@
     </div>
     <template #footer>
       <v-btn :disabled="props.exchanging" variant="text" @click="open = false">取消</v-btn>
-      <v-btn :loading="props.exchanging" variant="flat" @click="emits('confirm')"> 确认兑换 </v-btn>
+      <v-btn :loading="props.exchanging" variant="flat" @click="emits('confirm')">确认兑换</v-btn>
     </template>
   </TopOverlay>
 </template>

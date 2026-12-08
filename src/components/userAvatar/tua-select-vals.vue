@@ -71,9 +71,9 @@
         class="tua-svs-item"
       >
         <span>强化：</span>
-        <span v-for="(team, idx) in props.selectOpts.team" :key="idx">{{
-          getTeamLabel(team)
-        }}</span>
+        <span v-for="(team, idx) in props.selectOpts.team" :key="idx">
+          {{ getTeamLabel(team) }}
+        </span>
       </div>
       <div
         v-if="props.selectOpts.area.length > 0 && props.selectOpts.area.length < FULL_AREA"

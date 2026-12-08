@@ -100,7 +100,7 @@
           density="compact"
           show-arrows
         >
-          <v-tab v-if="searchAll" :value="ALL_MATERIAL_TYPE" title="全部材料"> 全部 </v-tab>
+          <v-tab v-if="searchAll" :value="ALL_MATERIAL_TYPE" title="全部材料">全部</v-tab>
           <v-tab
             v-for="item in materialTypes"
             :key="item.cType"

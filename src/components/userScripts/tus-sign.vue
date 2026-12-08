@@ -16,9 +16,7 @@
         class="tuss-item"
         @click="item.selected = !item.selected"
       >
-        <v-icon v-if="item.selected" color="var(--tgc-od-blue)">
-          mdi-checkbox-marked-outline
-        </v-icon>
+        <v-icon v-if="item.selected" color="var(--tgc-od-blue)">mdi-checkbox-marked-outline</v-icon>
         <v-icon v-else color="var(--tgc-od-white)">mdi-checkbox-blank-outline</v-icon>
         <div class="tuss-account">
           <div class="tuss-icon">
@@ -126,15 +124,27 @@ function getGameInfo(biz: string): SignGameInfo {
   return { title: biz, icon: "/platforms/mhy/mys.webp", gid: 0 };
 }
 
+function getAccountKey(account: TGApp.Sqlite.Account.Game): string {
+  return `${account.gameBiz}:${account.region}:${account.gameUid}`;
+}
+
+function rebuildSignAccounts(
+  accounts: Array<TGApp.Sqlite.Account.Game>,
+  selectedByKey: ReadonlyMap<string, boolean> = new Map<string, boolean>(),
+): void {
+  signAccounts.value = accounts.map((account) => ({
+    selected: selectedByKey.get(getAccountKey(account)) ?? true,
+    account,
+    info: getGameInfo(account.gameBiz),
+  }));
+}
+
 async function loadData(): Promise<void> {
   gameAccounts.value = [];
   signAccounts.value = [];
   if (props.acCur === undefined) return;
   gameAccounts.value = await TSUserAccount.game.getAccount(props.acCur.uid);
-  for (const ac of gameAccounts.value) {
-    const info = getGameInfo(ac.gameBiz);
-    signAccounts.value.push({ selected: true, account: ac, info });
-  }
+  rebuildSignAccounts(gameAccounts.value);
 }
 
 async function deleteAccount(item: SignAccount): Promise<void> {
@@ -168,8 +178,12 @@ async function tryRefresh(): Promise<void> {
   loadState.value = true;
   await TGLogger.ScriptSep("签到任务");
   await TGLogger.Script("[签到任务]刷新账户");
-  await refreshState(props.acCur.cookie, props.acCur.uid);
-  await TGLogger.Script(`[签到任务]刷新账户成功，成功获取${signAccounts.value.length}个账户`);
+  const refreshed = await refreshState(props.acCur.cookie, props.acCur.uid, true);
+  if (refreshed) {
+    await TGLogger.Script(`[签到任务]刷新账户成功，成功获取${signAccounts.value.length}个账户`);
+  } else {
+    await TGLogger.Script("[签到任务]刷新账户失败，保留现有账户");
+  }
   await TGLogger.ScriptSep("签到任务", false);
   loadScript.value = false;
   loadState.value = false;
@@ -190,7 +204,7 @@ async function tryAuto(skip: boolean = false): Promise<void> {
   await TGLogger.Script("[签到任务]执行签到");
   if (signAccounts.value.length === 0 || signAccounts.value.some((i) => i.stat === undefined)) {
     await TGLogger.Script("[签到任务]未检测到游戏账户或签到状态，正在刷新");
-    await refreshState(props.acCur.cookie, props.acCur.uid);
+    await refreshState(props.acCur.cookie, props.acCur.uid, signAccounts.value.length === 0);
   }
   const selected = signAccounts.value.filter((i) => i.selected);
   if (selected.length === 0) {
@@ -209,31 +223,40 @@ async function tryAuto(skip: boolean = false): Promise<void> {
   loadSign.value = false;
 }
 
-async function refreshState(ck: TGApp.App.Account.Cookie, uid: string): Promise<void> {
-  if (signAccounts.value.length === 0) {
+async function refreshState(
+  ck: TGApp.App.Account.Cookie,
+  uid: string,
+  refreshAccounts: boolean = false,
+): Promise<boolean> {
+  if (refreshAccounts || signAccounts.value.length === 0) {
     await TGLogger.Script("[签到任务]未检测到游戏账户，正在获取");
+    const selectedByKey = new Map<string, boolean>(
+      signAccounts.value.map((item) => [getAccountKey(item.account), item.selected]),
+    );
     let gameResp: TGApp.BBS.Game.AccountResp | undefined;
     try {
       gameResp = await takumiReq.bind.gameRoles(ck);
       if (gameResp.retcode !== 0) {
         await TGLogger.Script(`[签到任务]获取游戏账户失败:${gameResp.retcode} ${gameResp.message}`);
         showSnackbar.error(`[${gameResp.retcode}] ${gameResp.message}`);
-        return;
+        return false;
       }
     } catch (e) {
       const errMsg = TGHttps.getErrMsg(e);
       await TGLogger.Script(`[签到任务]获取游戏账户异常:${errMsg}`);
       showSnackbar.error(`获取游戏账户失败：${errMsg}`);
-      return;
+      return false;
     }
     await TGLogger.Script("[签到任务]获取游戏账户成功");
-    await TSUserAccount.game.saveAccounts(uid, gameResp.data.list);
-    gameAccounts.value = await TSUserAccount.game.getAccount(uid);
-    for (const ac of gameAccounts.value) {
-      const info = getGameInfo(ac.gameBiz);
-      const find = signAccounts.value.find((i) => i.account === ac);
-      if (find) continue;
-      signAccounts.value.push({ selected: true, account: ac, info });
+    try {
+      await TSUserAccount.game.saveAccounts(uid, gameResp.data.list);
+      gameAccounts.value = await TSUserAccount.game.getAccount(uid);
+      rebuildSignAccounts(gameAccounts.value, selectedByKey);
+    } catch (e) {
+      const errMsg = TGHttps.getErrMsg(e);
+      await TGLogger.Script(`[签到任务]写入游戏账户异常:${errMsg}`);
+      showSnackbar.error(`保存游戏账户失败：${errMsg}`);
+      return false;
     }
   }
   const dayNow = new Date().getDate();
@@ -273,6 +296,7 @@ async function refreshState(ck: TGApp.App.Account.Cookie, uid: string): Promise<
       showSnackbar.error(`获取签到状态失败：${errMsg}`);
     }
   }
+  return true;
 }
 
 async function trySign(

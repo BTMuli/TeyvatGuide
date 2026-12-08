@@ -200,8 +200,9 @@
             size="small"
             variant="tonal"
             @click="findUser"
-            >查找</v-btn
           >
+            查找
+          </v-btn>
         </div>
         <div v-if="mentionError" class="post-tools-status" role="alert">
           {{ mentionError }}

@@ -12,9 +12,9 @@
         <v-icon aria-hidden="true" size="12">mdi-content-copy</v-icon>
         <span>复制</span>
       </button>
-      <span class="tpu-game">{{
-        props.data.insert.game_user_info.game_name || gameInfo?.name || "未知游戏"
-      }}</span>
+      <span class="tpu-game">
+        {{ props.data.insert.game_user_info.game_name || gameInfo?.name || "未知游戏" }}
+      </span>
     </div>
     <div class="tpu-main">UID {{ props.data.insert.game_user_info.game_uid }}</div>
     <div class="tpu-sub">

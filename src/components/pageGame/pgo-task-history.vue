@@ -182,7 +182,7 @@
       <span>刷新失败，当前仍显示上次扫描的记录：{{ loadError }}</span>
     </p>
 
-    <template #footerStart> 扫描任务目录全部条目；清除记录不会影响游戏文件或共享缓存 </template>
+    <template #footerStart>扫描任务目录全部条目；清除记录不会影响游戏文件或共享缓存</template>
 
     <template #footer>
       <v-btn variant="text" @click="closeOverlay">关闭</v-btn>

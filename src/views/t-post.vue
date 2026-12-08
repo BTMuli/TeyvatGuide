@@ -55,16 +55,16 @@
             <v-icon size="16">mdi-comment</v-icon>
             <span>{{ formatStat(postData?.stat?.reply_num) }}</span>
           </div>
-          <!-- TODO: 展示不同种类点赞图标&数量 -->
-          <div
-            :class="{ like: isLike }"
-            :title="`点赞数：${formatStat(postData?.stat?.like_num)}`"
+          <TpPostLike
+            :count="postData.stat?.like_num ?? 0"
+            :gameId="postData.post.game_id"
+            :iconSize="16"
+            :postId="postData.post.post_id"
+            :upvoteStats="postData.stat?.post_upvote_stat"
+            :upvoteType="postData.self_operation?.upvote_type"
             class="mpm-item"
-            @click="tryLike()"
-          >
-            <v-icon size="16">mdi-thumb-up</v-icon>
-            <span>{{ formatStat(postData?.stat?.like_num) }}</span>
-          </div>
+            @changed="handleLikeChanged"
+          />
           <div :title="`转发数：${formatStat(postData?.stat?.forward_num)}`" class="mpm-item">
             <v-icon size="16">mdi-share-variant</v-icon>
             <span>{{ formatStat(postData?.stat?.forward_num) }}</span>
@@ -141,16 +141,16 @@
         <v-icon size="16">mdi-comment</v-icon>
         <span>{{ formatStat(postData?.stat?.reply_num) }}</span>
       </div>
-      <!-- TODO: 展示不同种类点赞图标&数量 -->
-      <div
-        :class="{ like: isLike }"
-        :title="`点赞数：${formatStat(postData?.stat?.like_num)}`"
+      <TpPostLike
+        :count="postData.stat?.like_num ?? 0"
+        :gameId="postData.post.game_id"
+        :iconSize="16"
+        :postId="postData.post.post_id"
+        :upvoteStats="postData.stat?.post_upvote_stat"
+        :upvoteType="postData.self_operation?.upvote_type"
         class="mpm-item"
-        @click="tryLike()"
-      >
-        <v-icon size="16">mdi-thumb-up</v-icon>
-        <span>{{ formatStat(postData?.stat?.like_num) }}</span>
-      </div>
+        @changed="handleLikeChanged"
+      />
       <div :title="`转发数：${formatStat(postData?.stat?.forward_num)}`" class="mpm-item">
         <v-icon size="16">mdi-share-variant</v-icon>
         <span>{{ formatStat(postData?.stat?.forward_num) }}</span>
@@ -194,6 +194,7 @@ import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import TpAvatar from "@comp/viewPost/tp-avatar.vue";
 import TpParser from "@comp/viewPost/tp-parser.vue";
+import TpPostLike from "@comp/viewPost/tp-post-like.vue";
 import TpTitle from "@comp/viewPost/tp-title.vue";
 import TpcTag from "@comp/viewPost/tpc-tag.vue";
 import VpBtnCollect from "@comp/viewPost/vp-btn-collect.vue";
@@ -203,7 +204,6 @@ import VpOverlayCollection from "@comp/viewPost/vp-overlay-collection.vue";
 import VpOverlayUser from "@comp/viewPost/vp-overlay-user.vue";
 import VpPostActions from "@comp/viewPost/vp-post-actions.vue";
 import bbsEnum from "@enum/bbs.js";
-import apiHubReq from "@req/apiHubReq.js";
 import communityReq from "@req/communityReq.js";
 import miscReq from "@req/miscReq.js";
 import postReq from "@req/postReq.js";
@@ -231,7 +231,6 @@ const { cookie } = storeToRefs(useUserStore());
 const appVersion = ref<string>();
 const postId = Number(useRoute().params.post_id);
 const showCollection = ref<boolean>(false);
-const isLike = ref<boolean>(false);
 const isCollected = ref<boolean>(false);
 const isCollecting = ref<boolean>(false);
 const shareTime = ref<number>(Math.floor(Date.now() / 1000));
@@ -319,7 +318,6 @@ onMounted(async () => {
     return;
   }
   console.log(postData.value);
-  isLike.value = (postData.value.self_operation?.upvote_type ?? 0) > 0;
   isCollected.value = postData.value.self_operation?.is_collected ?? false;
   if (incognito.value) await syncDynamic();
   await showLoading.update("正在渲染数据");
@@ -521,8 +519,10 @@ async function syncDynamic(): Promise<void> {
     }
     const dynamic = resp.data.list[0];
     if (!dynamic) return;
-    isLike.value = dynamic.is_upvote;
-    if (postData.value.stat) postData.value.stat.like_num = dynamic.stat.like_num;
+    handleLikeChanged({
+      upvoteType: dynamic.self_operation?.upvote_type ?? (dynamic.is_upvote ? "1" : "0"),
+      count: dynamic.stat.like_num,
+    });
   } catch (e) {
     const errMsg = TGHttps.getErrMsg(e);
     await TGLogger.Warn(`[t-post][${postId}][syncDynamic] ${errMsg}`);
@@ -572,33 +572,23 @@ async function tryCollect(): Promise<void> {
   }
 }
 
-async function tryLike(): Promise<void> {
-  if (!cookie.value) {
-    showSnackbar.error("请先登录");
-    return;
+function handleLikeChanged(state: TGApp.BBS.Upvote.Change): void {
+  const currentPost = postData.value;
+  if (!currentPost) return;
+  if (currentPost.stat) {
+    currentPost.stat.like_num = state.count;
+    if (state.upvoteStats) currentPost.stat.post_upvote_stat = state.upvoteStats;
   }
-  if (!postData.value) {
-    showSnackbar.error("数据未加载");
-    return;
+  if (currentPost.self_operation) {
+    currentPost.self_operation.upvote_type = state.upvoteType;
+  } else {
+    currentPost.self_operation = {
+      attitude: 0,
+      is_collected: isCollected.value,
+      upvote_type: state.upvoteType,
+    };
   }
-  const ck = getLTokenCookie(cookie.value);
-  try {
-    const resp = await apiHubReq.post.like(postData.value.post.post_id, ck, isLike.value);
-    if (resp.retcode !== 0) {
-      showSnackbar.error(`[${resp.retcode}] ${resp.message}`);
-      await TGLogger.Warn(`[t-post][tryLike] 点赞失败：${resp.retcode} ${resp.message}`);
-      return;
-    }
-  } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
-    showSnackbar.error(`点赞失败：${errMsg}`);
-    await TGLogger.Error(`[t-post][tryLike] 点赞异常：${errMsg}`);
-    return;
-  }
-  isLike.value = !isLike.value;
-  postData.value.stat!.like_num += isLike.value ? 1 : -1;
-  showSnackbar.success(isLike.value ? "点赞成功" : "取消点赞成功");
-  if (incognito.value) await syncDynamic();
+  triggerRef(postData);
 }
 
 async function toPost(): Promise<void> {

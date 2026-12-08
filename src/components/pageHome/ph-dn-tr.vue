@@ -22,7 +22,7 @@
   >
     mdi-gift
   </v-icon>
-  <v-icon v-else color="var(--tgc-od-green)" size="16"> mdi-checkbox-marked-outline </v-icon>
+  <v-icon v-else color="var(--tgc-od-green)" size="16">mdi-checkbox-marked-outline</v-icon>
 </template>
 <script lang="ts" setup>
 import dnEnum from "@enum/dailyNote.js";

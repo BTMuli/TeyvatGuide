@@ -150,10 +150,16 @@
           <v-icon size="16" aria-hidden="true">mdi-comment-outline</v-icon>
           {{ fmtUtil.num(post.stat.reply_num) }}
         </span>
-        <span :title="`点赞 ${fmtUtil.num(post.stat.like_num)}`">
-          <v-icon size="16" aria-hidden="true">mdi-thumb-up-outline</v-icon>
-          {{ fmtUtil.num(post.stat.like_num) }}
-        </span>
+        <TpPostLike
+          class="cp-post-like"
+          :count="post.stat.like_num"
+          :disabled="selectable"
+          :gameId="post.post.game_id"
+          :iconSize="16"
+          :postId="post.post.post_id"
+          :upvoteStats="post.stat.post_upvote_stat"
+          :upvoteType="post.self_operation?.upvote_type"
+        />
         <span
           v-if="post.stat.bookmark_num > 0"
           :title="`收藏 ${fmtUtil.num(post.stat.bookmark_num)}`"
@@ -178,6 +184,7 @@
 
 <script lang="ts" setup>
 import type { TpImage } from "@comp/viewPost/tp-image.vue";
+import TpPostLike from "@comp/viewPost/tp-post-like.vue";
 import TpTitle from "@comp/viewPost/tp-title.vue";
 import TpcTag from "@comp/viewPost/tpc-tag.vue";
 import useBBSStore from "@store/bbs.js";
@@ -629,11 +636,18 @@ function handleCardClick(event: MouseEvent): void {
 }
 
 .cp-post-actions {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-shrink: 0;
   align-items: center;
   margin-left: auto;
   gap: 8px;
+}
+
+.cp-post-like {
+  position: relative;
+  z-index: 2;
 }
 
 @media (prefers-reduced-motion: reduce) {

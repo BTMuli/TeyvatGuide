@@ -113,10 +113,20 @@
             :key="metric.label"
             :title="metric.label + ' ' + metric.value"
           >
-            <v-icon :icon="metric.icon" aria-hidden="true" size="14" />
-            <span :aria-label="metric.label + ' ' + metric.value">{{
-              fmtUtil.num(metric.value)
-            }}</span>
+            <TpPostLike
+              v-if="metric.label === '点赞'"
+              :count="metric.value"
+              :gameId="post.post.game_id"
+              :postId="post.post.post_id"
+              :upvoteStats="post.stat?.post_upvote_stat"
+              :upvoteType="post.self_operation?.upvote_type"
+            />
+            <template v-else>
+              <v-icon :icon="metric.icon" aria-hidden="true" size="14" />
+              <span :aria-label="metric.label + ' ' + metric.value">
+                {{ fmtUtil.num(metric.value) }}
+              </span>
+            </template>
           </li>
         </ul>
         <div v-if="dates.length" class="post-card-times">
@@ -132,6 +142,7 @@
 
 <script lang="ts" setup>
 import TpAvatar from "@comp/viewPost/tp-avatar.vue";
+import TpPostLike from "@comp/viewPost/tp-post-like.vue";
 import TpcTag from "@comp/viewPost/tpc-tag.vue";
 import useAppStore from "@store/app.js";
 import useBBSStore from "@store/bbs.js";
@@ -552,9 +563,9 @@ async function shareCard(): Promise<void> {
 
 .post-card-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   padding: 12px;
   gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
 
   h2 {
     margin: 0;

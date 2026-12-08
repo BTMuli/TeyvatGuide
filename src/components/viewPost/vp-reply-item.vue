@@ -224,7 +224,7 @@
     </div>
     <div v-if="!props.preview" class="tpr-share-info bottom">
       <span>{{ props.modelValue.reply.post_id }}</span>
-      <span v-if="props.mode === 'sub'"> | {{ props.modelValue.reply.floor_id }}F</span>
+      <span v-if="props.mode === 'sub'">| {{ props.modelValue.reply.floor_id }}F</span>
     </div>
     <div v-if="!props.preview" class="tpr-share-info top">
       {{ props.modelValue.reply.reply_id }}
@@ -978,7 +978,7 @@ async function handleUser(): Promise<void> {
 }
 
 .tpr-like.active {
-  color: var(--tgc-od-blue);
+  color: var(--tgc-pink-1);
 }
 
 .tpr-action-busy {

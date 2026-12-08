@@ -58,8 +58,8 @@ const levelColor = computed<string>(() => {
   display: flex;
   overflow: hidden;
   width: fit-content;
-  max-width: 100%;
   min-width: 0;
+  max-width: 100%;
   flex-direction: v-bind("props.position === 'left' ? 'row' : 'row-reverse'");
   align-items: center;
   justify-content: v-bind("props.position === 'left' ? 'flex-start' : 'flex-end'");
@@ -69,13 +69,13 @@ const levelColor = computed<string>(() => {
 .tpa-text {
   position: relative;
   display: flex;
-  max-width: calc(100% - 50px);
+  overflow: hidden;
   min-width: 0;
+  max-width: calc(100% - 50px);
   height: 50px;
   flex: 1 1 auto;
   flex-direction: column;
   align-items: v-bind("props.position === 'left' ? 'flex-start' : 'flex-end'");
-  overflow: hidden;
   color: var(--box-text-4);
 }
 
@@ -107,8 +107,8 @@ const levelColor = computed<string>(() => {
   display: flex;
   width: 50px;
   height: 50px;
-  flex: 0 0 50px;
   box-sizing: border-box;
+  flex: 0 0 50px;
   align-items: center;
   justify-content: center;
   padding: 5px;

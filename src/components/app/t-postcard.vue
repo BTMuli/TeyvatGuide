@@ -50,8 +50,13 @@
       />
     </div>
     <div class="tpc-body">
-      <div :title="card.title" class="tpc-title" @click.stop="shareCard()">
-        <TpTitle :single-line="listMode" :text="card.title" />
+      <div
+        :class="{ 'tpc-title-empty': isUntitled }"
+        :title="card.title"
+        class="tpc-title"
+        @click.stop="shareCard()"
+      >
+        <TpTitle :singleLine="listMode || isUntitled" :text="card.title" />
       </div>
       <div v-if="card.user !== null" class="tpc-mid">
         <TpAvatar :data="card.user" position="left" @click.stop="onUserClick()" />
@@ -125,14 +130,17 @@
             <v-icon size="12">mdi-comment</v-icon>
             <span>{{ fmtUtil.num(card.data.reply) }}</span>
           </div>
-          <div
-            :class="{ love: props.post.self_operation?.upvote_type ?? 0 > 0 }"
-            :title="`点赞数：${fmtUtil.num(card.data.like)}`"
+          <TpPostLike
+            :count="card.data.like"
+            :disabled="props.selectMode"
+            :gameId="props.post.post.game_id"
+            :iconSize="12"
+            :postId="props.post.post.post_id"
+            :upvoteStats="props.post.stat?.post_upvote_stat"
+            :upvoteType="props.post.self_operation?.upvote_type"
             class="tpc-info-item"
-          >
-            <v-icon size="12">mdi-thumb-up</v-icon>
-            <span>{{ fmtUtil.num(card.data.like) }}</span>
-          </div>
+            icon="mdi-thumb-up"
+          />
           <div :title="`转发数：${fmtUtil.num(card.data.forward)}`" class="tpc-info-item">
             <v-icon size="12">mdi-share-variant</v-icon>
             <span>{{ fmtUtil.num(card.data.forward) }}</span>
@@ -160,6 +168,7 @@
 import TMiImg from "@comp/app/t-mi-img.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import TpAvatar from "@comp/viewPost/tp-avatar.vue";
+import TpPostLike from "@comp/viewPost/tp-post-like.vue";
 import TpTitle from "@comp/viewPost/tp-title.vue";
 import TpcTag from "@comp/viewPost/tpc-tag.vue";
 import useBBSStore from "@store/bbs.js";
@@ -229,6 +238,7 @@ const emits = defineEmits<TPostCardEmits>();
 
 const isSelected = ref<boolean>(false);
 const card = shallowRef<RenderCard>();
+const isUntitled = computed<boolean>(() => props.post.post.subject.trim() === "");
 const tagsContainerEl = useTemplateRef<HTMLElement>("tagsContainerEl");
 const showTagsMenu = ref<boolean>(false);
 const visibleReasonCount = ref<number>(Infinity);
@@ -507,7 +517,7 @@ function getCommonCard(item: TGApp.BBS.Post.FullData): RenderCard {
         : fmtUtil.dateTime(Number(item.post.updated_at) * 1000),
   };
   return {
-    title: item.post.subject,
+    title: item.post.subject.trim() === "" ? "无标题帖子" : item.post.subject,
     cover: getPostCover(item),
     postId: Number(item.post.post_id),
     subtitle: item.post.post_id,
@@ -690,6 +700,11 @@ function onUserClick(): void {
   }
 }
 
+.tpc-title-empty {
+  color: var(--box-text-4);
+  opacity: 0.72;
+}
+
 .tpc-tags {
   display: flex;
   width: fit-content;
@@ -861,10 +876,6 @@ function onUserClick(): void {
   gap: 2px;
   opacity: 0.6;
   white-space: nowrap;
-
-  &.love {
-    color: var(--tgc-od-red);
-  }
 
   &.collect {
     color: var(--tgc-od-orange);

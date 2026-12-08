@@ -87,9 +87,9 @@
         >
           {{ isSelectedCollectionFavorite ? "已收藏" : "收藏" }}
         </v-btn>
-        <v-btn prepend-icon="mdi-arrow-left" size="small" variant="text" @click="backToCollections"
-          >返回合集</v-btn
-        >
+        <v-btn prepend-icon="mdi-arrow-left" size="small" variant="text" @click="backToCollections">
+          返回合集
+        </v-btn>
         <v-btn
           v-if="canUnfavoriteCollection"
           :disabled="unfavoritingCollectionId !== undefined"
@@ -98,8 +98,9 @@
           size="small"
           variant="text"
           @click="unfavoriteCollection()"
-          >取消收藏</v-btn
         >
+          取消收藏
+        </v-btn>
       </div>
       <div
         v-else-if="section === 'history' && entries.length"
@@ -157,9 +158,9 @@
       <div v-else-if="section === 'collections'" class="cp-content-actions">
         <span class="cp-content-count">已加载 {{ fmtUtil.num(entries.length) }} 条</span>
         <template v-if="canManageCollections">
-          <v-btn prepend-icon="mdi-plus" size="small" variant="tonal" @click="openCreateCollection"
-            >创建合集</v-btn
-          >
+          <v-btn prepend-icon="mdi-plus" size="small" variant="tonal" @click="openCreateCollection">
+            创建合集
+          </v-btn>
           <v-btn
             :disabled="!canSortCollections || collectionSortLoading"
             :loading="collectionSortLoading"
@@ -167,8 +168,9 @@
             size="small"
             variant="tonal"
             @click="openCollectionSort"
-            >排序</v-btn
           >
+            排序
+          </v-btn>
         </template>
       </div>
       <span v-else class="cp-content-count">已加载 {{ entries.length }} 条</span>
@@ -321,9 +323,9 @@
                   </span>
                   <span class="cp-entry-content">
                     <span class="cp-entry-title"><TpTitle :text="entry.collection.title" /></span>
-                    <span v-if="entry.collection.desc" class="cp-entry-description">{{
-                      entry.collection.desc
-                    }}</span>
+                    <span v-if="entry.collection.desc" class="cp-entry-description">
+                      {{ entry.collection.desc }}
+                    </span>
                     <span aria-label="合集统计" class="cp-entry-meta">
                       <span :title="`${fmtUtil.num(entry.collection.post_num)} 篇帖子`">
                         <v-icon aria-hidden="true" size="16">mdi-text-box-outline</v-icon>
@@ -392,9 +394,9 @@
                     @click="toggleCollectionFavorite(entry.collection)"
                   />
                 </div>
-                <v-icon class="cp-entry-chevron" size="18" aria-hidden="true"
-                  >mdi-chevron-right</v-icon
-                >
+                <v-icon class="cp-entry-chevron" size="18" aria-hidden="true">
+                  mdi-chevron-right
+                </v-icon>
               </div>
             </div>
           </template>
@@ -413,8 +415,9 @@
           size="small"
           variant="tonal"
           @click="openCreateCollection"
-          >创建合集</v-btn
         >
+          创建合集
+        </v-btn>
       </div>
       <div
         v-if="loading && !entries.length"

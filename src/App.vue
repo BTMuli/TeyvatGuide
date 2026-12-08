@@ -16,6 +16,7 @@
       </v-container>
     </v-main>
     <TBackTop />
+    <TAppChangelog v-if="showChangelog" v-model="showChangelog" />
   </v-app>
 </template>
 <script lang="ts" setup>
@@ -34,7 +35,7 @@ import { app, core, event, webviewWindow } from "@tauri-apps/api";
 import type { Event, UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type CliMatches, getMatches } from "@tauri-apps/plugin-cli";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { compareAppVersions } from "@utils/app/TGChangelog.js";
 import { resizeWindow, setWindowPos } from "@utils/app/TGWindow.js";
 import { maskUid } from "@utils/display/TGUid.js";
 import TGLogger from "@utils/system/TGLogger.js";
@@ -49,6 +50,7 @@ import { useRouter } from "vue-router";
 import { useTheme } from "vuetify";
 
 const TBackTop = defineAsyncComponent(() => import("@comp/app/t-backTop.vue"));
+const TAppChangelog = defineAsyncComponent(() => import("@comp/app/t-app-changelog.vue"));
 
 const router = useRouter();
 const appStore = useAppStore();
@@ -65,13 +67,23 @@ const {
   closeToTray,
   showFeedback,
   useProxy,
+  lastChangelogVersion,
 } = storeToRefs(appStore);
 const userStore = useUserStore();
 const { uid, briefInfo, account, cookie } = storeToRefs(userStore);
 
 const isMain = ref<boolean>(false);
+
+/**
+ * 托盘复用的米游社页面入口。
+ * @since Beta v0.14.2
+ */
+type TrayClientAction = "daily_note" | "game_record";
+
+const showChangelog = ref<boolean>(false);
 const vuetifyTheme = computed<string>(() => (theme.value === "dark" ? "dark" : "light"));
 const vuetifyThemeApi = useTheme();
+let databaseAppVersion: string | undefined;
 
 watch(
   vuetifyTheme,
@@ -87,8 +99,20 @@ let resizeListener: UnlistenFn | null = null;
 let yaeListener: UnlistenFn | null = null;
 let closeListener: UnlistenFn | null = null;
 let trayLaunchListener: UnlistenFn | null = null;
+let trayClientListener: UnlistenFn | null = null;
 let textScaleListener: UnlistenFn | null = null;
 let yaeFlag: Array<string> = [];
+
+watch([isMain, isLogin, cookie], async ([main, loggedIn, currentCookie]) => {
+  if (!main) return;
+  try {
+    await core.invoke("sync_tray_login", {
+      isLoggedIn: loggedIn && currentCookie !== undefined,
+    });
+  } catch (error) {
+    await TGLogger.Warn(`[App][tray] 同步登录状态失败：${error}`);
+  }
+});
 
 onMounted(async () => {
   const win = getCurrentWindow();
@@ -107,6 +131,10 @@ onMounted(async () => {
     yaeListener = await event.listen<TGApp.Plugins.Yae.RsEvent>("yae_read", handleYaeListen);
     closeListener = await event.listen("main-window-close-requested", handleWindowClose);
     trayLaunchListener = await event.listen("tray://launch-game", handleTrayLaunch);
+    trayClientListener = await event.listen<TrayClientAction>(
+      "tray://open-client",
+      handleTrayClient,
+    );
     await nextTick();
     await core.invoke("init_app", { cacheCleanupThresholdMib: cacheCleanupThresholdMib.value });
   }
@@ -154,6 +182,10 @@ onUnmounted(() => {
     trayLaunchListener();
     trayLaunchListener = null;
   }
+  if (trayClientListener !== null) {
+    trayClientListener();
+    trayClientListener = null;
+  }
   if (textScaleListener !== null) {
     textScaleListener();
     textScaleListener = null;
@@ -199,6 +231,27 @@ async function handleTrayLaunch(): Promise<void> {
     ? await launchInstallation(installation, account.value, cookie.value)
     : await launchInstallation(installation);
   if (!launched) {
+    await revealMainWindow();
+  }
+}
+
+/**
+ * 在实际点击时检查当前登录状态，复用侧边栏的米游社窗口入口。
+ * @since Beta v0.14.2
+ * @param e - 托盘页面操作事件
+ */
+async function handleTrayClient(e: Event<TrayClientAction>): Promise<void> {
+  if (!isLogin.value || cookie.value === undefined) {
+    await revealMainWindow();
+    showSnackbar.warn("请先登录米游社");
+    return;
+  }
+  try {
+    const { default: mhyClient } = await import("@utils/app/TGClient.js");
+    if (!isLogin.value || cookie.value === undefined) return;
+    await mhyClient.open(e.payload);
+  } catch (error) {
+    await TGLogger.Error(`[App][tray] 打开${e.payload}失败：${error}`);
     await revealMainWindow();
   }
 }
@@ -457,6 +510,7 @@ async function listenOnInit(): Promise<void> {
   console.info("[App][listenOnInit] 监听初始化事件！");
   await event.listen<void>("initApp", async () => {
     void setSentryUser();
+    await captureDatabaseAppVersion();
     await checkAppLoad();
     const { migrateLegacyGameInstallation } = await import("@utils/game/TGGame.js");
     await migrateLegacyGameInstallation(gameDir.value);
@@ -474,7 +528,18 @@ async function listenOnInit(): Promise<void> {
       console.error("获取启动参数异常");
       console.error(e);
     }
+    void showChangelogIfNeeded();
   });
+}
+
+async function captureDatabaseAppVersion(): Promise<void> {
+  databaseAppVersion = undefined;
+  try {
+    const appData = await TGSqlite.getAppData();
+    databaseAppVersion = appData.find((item) => item.key === "appVersion")?.value;
+  } catch {
+    // 新安装时 AppData 尚未创建，后续数据库初始化会补齐当前版本。
+  }
 }
 
 async function setSentryUser(): Promise<void> {
@@ -639,7 +704,35 @@ async function checkUpdate(): Promise<void> {
   if (runSilently) return;
   showFeedback.value = true;
   showSnackbar.success("数据库已更新！", 3000);
-  await openUrl("https://app.btmuli.ink/docs/TeyvatGuide/changelogs.html");
+}
+
+async function showChangelogIfNeeded(): Promise<void> {
+  // @ts-expect-error import.meta
+  if (import.meta.env.MODE !== "production") return;
+  try {
+    const currentVersion = await app.getVersion();
+    if (lastChangelogVersion.value === "") {
+      const databaseComparison =
+        databaseAppVersion === undefined
+          ? null
+          : compareAppVersions(databaseAppVersion, currentVersion);
+      if (databaseComparison !== -1) {
+        lastChangelogVersion.value = currentVersion;
+        return;
+      }
+    } else {
+      const displayedComparison = compareAppVersions(currentVersion, lastChangelogVersion.value);
+      if (displayedComparison === -1) {
+        lastChangelogVersion.value = currentVersion;
+        return;
+      }
+      if (displayedComparison !== 1) return;
+    }
+    showChangelog.value = true;
+    lastChangelogVersion.value = currentVersion;
+  } catch (error) {
+    void TGLogger.Error(`[App][showChangelogIfNeeded] ${String(error)}`).catch(console.error);
+  }
 }
 
 /**

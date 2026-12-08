@@ -124,7 +124,8 @@
                 {{ hasScope ? "范围内已 UP 期数" : "已 UP 期数" }}
               </th>
               <th class="rerun-recent-column" scope="col">
-                {{ hasScope ? "范围内记录" : "近期记录" }} <span class="rerun-muted">由近到远</span>
+                {{ hasScope ? "范围内记录" : "近期记录" }}
+                <span class="rerun-muted">由近到远</span>
               </th>
             </tr>
           </thead>
@@ -169,7 +170,8 @@
                   UP 进行中
                 </v-chip>
                 <span v-else-if="row.waitingDays !== null" class="rerun-wait">
-                  <strong>{{ row.waitingDays }}</strong> 天
+                  <strong>{{ row.waitingDays }}</strong>
+                  天
                 </span>
                 <span v-else class="rerun-muted">尚未开始</span>
               </td>

@@ -58,24 +58,27 @@
       <section v-else-if="plan !== null" aria-live="polite" class="update-review">
         <div class="review-facts">
           <div>
-            <span>目标版本</span><strong>{{ plan.sourceTag }} → {{ plan.targetTag }}</strong>
+            <span>目标版本</span>
+            <strong>{{ plan.sourceTag }} → {{ plan.targetTag }}</strong>
           </div>
           <div>
-            <span>差异方式</span
-            ><strong>{{ gameEnum.package.planStrategyDesc(plan.strategy) }}</strong>
+            <span>差异方式</span>
+            <strong>{{ gameEnum.package.planStrategyDesc(plan.strategy) }}</strong>
           </div>
           <div class="review-fact-row">
             <div>
               <span>预计下载</span>
-              <strong>{{
-                formatBytes(Math.max(0, plan.downloadBytes - plan.cacheHitBytes))
-              }}</strong>
+              <strong>
+                {{ formatBytes(Math.max(0, plan.downloadBytes - plan.cacheHitBytes)) }}
+              </strong>
             </div>
             <div>
-              <span>已命中缓存</span><strong>{{ formatBytes(plan.cacheHitBytes) }}</strong>
+              <span>已命中缓存</span>
+              <strong>{{ formatBytes(plan.cacheHitBytes) }}</strong>
             </div>
             <div>
-              <span>安装写入</span><strong>{{ formatBytes(plan.installBytes) }}</strong>
+              <span>安装写入</span>
+              <strong>{{ formatBytes(plan.installBytes) }}</strong>
             </div>
           </div>
           <div class="review-fact-row">

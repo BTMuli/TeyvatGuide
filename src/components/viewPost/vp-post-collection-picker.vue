@@ -45,9 +45,9 @@
             <img :src="item.cover" alt="" decoding="async" loading="lazy" />
           </span>
           <span v-else aria-hidden="true" class="post-collection-option-cover is-empty">
-            <v-icon size="20">{{
-              item.value === null ? "mdi-bookmark-remove-outline" : "mdi-bookshelf"
-            }}</v-icon>
+            <v-icon size="20">
+              {{ item.value === null ? "mdi-bookmark-remove-outline" : "mdi-bookshelf" }}
+            </v-icon>
           </span>
           <span class="post-collection-option-body">
             <span class="post-collection-option-title">{{ item.title }}</span>
@@ -78,8 +78,9 @@
             aria-hidden="true"
             class="post-collection-option-check"
             size="18"
-            >mdi-check</v-icon
           >
+            mdi-check
+          </v-icon>
         </button>
         <p v-if="loading" class="post-collection-status" role="status">正在加载合集…</p>
         <div v-else-if="error" class="post-collection-status" role="alert">
