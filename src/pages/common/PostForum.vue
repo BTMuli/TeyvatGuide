@@ -26,11 +26,7 @@
               <v-icon aria-hidden="true" class="posts-pin-badge" icon="mdi-pin" size="14" />
             </v-btn>
           </template>
-          <v-list
-            aria-label="分区置顶"
-            class="posts-pinned-menu pinned-post-list"
-            density="compact"
-          >
+          <v-list aria-label="分区置顶" class="posts-pinned-menu" density="compact">
             <v-list-item
               v-for="post in sectionTopPosts"
               :key="post.post_id"
@@ -71,11 +67,7 @@
               <v-icon aria-hidden="true" class="posts-pin-badge" icon="mdi-pin" size="14" />
             </v-btn>
           </template>
-          <v-list
-            aria-label="版块置顶"
-            class="posts-pinned-menu pinned-post-list"
-            density="compact"
-          >
+          <v-list aria-label="版块置顶" class="posts-pinned-menu" density="compact">
             <v-list-item v-for="post in topPosts" :key="post.post_id" @click="openTopPost(post)">
               <template #title>
                 <TpTitle
@@ -1042,6 +1034,8 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
 }
 </script>
 <style lang="scss" scoped>
+@use "@styles/github.styles.scss" as github-styles;
+
 .posts-top {
   display: flex;
   align-items: center;
@@ -1102,6 +1096,16 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   max-height: 360px;
   overflow-y: auto;
   padding-block: 4px;
+
+  .v-menu > .v-overlay__content > & {
+    @include github-styles.github-card-shadow;
+
+    border: 1px solid var(--common-shadow-2);
+
+    html.dark & {
+      @include github-styles.github-card-shadow("dark");
+    }
+  }
 
   :deep(.v-list-item-title) {
     overflow: hidden;

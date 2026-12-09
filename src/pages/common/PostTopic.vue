@@ -22,11 +22,7 @@
                 />
               </button>
             </template>
-            <v-list
-              aria-label="话题置顶"
-              class="post-topic-pinned-menu pinned-post-list"
-              density="compact"
-            >
+            <v-list aria-label="话题置顶" class="post-topic-pinned-menu" density="compact">
               <v-list-item
                 v-for="post in topicTopPosts"
                 :key="post.post_id"
@@ -776,6 +772,16 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   max-height: 360px;
   overflow-y: auto;
   padding-block: 4px;
+
+  .v-menu > .v-overlay__content > & {
+    @include github-styles.github-card-shadow;
+
+    border: 1px solid var(--common-shadow-2);
+
+    html.dark & {
+      @include github-styles.github-card-shadow("dark");
+    }
+  }
 
   :deep(.v-list-item-title) {
     overflow: hidden;

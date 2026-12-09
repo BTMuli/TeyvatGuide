@@ -6,7 +6,6 @@
 @use "fonts/index";
 @use "themes/default";
 @use "themes/dark";
-@use "styles/github.styles" as github-styles;
 @use "styles/sentry.custom";
 
 :root {
@@ -159,14 +158,4 @@ html {
 .tg-text-button:disabled {
   cursor: default;
   opacity: 0.5;
-}
-
-.v-menu > .v-overlay__content > .v-list.pinned-post-list {
-  @include github-styles.github-card-shadow;
-
-  border: 1px solid var(--common-shadow-2);
-}
-
-html.dark .v-menu > .v-overlay__content > .v-list.pinned-post-list {
-  @include github-styles.github-card-shadow("dark");
 }
