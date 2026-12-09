@@ -8,10 +8,11 @@ use super::data::{
   export_sync_snapshot_internal, import_sync_snapshot_internal,
 };
 use super::webdav::{
-  DirectoryScan, PublishCheck, PublishOutcome, SnapshotSource,
+  DirectoryScan, PublishCheck, PublishOutcome, SnapshotSource, SnapshotSummary,
   check_publish as check_remote_publish, download_snapshot_with_source,
   list_directories as list_remote_directories, scan_directory as scan_remote_directory,
-  test_connection as test_webdav_connection, upload_snapshot_checked,
+  snapshot_summaries as summarize_remote_snapshots, test_connection as test_webdav_connection,
+  upload_snapshot_checked,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, Runtime, State, WebviewWindow, async_runtime, generate_handler, plugin};
@@ -369,6 +370,38 @@ async fn scan_directory<R: Runtime>(
   .await
 }
 
+/// 只读返回历史快照概要；单个快照失败时由 WebDAV 层保留其他 ID 的结果。
+/// @since Beta v0.14.2
+#[tauri::command]
+async fn snapshot_summaries<R: Runtime>(
+  window: WebviewWindow<R>,
+  connection: Connection,
+  snapshot_ids: Vec<String>,
+) -> Result<Vec<SnapshotSummary>, String> {
+  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::DirectoryRead) {
+    return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口读取历史快照概要".into());
+  }
+  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
+  let password = resolve_password(
+    &window,
+    &connection.address,
+    &connection.username,
+    connection.password,
+    connection.credential_session,
+    connection.unsafe_http,
+  )
+  .await?;
+  summarize_remote_snapshots(
+    &connection.address,
+    connection.username,
+    password,
+    connection.use_proxy,
+    connection.unsafe_http,
+    snapshot_ids,
+  )
+  .await
+}
+
 /// 普通拉取只补缺；明确采用须绑定所查看的历史内容和本机冲突基线。
 /// @since Beta v0.14.2
 #[tauri::command]
@@ -426,6 +459,7 @@ pub(crate) fn init<R: Runtime>() -> plugin::TauriPlugin<R> {
       test_connection,
       list_directories,
       scan_directory,
+      snapshot_summaries,
       pull,
       credential_status,
       save_credential,

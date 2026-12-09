@@ -268,6 +268,17 @@ enum SyncConflictValue {
 /// @since Beta v0.14.2
 type Records = Vec<Vec<Map<String, Value>>>;
 
+/// 已验证快照中四张同步表的记录数量。
+/// @since Beta v0.14.2
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SnapshotSummaryCounts {
+  pub(crate) gacha_records: u64,
+  pub(crate) spiral_abyss: u64,
+  pub(crate) role_combat: u64,
+  pub(crate) hard_challenge: u64,
+}
+
 /// 从 SQL 插件获取唯一的应用数据库池。
 /// @since Beta v0.14.2
 async fn sqlite_pool(instances: &DbInstances) -> Result<SqlitePool, String> {
@@ -328,6 +339,19 @@ pub(crate) async fn adopt_sync_snapshot_internal(
 /// @since Beta v0.14.2
 pub(crate) fn validate_snapshot_for_directory(snapshot: &str) -> bool {
   validate_snapshot(snapshot).is_ok()
+}
+
+/// 校验快照并返回四张同步表的记录数量；不访问本机数据库或重复解析快照。
+/// @since Beta v0.14.2
+pub(crate) fn validate_snapshot_counts(snapshot: &str) -> Result<SnapshotSummaryCounts, String> {
+  let [gacha_records, spiral_abyss, role_combat, hard_challenge]: [Vec<Map<String, Value>>; 4] =
+    validate_snapshot(snapshot)?.try_into().map_err(|_| INVALID.to_owned())?;
+  Ok(SnapshotSummaryCounts {
+    gacha_records: gacha_records.len() as u64,
+    spiral_abyss: spiral_abyss.len() as u64,
+    role_combat: role_combat.len() as u64,
+    hard_challenge: hard_challenge.len() as u64,
+  })
 }
 
 #[cfg(test)]

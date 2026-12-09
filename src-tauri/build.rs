@@ -15,6 +15,7 @@ fn main() {
       "test_connection",
       "list_directories",
       "scan_directory",
+      "snapshot_summaries",
       "pull",
       "credential_status",
       "save_credential",

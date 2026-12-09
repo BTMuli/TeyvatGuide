@@ -6,7 +6,11 @@
 //! 本模块不保存凭证、不删除远程对象，也不将 URL、凭证或响应体写入错误或日志。
 //! @since Beta v0.14.2
 
-use super::data::{SNAPSHOT_VERSION, validate_snapshot_for_directory};
+use super::data::{
+  SNAPSHOT_VERSION, SnapshotSummaryCounts, validate_snapshot_counts,
+  validate_snapshot_for_directory,
+};
+use chrono::{DateTime, SecondsFormat, Utc};
 use percent_encoding::percent_decode_str;
 use quick_xml::{
   XmlVersion,
@@ -19,7 +23,7 @@ use reqwest::{
   Client, Method, Response, StatusCode,
   header::{
     ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_TYPE, ETAG, HeaderMap, HeaderName, HeaderValue,
-    IF_MATCH, IF_NONE_MATCH,
+    IF_MATCH, IF_NONE_MATCH, LAST_MODIFIED,
   },
   redirect::Policy,
 };
@@ -65,6 +69,7 @@ const DIRECTORY_NOT_FOUND: &str =
   "WEBDAV_DIRECTORY_NOT_FOUND：远程目录不存在，请检查 WebDAV 地址和目录";
 const NOT_FOUND: &str = "WEBDAV_NOT_FOUND：找不到当前快照；已有快照时，可尝试用之前的快照 ID 恢复";
 const HISTORY_NOT_FOUND: &str = "WEBDAV_NOT_FOUND：找不到指定快照 ID 的历史清单";
+const INVALID_SNAPSHOT_IDS: &str = "WEBDAV_INVALID_SNAPSHOT_IDS：历史快照 ID 数量无效";
 const HISTORY_UNSAFE: &str =
   "WEBDAV_HISTORY_UNSAFE：当前快照的独立历史清单缺失、损坏或不匹配；请保留原目录，改用新目录发布";
 const INVALID_SNAPSHOT_ID: &str = "WEBDAV_INVALID_SNAPSHOT_ID：历史快照 ID 格式无效";
@@ -189,6 +194,18 @@ pub(crate) struct DownloadedSnapshot {
   pub(crate) source: SnapshotSource,
 }
 
+/// 只读历史快照概要；失败项不返回推测的时间、字节数或记录数量。
+/// @since Beta v0.14.2
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SnapshotSummary {
+  pub(crate) snapshot_id: String,
+  pub(crate) modified_at: Option<String>,
+  pub(crate) byte_length: Option<u64>,
+  pub(crate) counts: Option<SnapshotSummaryCounts>,
+  pub(crate) error: Option<String>,
+}
+
 /// current 未确认的原因；不能据此自动重试或回滚。
 /// @since Beta v0.14.2
 #[derive(Debug, Serialize)]
@@ -237,6 +254,7 @@ struct PayloadVersion {
 struct Resource {
   bytes: Vec<u8>,
   etag: Option<HeaderValue>,
+  last_modified: Option<String>,
 }
 
 /// 仅在一次操作期间持有连接信息和认证凭证。
@@ -480,8 +498,9 @@ impl Webdav {
       return Err(status_error(response.status()));
     }
     let etag = strong_etag(response.headers());
+    let last_modified = normalized_last_modified(response.headers());
     let bytes = read_limited(response, limit).await?;
-    Ok(Some(Resource { bytes, etag }))
+    Ok(Some(Resource { bytes, etag, last_modified }))
   }
 
   /// 仅请求创建 UUID 对象；冲突时不重试，也不降级为无条件写入。
@@ -525,6 +544,16 @@ impl Webdav {
 /// @since Beta v0.14.2
 fn network_error(error: reqwest::Error) -> &'static str {
   if error.is_timeout() { TIMEOUT } else { NETWORK }
+}
+
+/// 将响应的 HTTP 修改时间规范化为 RFC3339；缺失或无效时不臆测时间。
+/// @since Beta v0.14.2
+fn normalized_last_modified(headers: &HeaderMap) -> Option<String> {
+  let value = headers.get(LAST_MODIFIED)?.to_str().ok()?;
+  DateTime::parse_from_rfc2822(value)
+    .or_else(|_| DateTime::parse_from_rfc3339(value))
+    .ok()
+    .map(|date| date.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::Secs, true))
 }
 
 /// 把 HTTP 状态映射为不含地址和响应正文的固定错误。
@@ -1396,18 +1425,28 @@ fn validate_payload_version(snapshot: &str) -> SyncResult<u64> {
 /// 从受限文件名读取快照，核对字节数、摘要以及清单与内容的配对版本。
 ///
 /// @since Beta v0.14.2
-async fn verified_snapshot(webdav: &Webdav, metadata: &SnapshotMetadata) -> SyncResult<String> {
+async fn verified_snapshot_resource(
+  webdav: &Webdav,
+  metadata: &SnapshotMetadata,
+) -> SyncResult<Resource> {
   let resource = webdav.get(&metadata.snapshot_file, MAX_SNAPSHOT_BYTES).await?.ok_or(INTEGRITY)?;
   if resource.bytes.len() as u64 != metadata.byte_length
     || digest(&resource.bytes) != metadata.sha256
   {
     return Err(INTEGRITY);
   }
-  let snapshot = String::from_utf8(resource.bytes).map_err(|_| INTEGRITY)?;
-  if validate_payload_version(&snapshot)? != u64::from(metadata.format_version) {
+  let snapshot = str::from_utf8(&resource.bytes).map_err(|_| INTEGRITY)?;
+  if validate_payload_version(snapshot)? != u64::from(metadata.format_version) {
     return Err(INTEGRITY);
   }
-  Ok(snapshot)
+  Ok(resource)
+}
+
+/// 从已校验的资源返回快照文本；历史调用方不需要响应头元数据。
+/// @since Beta v0.14.2
+async fn verified_snapshot(webdav: &Webdav, metadata: &SnapshotMetadata) -> SyncResult<String> {
+  let resource = verified_snapshot_resource(webdav, metadata).await?;
+  String::from_utf8(resource.bytes).map_err(|_| INTEGRITY)
 }
 
 /// 用唯一小探针核验条件创建、条件更新和强 ETag；探针不含用户数据且不会删除。
@@ -1707,6 +1746,97 @@ pub(crate) async fn download_snapshot_with_source(
     .await
     .map_err(|_| TIMEOUT.to_string())?
     .map_err(str::to_string)
+}
+
+/// 读取单个历史 ID 的清单与数据对象，并在同一次校验后生成概要。
+/// @since Beta v0.14.2
+async fn snapshot_summary_inner(
+  webdav: &Webdav,
+  snapshot_id: &str,
+  id: Uuid,
+) -> Result<SnapshotSummary, String> {
+  let metadata =
+    match webdav.get(&manifest_filename(id), MAX_METADATA_BYTES).await.map_err(str::to_owned)? {
+      Some(resource) => parse_metadata(&resource.bytes, Some(id)).map_err(str::to_owned)?,
+      None => read_current_metadata(webdav, Some(id))
+        .await
+        .map_err(str::to_owned)?
+        .ok_or_else(|| HISTORY_NOT_FOUND.to_owned())?,
+    };
+  let resource = verified_snapshot_resource(webdav, &metadata).await.map_err(str::to_owned)?;
+  let snapshot = String::from_utf8(resource.bytes).map_err(|_| INTEGRITY.to_owned())?;
+  let counts = validate_snapshot_counts(&snapshot)?;
+  Ok(SnapshotSummary {
+    snapshot_id: snapshot_id.to_owned(),
+    modified_at: resource.last_modified,
+    byte_length: Some(metadata.byte_length),
+    counts: Some(counts),
+    error: None,
+  })
+}
+
+/// 失败项只返回固定安全错误，并清空所有无法验证的概要字段。
+/// @since Beta v0.14.2
+fn failed_snapshot_summary(snapshot_id: &str, error: String) -> SnapshotSummary {
+  SnapshotSummary {
+    snapshot_id: snapshot_id.to_owned(),
+    modified_at: None,
+    byte_length: None,
+    counts: None,
+    error: Some(error),
+  }
+}
+
+/// 鉴权、连接和重定向错误影响整个请求，不伪造成逐项摘要失败。
+/// @since Beta v0.14.2
+fn is_snapshot_summary_fatal_error(error: &str) -> bool {
+  matches!(error, AUTH | NETWORK | TIMEOUT | REDIRECT)
+}
+
+/// 逐个读取最多四个历史快照；单个清单或数据对象失败不影响其他 ID。
+/// @since Beta v0.14.2
+async fn snapshot_summaries_inner(
+  webdav: &Webdav,
+  snapshot_ids: &[(String, Uuid)],
+) -> Result<Vec<SnapshotSummary>, String> {
+  let mut summaries = Vec::with_capacity(snapshot_ids.len());
+  for (snapshot_id, id) in snapshot_ids {
+    let summary = match snapshot_summary_inner(webdav, snapshot_id, *id).await {
+      Ok(summary) => summary,
+      Err(error) if is_snapshot_summary_fatal_error(&error) => return Err(error),
+      Err(error) => failed_snapshot_summary(snapshot_id, error),
+    };
+    summaries.push(summary);
+  }
+  Ok(summaries)
+}
+
+/// 只读返回指定历史快照的服务器修改时间、字节数和四表记录数量。
+/// @since Beta v0.14.2
+pub(crate) async fn snapshot_summaries(
+  address: &str,
+  username: String,
+  password: String,
+  use_proxy: bool,
+  unsafe_http: bool,
+  snapshot_ids: Vec<String>,
+) -> Result<Vec<SnapshotSummary>, String> {
+  if snapshot_ids.is_empty() || snapshot_ids.len() > 4 {
+    return Err(INVALID_SNAPSHOT_IDS.to_owned());
+  }
+  let parsed_ids = snapshot_ids
+    .into_iter()
+    .map(|snapshot_id| {
+      let id = parse_snapshot_id(&snapshot_id).ok_or(INVALID_SNAPSHOT_ID)?;
+      Ok((snapshot_id, id))
+    })
+    .collect::<Result<Vec<_>, &'static str>>()
+    .map_err(str::to_owned)?;
+  let webdav =
+    create_webdav(address, username, password, use_proxy, unsafe_http).map_err(str::to_owned)?;
+  timeout(OPERATION_TIMEOUT, snapshot_summaries_inner(&webdav, &parsed_ids))
+    .await
+    .map_err(|_| TIMEOUT.to_owned())?
 }
 
 /// 只读核对指定 ID：匹配 current、独立清单和数据时才确认，不写入或导入。
