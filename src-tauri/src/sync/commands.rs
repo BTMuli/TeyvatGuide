@@ -5,14 +5,14 @@ use super::credentials as sync_credentials;
 use super::credentials::CredentialStatus;
 use super::data::{
   SyncConflictBaselines, SyncImportStats, adopt_sync_snapshot_internal,
-  export_sync_snapshot_internal, import_sync_snapshot_internal,
+  export_sync_snapshot_prepared_internal, import_sync_snapshot_internal,
 };
 use super::webdav::{
   DirectoryScan, PublishCheck, PublishOutcome, SnapshotSource, SnapshotSummary,
   check_publish as check_remote_publish, download_snapshot_with_source,
   list_directories as list_remote_directories, scan_directory as scan_remote_directory,
   snapshot_summaries as summarize_remote_snapshots, test_connection as test_webdav_connection,
-  upload_snapshot_checked,
+  upload_snapshot_checked_prepared,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, Runtime, State, WebviewWindow, async_runtime, generate_handler, plugin};
@@ -227,14 +227,14 @@ async fn publish<R: Runtime>(
     connection.unsafe_http,
   )
   .await?;
-  upload_snapshot_checked(
+  upload_snapshot_checked_prepared(
     &connection.address,
     connection.username,
     password,
     connection.use_proxy,
     connection.unsafe_http,
     expected_empty.unwrap_or(false),
-    export_sync_snapshot_internal(&db_instances),
+    export_sync_snapshot_prepared_internal(&db_instances),
   )
   .await
 }

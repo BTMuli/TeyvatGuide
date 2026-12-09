@@ -631,6 +631,7 @@ type SyncConnectionArgs = { connection: SyncConnection } & Record<string, unknow
  */
 type PublishOutcome = {
   snapshotId: string;
+  unchanged?: true;
   historicalVerified: true;
   currentConfirmed: boolean;
   currentIssue: "conflict" | "auth" | "unknown" | null;
@@ -1674,6 +1675,10 @@ async function confirmDirectory(): Promise<void> {
 function showPublishOutcome(outcome: PublishOutcome): void {
   publishedId.value = outcome.snapshotId;
   confirmationPending.value = !outcome.currentConfirmed;
+  if (outcome.unchanged) {
+    publishText.value = "本机记录与最新快照一致，无需重复上传。";
+    return;
+  }
   if (outcome.currentConfirmed) {
     publishText.value = "上传完成。可以在其他设备上拉取记录。";
     return;
@@ -1832,10 +1837,14 @@ async function sync(operation: SyncOperation): Promise<void> {
         directoryScan.value = {
           kind: outcome.currentConfirmed ? "ready" : "history",
           snapshotId: outcome.currentConfirmed ? outcome.snapshotId : null,
-          historyIds: [
-            outcome.snapshotId,
-            ...(directoryScan.value?.historyIds ?? []).filter((id) => id !== outcome.snapshotId),
-          ],
+          historyIds: outcome.unchanged
+            ? (directoryScan.value?.historyIds ?? [])
+            : [
+                outcome.snapshotId,
+                ...(directoryScan.value?.historyIds ?? []).filter(
+                  (id) => id !== outcome.snapshotId,
+                ),
+              ],
           canPublish: outcome.currentConfirmed,
           canPull: outcome.currentConfirmed,
           message: outcome.currentConfirmed

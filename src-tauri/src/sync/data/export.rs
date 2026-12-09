@@ -6,8 +6,8 @@ use super::normalize::normalize_export_record;
 use super::schema::{SchemaUse, check_schema, decode_row, selection};
 use super::snapshot::decode_records;
 use super::{
-  DATABASE, EMPTY, LIMIT, MAX_FIELD_BYTES, MAX_ROWS, MAX_SNAPSHOT_BYTES, MAX_SNAPSHOT_NODES,
-  SNAPSHOT_VERSION, TABLES,
+  BusinessFingerprint, DATABASE, EMPTY, LIMIT, MAX_FIELD_BYTES, MAX_ROWS, MAX_SNAPSHOT_BYTES,
+  MAX_SNAPSHOT_NODES, PreparedSnapshot, Records, SNAPSHOT_VERSION, TABLES,
 };
 use futures_util::TryStreamExt;
 use serde_json::{Map, Value};
@@ -15,17 +15,51 @@ use sqlx::SqlitePool;
 
 /// 使用同一读取事务导出四表；读取结束即释放事务，超出上限时不返回部分结果。
 /// @since Beta v0.14.2
+#[cfg(test)]
 pub(super) async fn export_from_pool(pool: &SqlitePool) -> Result<String, String> {
   export_from_pool_with_limits(pool, MAX_SNAPSHOT_NODES, MAX_ROWS).await
 }
 
+/// 使用同一读取事务导出快照并构造本机业务指纹；生产发布用此入口复用已解析记录。
+/// @since Beta v0.14.2
+pub(super) async fn export_from_pool_prepared(
+  pool: &SqlitePool,
+) -> Result<PreparedSnapshot, String> {
+  export_from_pool_prepared_with_limits(pool, MAX_SNAPSHOT_NODES, MAX_ROWS).await
+}
+
 /// 使用指定预算导出固定 v3 快照；仅测试调整预算，生产入口沿用完整上限。
 /// @since Beta v0.14.2
+#[cfg(test)]
 pub(super) async fn export_from_pool_with_limits(
   pool: &SqlitePool,
   max_nodes: usize,
   max_rows: usize,
 ) -> Result<String, String> {
+  export_records_from_pool_with_limits(pool, max_nodes, max_rows)
+    .await
+    .map(|(snapshot, _)| snapshot)
+}
+
+/// 使用指定预算导出快照并构造本机业务指纹；仅测试调整预算。
+/// @since Beta v0.14.2
+pub(super) async fn export_from_pool_prepared_with_limits(
+  pool: &SqlitePool,
+  max_nodes: usize,
+  max_rows: usize,
+) -> Result<PreparedSnapshot, String> {
+  let (snapshot, records) = export_records_from_pool_with_limits(pool, max_nodes, max_rows).await?;
+  let fingerprint = BusinessFingerprint::from_records(records)?;
+  Ok(PreparedSnapshot { snapshot, fingerprint })
+}
+
+/// 在同一读取事务导出快照，并把业务校验后的四表记录交给调用方复用。
+/// @since Beta v0.14.2
+async fn export_records_from_pool_with_limits(
+  pool: &SqlitePool,
+  max_nodes: usize,
+  max_rows: usize,
+) -> Result<(String, Records), String> {
   let mut tx = pool.begin().await.map_err(|_| DATABASE.to_string())?;
   let mut tables = Map::new();
   let mut total_rows = 0usize;
@@ -82,6 +116,6 @@ pub(super) async fn export_from_pool_with_limits(
     return Err(LIMIT.into());
   }
   // 直接消费已构造的值；外层节点和行预算已在构造时扣除，内嵌 JSON 仍由同一预算校验。
-  decode_records(root, &mut budget)?;
-  Ok(serialized)
+  let records = decode_records(root, &mut budget)?;
+  Ok((serialized, records))
 }

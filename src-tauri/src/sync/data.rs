@@ -14,13 +14,17 @@ mod combat;
 mod conflict;
 mod decode;
 mod export;
+mod fingerprint;
 mod import;
 mod normalize;
 mod schema;
 mod snapshot;
 mod value;
 
+#[cfg(test)]
 use export::export_from_pool;
+use export::export_from_pool_prepared;
+pub(crate) use fingerprint::BusinessFingerprint;
 use import::{import_into_pool, import_into_pool_with_policy};
 use snapshot::validate_snapshot;
 
@@ -268,6 +272,13 @@ enum SyncConflictValue {
 /// @since Beta v0.14.2
 type Records = Vec<Vec<Map<String, Value>>>;
 
+/// 同一数据库读取事务生成的完整 v3 快照及其本机业务指纹。
+/// @since Beta v0.14.2
+pub(crate) struct PreparedSnapshot {
+  pub(crate) snapshot: String,
+  pub(crate) fingerprint: BusinessFingerprint,
+}
+
 /// 已验证快照中四张同步表的记录数量。
 /// @since Beta v0.14.2
 #[derive(Debug, Serialize)]
@@ -292,10 +303,21 @@ async fn sqlite_pool(instances: &DbInstances) -> Result<SqlitePool, String> {
 
 /// 仅供受 ACL 保护的手动上传流程读取四表快照。
 /// @since Beta v0.14.2
+#[cfg(test)]
 pub(crate) async fn export_sync_snapshot_internal(
   instances: &DbInstances,
 ) -> Result<String, String> {
   export_from_pool(&sqlite_pool(instances).await?)
+    .await
+    .map_err(|error| if error == LIMIT { PUBLISH_LIMIT.into() } else { error })
+}
+
+/// 仅供生产发布流程使用；导出结果同时保留业务指纹，避免重新读取数据库或解析快照。
+/// @since Beta v0.14.2
+pub(crate) async fn export_sync_snapshot_prepared_internal(
+  instances: &DbInstances,
+) -> Result<PreparedSnapshot, String> {
+  export_from_pool_prepared(&sqlite_pool(instances).await?)
     .await
     .map_err(|error| if error == LIMIT { PUBLISH_LIMIT.into() } else { error })
 }
@@ -352,6 +374,13 @@ pub(crate) fn validate_snapshot_counts(snapshot: &str) -> Result<SnapshotSummary
     role_combat: role_combat.len() as u64,
     hard_challenge: hard_challenge.len() as u64,
   })
+}
+
+/// 校验远端快照并从同一批四表记录构造业务指纹，不访问本机数据库。
+/// @since Beta v0.14.2
+pub(crate) fn validate_snapshot_fingerprint(snapshot: &str) -> Result<BusinessFingerprint, String> {
+  let records = validate_snapshot(snapshot)?;
+  BusinessFingerprint::from_records(records)
 }
 
 #[cfg(test)]
