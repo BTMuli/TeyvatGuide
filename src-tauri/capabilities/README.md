@@ -18,8 +18,8 @@ kebab-case，并保持一致；`windows` 中的值仍使用实际窗口标签。
 
 权限按插件和标识符分组排列，`default` 放在该插件的开头。`record-sync:default` 当前仍展开为
 `record-sync:allow-publish`、`record-sync:allow-check-publish`、`record-sync:allow-pull`、
-`record-sync:allow-credential-status`、`record-sync:allow-save-credential` 和
-`record-sync:allow-forget-credential`；插件新增命令时必须重新审视默认授权是否仍合适。简单授权已由同文件
+`record-sync:allow-test-connection`、`record-sync:allow-credential-status`、
+`record-sync:allow-save-credential` 和 `record-sync:allow-forget-credential`；插件新增命令时必须重新审视默认授权是否仍合适。简单授权已由同文件
 字符串形式的权限集覆盖时，无需重复列出；带 `allow` / `deny` 的对象负责范围约束，必须保留。修改权限集时
 同时检查其展开后的命令和范围。
 

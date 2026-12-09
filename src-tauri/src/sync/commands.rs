@@ -9,7 +9,7 @@ use super::data::{
 };
 use super::webdav::{
   PublishCheck, PublishOutcome, SnapshotSource, check_publish as check_remote_publish,
-  download_snapshot_with_source, upload_snapshot,
+  download_snapshot_with_source, test_connection as test_webdav_connection, upload_snapshot,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, Runtime, State, WebviewWindow, async_runtime, generate_handler, plugin};
@@ -58,6 +58,7 @@ enum SyncAction {
   Publish,
   CheckPublish,
   Pull,
+  TestConnection,
   Credential,
 }
 
@@ -67,7 +68,9 @@ fn permits_sync(os: &str, window_label: &str, action: SyncAction) -> bool {
   window_label == "TeyvatGuide"
     && match action {
       SyncAction::Publish | SyncAction::CheckPublish => matches!(os, "windows" | "macos"),
-      SyncAction::Pull | SyncAction::Credential => matches!(os, "windows" | "macos"),
+      SyncAction::Pull | SyncAction::TestConnection | SyncAction::Credential => {
+        matches!(os, "windows" | "macos")
+      }
     }
 }
 
@@ -222,6 +225,36 @@ async fn check_publish<R: Runtime>(
   .await
 }
 
+/// Windows 和 macOS 主窗口只读测试 WebDAV 目录、网络和账号密码；不写入远程内容。
+/// @since Beta v0.14.2
+#[tauri::command]
+async fn test_connection<R: Runtime>(
+  window: WebviewWindow<R>,
+  connection: Connection,
+) -> Result<(), String> {
+  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::TestConnection) {
+    return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口测试 WebDAV 连接".into());
+  }
+  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
+  let password = resolve_password(
+    &window,
+    &connection.address,
+    &connection.username,
+    connection.password,
+    connection.unsafe_http,
+  )
+  .await?;
+  test_webdav_connection(
+    &connection.address,
+    connection.username,
+    password,
+    connection.use_proxy,
+    connection.unsafe_http,
+  )
+  .await
+  .map_err(str::to_owned)
+}
+
 /// 普通拉取只补缺；明确采用须绑定所查看的历史内容和本机冲突基线。
 /// @since Beta v0.14.2
 #[tauri::command]
@@ -275,6 +308,7 @@ pub(crate) fn init<R: Runtime>() -> plugin::TauriPlugin<R> {
     .invoke_handler(generate_handler![
       publish,
       check_publish,
+      test_connection,
       pull,
       credential_status,
       save_credential,

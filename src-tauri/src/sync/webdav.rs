@@ -30,7 +30,8 @@ const CURRENT_FILE: &str = "teyvatguide-sync-current.json";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(300);
 
-const INVALID_URL: &str = "WEBDAV_INVALID_URL：请输入不含凭证、查询或片段的 HTTP(S) 目录地址";
+const INVALID_URL: &str =
+  "WEBDAV_INVALID_URL：请输入有效的 HTTP(S) WebDAV 地址和目录，不含账号、查询或片段";
 const INSECURE_HTTP: &str = "WEBDAV_HTTP_INSECURE：明文 HTTP 会暴露账号、密码和数据，必须明确允许";
 const INVALID_CREDENTIALS: &str = "WEBDAV_INVALID_CREDENTIALS：用户名或密码格式无效";
 const TOO_LARGE: &str = "WEBDAV_TOO_LARGE：快照超过 16 MiB 上限，未上传";
@@ -42,7 +43,8 @@ const TIMEOUT: &str = "WEBDAV_TIMEOUT：传输超时，请检查网络和服务�
 const AUTH: &str = "WEBDAV_AUTH：认证失败或无访问权限";
 const REDIRECT: &str = "WEBDAV_REDIRECT：服务器重定向不受支持";
 const HTTP_ERROR: &str = "WEBDAV_HTTP_ERROR：服务器请求失败，请检查目录和服务状态";
-const DIRECTORY_NOT_FOUND: &str = "WEBDAV_DIRECTORY_NOT_FOUND：远程目录不存在，请检查目录地址";
+const DIRECTORY_NOT_FOUND: &str =
+  "WEBDAV_DIRECTORY_NOT_FOUND：远程目录不存在，请检查 WebDAV 地址和目录";
 const NOT_FOUND: &str = "WEBDAV_NOT_FOUND：找不到当前快照；已有快照时，可尝试用之前的快照 ID 恢复";
 const HISTORY_NOT_FOUND: &str = "WEBDAV_NOT_FOUND：找不到指定快照 ID 的历史清单";
 const HISTORY_UNSAFE: &str =
@@ -245,6 +247,22 @@ fn create_webdav(
   }
   let client = builder.build().map_err(|_| CLIENT_ERROR)?;
   Ok(Webdav { base, client, username, password })
+}
+
+/// 只读测试目标目录：创建短期客户端并检查目录的 PROPFIND 响应。
+///
+/// 405/501 沿用发布预检的兼容边界；其他状态映射为脱敏错误。
+///
+/// @since Beta v0.14.2
+pub(crate) async fn test_connection(
+  address: &str,
+  username: String,
+  password: String,
+  use_proxy: bool,
+  unsafe_http: bool,
+) -> SyncResult<()> {
+  let webdav = create_webdav(address, username, password, use_proxy, unsafe_http)?;
+  webdav.check_directory().await
 }
 
 impl Webdav {

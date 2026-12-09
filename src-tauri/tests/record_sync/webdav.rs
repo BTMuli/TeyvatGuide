@@ -1306,6 +1306,28 @@ fn errors_are_redacted_and_redirects_are_not_followed() {
   assert_eq!(server.state.lock().unwrap().request_count, 1);
 }
 
+/// 只读连接测试区分成功、未允许的 HTTP 和认证失败，且不写入远程对象。
+///
+/// @since Beta v0.14.2
+#[test]
+fn connection_test_is_read_only_and_reports_auth_errors() {
+  let server = FakeServer::new();
+  let address = server.url();
+  assert!(run(test_connection(&address, "user".into(), "secret".into(), false, true)).is_ok());
+  assert_eq!(
+    run(test_connection(&address, "user".into(), "secret".into(), false, false)).unwrap_err(),
+    INSECURE_HTTP
+  );
+  server.state.lock().unwrap().status_override = Some(401);
+  assert_eq!(
+    run(test_connection(&address, "user".into(), "secret".into(), false, true)).unwrap_err(),
+    AUTH
+  );
+  let state = server.state.lock().unwrap();
+  assert_eq!(state.request_count, 2);
+  assert!(state.requests.iter().all(|(method, _)| method == "PROPFIND"));
+}
+
 /// 即使响应不声明 Content-Length，也要按实际流量检查上限。
 ///
 /// @since Beta v0.14.2

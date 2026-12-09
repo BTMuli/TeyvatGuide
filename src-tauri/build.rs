@@ -12,6 +12,7 @@ fn main() {
     .commands(&[
       "publish",
       "check_publish",
+      "test_connection",
       "pull",
       "credential_status",
       "save_credential",
