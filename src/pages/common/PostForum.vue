@@ -5,29 +5,77 @@
       <div class="posts-top">
         <img alt="posts" src="/UI/nav/posts.webp" />
         <span>帖子</span>
-        <v-btn
-          v-if="rankRoute"
-          :to="rankRoute"
-          aria-label="查看版块榜单"
-          class="posts-rank-trigger"
-          icon="mdi-trophy-outline"
-          size="small"
-          title="查看版块榜单"
-          variant="flat"
-        />
-        <v-menu v-if="topPosts.length > 0" location="bottom start" offset="4">
+        <v-menu v-if="sectionTopPosts.length > 0" location="bottom start" offset="4">
           <template #activator="{ props: menuProps }">
             <v-btn
               v-bind="menuProps"
-              aria-label="置顶帖子"
-              class="posts-pinned-trigger"
-              icon="mdi-pin"
+              aria-label="分区置顶"
+              class="posts-pinned-trigger posts-pinned-trigger--section"
+              icon
               size="small"
-              title="置顶帖子"
+              title="分区置顶"
               variant="flat"
-            />
+            >
+              <img
+                v-if="displayedGame?.icon"
+                :src="displayedGame.icon"
+                alt=""
+                class="posts-pin-icon"
+              />
+              <v-icon v-else aria-hidden="true" icon="mdi-view-grid-outline" size="20" />
+              <v-icon aria-hidden="true" class="posts-pin-badge" icon="mdi-pin" size="14" />
+            </v-btn>
           </template>
-          <v-list aria-label="置顶帖子" class="posts-pinned-menu" density="compact">
+          <v-list
+            aria-label="分区置顶"
+            class="posts-pinned-menu pinned-post-list"
+            density="compact"
+          >
+            <v-list-item
+              v-for="post in sectionTopPosts"
+              :key="post.post_id"
+              @click="createPost({ postId: post.post_id, title: post.title })"
+            >
+              <template #title>
+                <TpTitle
+                  :single-line="true"
+                  :text="post.title || '无标题帖子'"
+                  :title="post.title || '无标题帖子'"
+                />
+              </template>
+            </v-list-item>
+          </v-list>
+        </v-menu>
+        <v-menu
+          v-if="displayedForum?.gid === disGid && topPosts.length > 0"
+          location="bottom start"
+          offset="4"
+        >
+          <template #activator="{ props: menuProps }">
+            <v-btn
+              v-bind="menuProps"
+              aria-label="版块置顶"
+              class="posts-pinned-trigger posts-pinned-trigger--forum"
+              icon
+              size="small"
+              title="版块置顶"
+              variant="flat"
+            >
+              <img
+                v-if="displayedBoard?.icon"
+                :src="displayedBoard.icon"
+                alt=""
+                class="posts-pin-icon"
+              />
+              <v-icon v-else aria-hidden="true" icon="mdi-forum-outline" size="20" />
+              <v-icon aria-hidden="true" class="posts-pin-badge" icon="mdi-pin" size="14" />
+            </v-btn>
+          </template>
+          <v-list
+            aria-label="版块置顶"
+            class="posts-pinned-menu pinned-post-list"
+            density="compact"
+          >
             <v-list-item v-for="post in topPosts" :key="post.post_id" @click="openTopPost(post)">
               <template #title>
                 <TpTitle
@@ -39,6 +87,16 @@
             </v-list-item>
           </v-list>
         </v-menu>
+        <v-btn
+          v-if="rankRoute"
+          :to="rankRoute"
+          aria-label="查看版块榜单"
+          class="posts-rank-trigger"
+          icon="mdi-trophy-outline"
+          size="small"
+          title="查看版块榜单"
+          variant="flat"
+        />
       </div>
     </template>
     <div class="posts-switch">
@@ -169,7 +227,12 @@
       </v-btn>
     </div>
     <template #extension>
-      <TGameNav :key="disGid" :gid="disGid" style="margin-left: 8px" />
+      <TGameNav
+        :key="disGid"
+        :gid="disGid"
+        style="margin-left: 8px"
+        @home-loaded="updateSectionTopPosts"
+      />
       <div class="posts-conf">
         <v-checkbox
           v-model="syncRefresh"
@@ -395,8 +458,20 @@ const previewImage = computed<TpImage | undefined>(() => {
         : undefined,
   };
 });
+type SectionTopPost = TGApp.BBS.Navigator.Official["data"][number];
 const topPosts = shallowRef<Array<TGApp.BBS.Forum.TopPost>>([]);
+const sectionPins = shallowRef<{ gid: number; posts: Array<SectionTopPost> }>();
+const sectionTopPosts = computed<Array<SectionTopPost>>(() => {
+  const pins = sectionPins.value;
+  return pins?.gid === disGid.value ? pins.posts : [];
+});
 const displayedForum = shallowRef<{ gid: number; forumId: number }>();
+const displayedGame = computed<SortSelectGame | undefined>(() =>
+  sortGameList.value.find((game) => game.gid === disGid.value),
+);
+const displayedBoard = computed<SortSelect | undefined>(() =>
+  displayedGame.value?.forum.find((forum) => forum.value === displayedForum.value?.forumId),
+);
 const rankAvailability = shallowRef<{ gid: number; forumIds: Array<number> }>();
 const rankRoute = computed<RouteLocationRaw | undefined>(() => {
   const forum = displayedForum.value;
@@ -706,6 +781,11 @@ function refreshSelect(): void {
   sortLabel.value = "排序";
 }
 
+function updateSectionTopPosts(gid: number, data: TGApp.BBS.Navigator.HomeData): void {
+  if (gid !== disGid.value) return;
+  sectionPins.value = { gid, posts: data.official?.data?.filter((post) => post.is_top) ?? [] };
+}
+
 async function loadTopPosts(forumId: number, gid: number): Promise<void> {
   const requestId = ++topPostRequestId;
   topPosts.value = [];
@@ -719,7 +799,7 @@ async function loadTopPosts(forumId: number, gid: number): Promise<void> {
       await TGLogger.Warn(`[PostForum][loadTopPosts] ${resp.retcode}-${resp.message}`);
       return;
     }
-    topPosts.value = resp.data.top_posts;
+    topPosts.value = resp.data.top_posts ?? [];
   } catch (e) {
     if (requestId !== topPostRequestId) return;
     topPosts.value = [];
@@ -969,7 +1049,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   margin-left: 12px;
   gap: 8px;
 
-  img {
+  > img {
     width: 32px;
     height: 32px;
   }
@@ -991,10 +1071,36 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   color: var(--btn-text);
 }
 
+.posts-pin-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: contain;
+}
+
+.posts-pin-badge {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  border-radius: 4px;
+  background: var(--tgc-btn-1);
+}
+
+.posts-pinned-trigger--section .posts-pin-badge {
+  color: var(--tgc-yellow-1);
+  transform: rotate(-15deg);
+}
+
+.posts-pinned-trigger--forum .posts-pin-badge {
+  color: var(--tgc-od-blue);
+  transform: rotate(35deg);
+}
+
 .posts-pinned-menu {
   width: 360px;
   max-width: calc(100vw - 32px);
   max-height: 360px;
+  overflow-y: auto;
   padding-block: 4px;
 
   :deep(.v-list-item-title) {

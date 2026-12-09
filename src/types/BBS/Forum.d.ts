@@ -258,7 +258,7 @@ declare namespace TGApp.BBS.Forum {
    */
   type MainRes = GameForumItem & {
     /** 置顶帖子列表 */
-    top_posts: Array<TopPost>;
+    top_posts: Array<TopPost> | null;
   };
 
   /**
