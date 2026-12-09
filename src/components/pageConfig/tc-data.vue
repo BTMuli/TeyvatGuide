@@ -27,19 +27,7 @@
       title="跨设备同步"
       icon="mdi-cloud-sync-outline"
       @activate="showSync = true"
-    >
-      <template #append>
-        <v-btn
-          aria-label="打开跨设备同步"
-          size="small"
-          type="button"
-          variant="tonal"
-          @click.stop="showSync = true"
-        >
-          打开
-        </v-btn>
-      </template>
-    </TcConfigItem>
+    />
     <TcConfigItem
       subtitle="更新数据库到最新版本"
       title="数据更新"

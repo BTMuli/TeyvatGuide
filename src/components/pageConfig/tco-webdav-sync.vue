@@ -2,12 +2,13 @@
   <TopOverlay
     v-model="visible"
     :closeDisabled="busy"
-    :contentMaxHeight="conflictsExpanded ? 'min(640px, calc(100vh - 160px))' : undefined"
+    contentMaxHeight="none"
+    panelHeight="min(480px, calc(100vh - 64px))"
     :outerClose="false"
     :showShare="false"
     :titleId
     closeAriaLabel="关闭跨设备同步"
-    panelWidth="560px"
+    panelWidth="720px"
   >
     <template #icon>
       <v-icon icon="mdi-cloud-sync-outline" />
@@ -33,390 +34,502 @@
             <span class="sync-step-title">{{ item.title }}</span>
           </li>
         </ol>
-        <p class="sync-description">同步祈愿与高难记录，不含登录信息；普通拉取只补缺失。</p>
+        <p class="sync-description">同步祈愿与高难记录，不含登录信息。</p>
       </div>
     </template>
 
-    <div class="sync-content">
-      <template v-if="step === 1">
-        <div class="sync-fields">
-          <label :for="serverAddressInputId">WebDAV 地址</label>
-          <div class="sync-address-field">
-            <v-text-field
-              :id="serverAddressInputId"
-              v-model="serverAddress"
-              :disabled="busy"
-              :error-messages="serverAddressError ? [serverAddressError] : []"
-              autocomplete="off"
-              density="compact"
-              hide-details="auto"
-              placeholder="https://example.com/dav/"
-              variant="outlined"
-            />
-          </div>
-
-          <label :for="usernameInputId">WebDAV 用户名</label>
-          <v-text-field
-            :id="usernameInputId"
-            v-model="username"
+    <div
+      :class="{
+        'sync-content--history': historyView,
+        'sync-content--result': resultView,
+        'sync-content--directory': step === 2,
+        'sync-content--connection': step === 1,
+        'sync-content--operations': step === 3 && !historyView && !resultView,
+      }"
+      class="sync-content"
+    >
+      <template v-if="step === 3 && resultView">
+        <div class="sync-history-heading">
+          <v-btn
             :disabled="busy"
-            :error-messages="usernameError ? [usernameError] : []"
-            autocomplete="username"
-            density="compact"
-            hide-details="auto"
-            variant="outlined"
+            aria-label="返回同步"
+            title="返回同步"
+            class="sync-square-icon"
+            icon="mdi-arrow-left"
+            size="32"
+            type="button"
+            variant="tonal"
+            @click="resultView = false"
           />
-
-          <label :for="passwordInputId">WebDAV 密码</label>
-          <v-text-field
-            :id="passwordInputId"
-            v-model="password"
-            :disabled="busy"
-            :error-messages="passwordError ? [passwordError] : []"
-            :placeholder="
-              isSavedCredentialMatch || canRecoverSavedPassword
-                ? '已记住密码，留空即可使用'
-                : undefined
-            "
-            autocomplete="off"
-            density="compact"
-            hide-details="auto"
-            type="password"
-            variant="outlined"
-          />
-
-          <div
-            v-if="
-              credentialStatus === undefined ||
-              canOfferCredentialSave ||
-              hasSavedCredential ||
-              pendingCredentialSave ||
-              credentialHint
-            "
-            class="sync-credential-actions"
+          <h3 role="status">{{ hasAdoptedRecords ? "已采用所选记录" : "拉取完成" }}</h3>
+        </div>
+        <div class="sync-pull-view">
+          <section v-if="pullStats" class="sync-pull-result">
+            <table class="sync-counts">
+              <thead>
+                <tr>
+                  <th scope="col">记录</th>
+                  <th scope="col">新增</th>
+                  <th scope="col">相同</th>
+                  <th scope="col">保留本机</th>
+                  <th v-if="hasAdoptedRecords" scope="col">已采用</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in pullRows" :key="row.label">
+                  <th scope="row">{{ row.label }}</th>
+                  <td>{{ row.inserted }}</td>
+                  <td>{{ row.identical }}</td>
+                  <td>{{ row.conflicts }}</td>
+                  <td v-if="hasAdoptedRecords">{{ row.adopted }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+          <details
+            v-if="step === 3 && adoptionOptions.length > 0"
+            class="sync-history sync-adoption-details"
           >
-            <div class="sync-remember">
-              <v-checkbox
-                :disabled="credentialToggleDisabled"
-                :model-value="credentialRemembered"
-                density="compact"
-                hide-details
-                label="仅在本机安全记住密码"
-                @update:model-value="setCredentialRemembered"
-              />
-            </div>
-            <span v-if="credentialHint" class="sync-credential-hint">{{ credentialHint }}</span>
-            <v-btn
-              v-if="canForgetCredential"
-              :disabled="busy"
-              :loading="busyOperation === 'forget'"
-              size="small"
-              type="button"
-              variant="text"
-              @click="forgetCredential"
-            >
-              忘记已存密码
-            </v-btn>
-          </div>
-        </div>
-      </template>
-
-      <template v-else-if="step === 2">
-        <div class="sync-fields">
-          <label :for="directoryInputId">同步目录</label>
-          <div class="sync-directory-input">
-            <v-text-field
-              :id="directoryInputId"
-              v-model="directory"
-              :disabled="busy"
-              :error-messages="directoryError ? [directoryError] : []"
-              autocomplete="off"
-              density="compact"
-              hide-details="auto"
-              placeholder="相对 WebDAV 地址，留空使用地址根目录"
-              variant="outlined"
-            />
-            <v-btn
-              :disabled="busy"
-              :loading="busyOperation === 'browse'"
-              type="button"
-              variant="outlined"
-              @click="browseDirectory(directory)"
-            >
-              打开
-            </v-btn>
-          </div>
-        </div>
-        <div class="sync-browser">
-          <div class="sync-browser-toolbar">
-            <v-btn
-              :disabled="busy || browsePath === ''"
-              aria-label="上级目录"
-              icon="mdi-arrow-up"
-              size="small"
-              type="button"
-              variant="text"
-              @click="browseParentDirectory"
-            />
-            <nav aria-label="当前浏览目录" class="sync-browser-path">
-              <ol>
-                <li>
-                  <button
-                    :aria-current="browsePath === '' ? 'location' : undefined"
-                    :disabled="busy || browsePath === ''"
-                    type="button"
-                    @click="browseDirectory('')"
-                  >
-                    根目录
-                  </button>
-                </li>
-                <li v-for="item in browseBreadcrumbs" :key="item.path">
-                  <v-icon aria-hidden="true" icon="mdi-chevron-right" size="16" />
-                  <button
-                    :aria-current="item.path === browsePath ? 'location' : undefined"
-                    :disabled="busy || item.path === browsePath"
-                    :title="item.name"
-                    type="button"
-                    @click="browseDirectory(item.path)"
-                  >
-                    {{ item.name }}
-                  </button>
-                </li>
-              </ol>
-            </nav>
-            <v-btn
-              :disabled="busy"
-              :loading="busyOperation === 'browse'"
-              aria-label="刷新当前目录"
-              icon="mdi-refresh"
-              size="small"
-              type="button"
-              variant="text"
-              @click="browseDirectory(browsePath)"
-            />
-          </div>
-          <p v-if="browseError" class="sync-browser-message">{{ browseError }}</p>
-          <p v-else-if="directoryListing === null" class="sync-browser-message">
-            可手动填写目录，或浏览远程文件夹。
-          </p>
-          <template v-else>
-            <p v-if="directoryListing.directories.length === 0" class="sync-browser-message">
-              此目录下没有子文件夹。
-            </p>
-            <ul v-else class="sync-directory-list" role="list">
-              <li v-for="name in directoryListing.directories" :key="name">
-                <button
+            <summary>用快照替换冲突记录</summary>
+            <fieldset class="sync-adoption">
+              <legend class="sync-adoption-legend">选择要替换的高难类型</legend>
+              <p class="sync-warning">
+                将替换所选类型的全部冲突（含未展示的冲突），可能换回较旧成绩；祈愿与未选类型保持不变。
+              </p>
+              <div class="sync-adoption-options">
+                <v-checkbox
+                  v-for="option in adoptionOptions"
+                  :key="option.table"
+                  v-model="selectedAdoptionTypes"
                   :disabled="busy"
-                  :title="name"
-                  type="button"
-                  @click="browseChildDirectory(name)"
-                >
-                  <v-icon aria-hidden="true" icon="mdi-folder-outline" size="20" />
-                  <span>{{ name }}</span>
-                  <v-icon aria-hidden="true" icon="mdi-chevron-right" size="20" />
-                </button>
-              </li>
-            </ul>
-            <div class="sync-browser-selection">
-              <span class="sync-browser-message">
-                {{ directoryListing.directories.length }} 个文件夹
-              </span>
+                  :label="`${conflictTableLabel(option.table)}（${option.conflicts} 条冲突）`"
+                  :value="option.table"
+                  density="compact"
+                  hide-details
+                />
+              </div>
               <v-btn
-                :disabled="busy || browsedDirectorySelected"
+                :disabled="busy || waitingForSavedPassword || selectedAdoptionTypes.length === 0"
+                :loading="busyOperation === 'adopt'"
                 size="small"
                 type="button"
-                variant="tonal"
-                @click="useBrowsedDirectory"
+                variant="outlined"
+                @click="adoptConflicts"
               >
-                {{ browsedDirectorySelected ? "已选用此目录" : "选用此目录" }}
+                采用所选类型的快照记录
               </v-btn>
+            </fieldset>
+          </details>
+          <div
+            v-if="step === 3 && (conflictDetails.length > 0 || omittedConflicts > 0)"
+            class="sync-conflicts"
+          >
+            <button
+              :aria-controls="conflictDetailsId"
+              :aria-expanded="conflictsExpanded"
+              :disabled="busy"
+              class="sync-conflict-toggle"
+              type="button"
+              @click="conflictsExpanded = !conflictsExpanded"
+            >
+              {{ conflictsExpanded ? "收起冲突详情" : "查看冲突详情" }}
+            </button>
+            <div v-show="conflictsExpanded" :id="conflictDetailsId">
+              <template v-if="conflictsExpanded">
+                <ul v-if="conflictDetails.length > 0" class="sync-conflict-list" role="list">
+                  <li
+                    v-for="conflict in conflictDetails"
+                    :key="`${conflict.table}:${conflict.uid}:${conflict.id}`"
+                    class="sync-conflict-record"
+                  >
+                    <h3>{{ conflictTableLabel(conflict.table) }}</h3>
+                    <p class="sync-conflict-meta">
+                      <span>{{ conflictFieldLabel(conflict.table, "id") }}：{{ conflict.id }}</span>
+                      <span>快照 UID：{{ maskUidTail(conflict.uid) }}</span>
+                      <span>{{ formatConflictTime(conflict) }}</span>
+                    </p>
+                    <table class="sync-conflict-fields">
+                      <thead>
+                        <tr>
+                          <th scope="col">不同的字段</th>
+                          <th scope="col">本机（已保留）</th>
+                          <th scope="col">快照</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr v-for="change in conflict.changes" :key="change.field">
+                          <th scope="row">
+                            {{ conflictFieldLabel(conflict.table, change.field) }}
+                          </th>
+                          <template v-if="change.values !== undefined">
+                            <td>{{ formatConflictValue(change.field, change.values.local) }}</td>
+                            <td>{{ formatConflictValue(change.field, change.values.snapshot) }}</td>
+                          </template>
+                          <td v-else class="sync-conflict-hidden-value" colspan="2">
+                            不展示具体内容
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </li>
+                </ul>
+                <p v-if="omittedConflicts > 0" class="sync-conflict-omitted">
+                  另有 {{ omittedConflicts }} 条冲突未展示详情。
+                </p>
+              </template>
+            </div>
+          </div>
+        </div>
+      </template>
+      <template v-else-if="step === 3 && historyView">
+        <TcoWebdavHistory
+          v-model="historyId"
+          class="sync-history-body"
+          :ids="historyPageIds"
+          :currentId="directoryScan?.snapshotId ?? null"
+          :busy
+          :loadingId="
+            busyOperation === 'pull' && pullSource === 'history' ? historyId.trim() : null
+          "
+          :summaries="historySummaries"
+          :metadataLoading="busyOperation === 'summaries'"
+          :metadataError="historyMetadataError"
+          :page="historyPage"
+          :total="directoryScan?.historyIds.length ?? 0"
+          :pageSize="HistoryPageSize"
+          @pull="pullHistorySnapshot"
+          @page="changeHistoryPage"
+          @retry="loadHistorySummaries(true)"
+        >
+          <template #heading>
+            <div class="sync-history-heading">
+              <v-btn
+                :disabled="busy"
+                aria-label="返回同步"
+                title="返回同步"
+                class="sync-square-icon"
+                icon="mdi-arrow-left"
+                size="32"
+                type="button"
+                variant="tonal"
+                @click="historyView = false"
+              />
+              <h3>历史快照</h3>
             </div>
           </template>
-        </div>
+          <template #feedback>
+            <p v-if="pullError" class="sync-result" role="status">{{ pullError }}</p>
+          </template>
+        </TcoWebdavHistory>
       </template>
-
       <template v-else>
-        <div v-if="directoryScan" class="sync-scan-result" role="status">
-          <h3>{{ scanTitle }}</h3>
-          <p>{{ directoryScan.message }}</p>
-          <p class="sync-confirmed-directory">同步目录：{{ confirmedAddress }}</p>
-          <p v-if="directoryScan.snapshotId">
-            当前快照：
-            <code>{{ directoryScan.snapshotId }}</code>
-          </p>
-        </div>
-        <details
-          v-if="directoryScan && directoryScan.kind !== 'empty'"
-          class="sync-history"
-          :open="directoryScan.kind === 'history' || directoryScan.kind === 'invalid'"
-        >
-          <summary>按历史快照恢复</summary>
+        <template v-if="step === 1">
+          <div class="sync-connection">
+            <div class="sync-fields sync-connection-fields">
+              <label :for="serverAddressInputId">WebDAV 地址</label>
+              <div class="sync-address-field">
+                <v-text-field
+                  :id="serverAddressInputId"
+                  v-model="serverAddress"
+                  :disabled="busy"
+                  :error-messages="serverAddressError ? [serverAddressError] : []"
+                  autocomplete="off"
+                  density="compact"
+                  hide-details="auto"
+                  placeholder="https://example.com/dav/"
+                  variant="outlined"
+                />
+              </div>
+
+              <label :for="usernameInputId">WebDAV 用户名</label>
+              <v-text-field
+                :id="usernameInputId"
+                v-model="username"
+                :disabled="busy"
+                :error-messages="usernameError ? [usernameError] : []"
+                autocomplete="username"
+                density="compact"
+                hide-details="auto"
+                variant="outlined"
+              />
+
+              <label :for="passwordInputId">WebDAV 密码</label>
+              <v-text-field
+                :id="passwordInputId"
+                v-model="password"
+                :disabled="busy"
+                :error-messages="passwordError ? [passwordError] : []"
+                :placeholder="
+                  isSavedCredentialMatch || canRecoverSavedPassword
+                    ? '已记住密码，留空即可使用'
+                    : undefined
+                "
+                autocomplete="off"
+                density="compact"
+                hide-details="auto"
+                type="password"
+                variant="outlined"
+              />
+            </div>
+            <div class="sync-connection-options">
+              <div
+                v-if="
+                  credentialStatus === undefined ||
+                  canOfferCredentialSave ||
+                  hasSavedCredential ||
+                  pendingCredentialSave ||
+                  credentialHint
+                "
+                class="sync-credential-actions"
+              >
+                <div class="sync-remember">
+                  <v-checkbox
+                    :disabled="credentialToggleDisabled"
+                    :model-value="credentialRemembered"
+                    density="compact"
+                    hide-details
+                    label="仅在本机安全记住密码"
+                    @update:model-value="setCredentialRemembered"
+                  />
+                </div>
+                <p v-if="credentialHint" class="sync-credential-hint">{{ credentialHint }}</p>
+                <v-btn
+                  v-if="canForgetCredential"
+                  :disabled="busy"
+                  :loading="busyOperation === 'forget'"
+                  size="small"
+                  type="button"
+                  variant="text"
+                  @click="forgetCredential"
+                >
+                  忘记已存密码
+                </v-btn>
+              </div>
+              <div v-if="isHttp" class="sync-http">
+                <v-checkbox
+                  v-model="unsafeHttp"
+                  :disabled="busy"
+                  density="compact"
+                  hide-details
+                  label="允许使用未加密的 HTTP"
+                />
+                <p>账号、密码和记录将明文传输，仅限可信网络。</p>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <template v-else-if="step === 2">
           <div class="sync-fields">
-            <label :for="historyInputId">{{ HistoryIdLabel }}</label>
-            <v-text-field
-              :id="historyInputId"
-              v-model="historyId"
+            <label :for="directoryInputId">同步目录</label>
+            <div class="sync-directory-input">
+              <v-text-field
+                :id="directoryInputId"
+                v-model="directory"
+                :disabled="busy"
+                :error-messages="directoryError ? [directoryError] : []"
+                autocomplete="off"
+                density="compact"
+                hide-details="auto"
+                placeholder="相对 WebDAV 地址，留空使用地址根目录"
+                variant="outlined"
+              />
+              <v-btn
+                :disabled="busy"
+                :loading="busyOperation === 'browse'"
+                aria-label="浏览填写的目录"
+                title="浏览填写的目录"
+                icon="mdi-folder-search-outline"
+                size="40"
+                type="button"
+                variant="text"
+                @click="browseDirectory(directory)"
+              />
+            </div>
+          </div>
+          <TcoWebdavDirectory
+            class="sync-directory-browser"
+            :busy
+            :loading="busyOperation === 'browse'"
+            :path="browsePath"
+            :directories="directoryListing?.directories ?? null"
+            :error="browseError"
+            :selected="browsedDirectorySelected"
+            @browse="browseDirectory"
+            @select="useBrowsedDirectory"
+          />
+        </template>
+
+        <template v-else>
+          <div class="sync-target">
+            <v-icon aria-hidden="true" icon="mdi-folder-sync-outline" size="24" />
+            <div class="sync-target-path">
+              <strong>{{ directory.trim() || "根目录" }}</strong>
+              <span :title="confirmedAddress">{{ confirmedAddress }}</span>
+            </div>
+            <v-btn
               :disabled="busy"
-              autocomplete="off"
-              density="compact"
-              hide-details
-              placeholder="填写已知的快照 ID"
-              variant="outlined"
+              aria-label="更换同步目录"
+              title="更换目录"
+              class="sync-square-icon"
+              icon="mdi-folder-edit-outline"
+              size="32"
+              type="button"
+              variant="tonal"
+              @click="goBackStep"
             />
           </div>
-          <v-select
-            v-if="directoryScan && directoryScan.historyIds.length > 0"
-            :disabled="busy"
-            :items="directoryScan.historyIds"
-            :model-value="historyId"
-            density="compact"
-            hide-details
-            label="选择历史快照候选"
-            variant="outlined"
-            @update:model-value="selectHistorySnapshot"
-          />
-        </details>
-      </template>
+          <div v-if="directoryScan" :data-tone="scanTone" class="sync-scan-result" role="status">
+            <v-icon :icon="scanIcon" aria-hidden="true" size="24" />
+            <div>
+              <h3>{{ scanTitle }}</h3>
+              <p v-if="!directoryScan.canPublish || directoryScan.kind === 'empty'">
+                {{ directoryScan.message }}
+              </p>
+            </div>
+          </div>
 
-      <div v-if="step === 3 && (publishText || pullStatusText)" role="status">
-        <p v-if="publishText" class="sync-result">{{ publishText }}</p>
-        <p v-if="publishedId" class="sync-result">
-          快照 ID：
-          <code>{{ publishedId }}</code>
-        </p>
-        <v-btn
-          v-if="confirmationPending"
-          :disabled="busy || waitingForSavedPassword"
-          :loading="busyOperation === 'check'"
-          size="small"
-          type="button"
-          variant="text"
-          @click="checkPublish"
-        >
-          核对是否为最新
-        </v-btn>
-        <p v-if="pullStatusText" class="sync-result">{{ pullStatusText }}</p>
-      </div>
-      <fieldset v-if="step === 3 && adoptionOptions.length > 0" class="sync-adoption">
-        <legend>可选：采用快照中的高难记录</legend>
-        <p class="sync-warning">
-          将替换所选类型的全部冲突（含未展示的冲突），可能换回较旧成绩；祈愿与未选类型保持不变。
-        </p>
-        <div class="sync-adoption-options">
-          <v-checkbox
-            v-for="option in adoptionOptions"
-            :key="option.table"
-            v-model="selectedAdoptionTypes"
-            :disabled="busy"
-            :label="`${conflictTableLabel(option.table)}（${option.conflicts} 条冲突）`"
-            :value="option.table"
-            density="compact"
-            hide-details
-          />
-        </div>
-        <v-btn
-          :disabled="busy || waitingForSavedPassword || selectedAdoptionTypes.length === 0"
-          :loading="busyOperation === 'adopt'"
-          size="small"
-          type="button"
-          variant="outlined"
-          @click="adoptConflicts"
-        >
-          采用所选类型的快照记录
-        </v-btn>
-      </fieldset>
-      <div
-        v-if="step === 3 && (conflictDetails.length > 0 || omittedConflicts > 0)"
-        class="sync-conflicts"
-      >
-        <button
-          :aria-controls="conflictDetailsId"
-          :aria-expanded="conflictsExpanded"
-          :disabled="busy"
-          class="sync-conflict-toggle"
-          type="button"
-          @click="conflictsExpanded = !conflictsExpanded"
-        >
-          {{ conflictsExpanded ? "收起冲突详情" : "查看冲突详情" }}
-        </button>
-        <div v-show="conflictsExpanded" :id="conflictDetailsId">
-          <template v-if="conflictsExpanded">
-            <ul v-if="conflictDetails.length > 0" class="sync-conflict-list" role="list">
-              <li
-                v-for="conflict in conflictDetails"
-                :key="`${conflict.table}:${conflict.uid}:${conflict.id}`"
-                class="sync-conflict-record"
+          <div class="sync-transfers">
+            <section class="sync-transfer">
+              <v-icon aria-hidden="true" icon="mdi-cloud-download-outline" size="28" />
+              <h3>拉取远程记录</h3>
+              <p>补入本机缺失的记录，冲突保留本机版本。</p>
+              <div class="sync-transfer-actions">
+                <v-btn
+                  :disabled="!canPullLatestRecords"
+                  :loading="busyOperation === 'pull' && pullSource === 'latest'"
+                  type="button"
+                  variant="outlined"
+                  @click="sync('pull')"
+                >
+                  拉取最新记录
+                </v-btn>
+                <v-btn
+                  :disabled="!canUseConnection"
+                  type="button"
+                  variant="tonal"
+                  @click="openHistoryView"
+                >
+                  自定义拉取
+                </v-btn>
+              </div>
+              <span v-if="!directoryScan?.canPull" class="sync-unavailable">
+                没有可拉取的当前快照
+              </span>
+            </section>
+            <section class="sync-transfer">
+              <v-icon aria-hidden="true" icon="mdi-cloud-upload-outline" size="28" />
+              <h3>上传本机记录</h3>
+              <p>将本机祈愿与高难记录保存为远程快照。</p>
+              <v-btn
+                :disabled="!canPublishRecords"
+                :loading="busyOperation === 'publish'"
+                type="button"
+                variant="flat"
+                @click="sync('publish')"
               >
-                <h3>{{ conflictTableLabel(conflict.table) }}</h3>
-                <p class="sync-conflict-meta">
-                  <span>{{ conflictFieldLabel(conflict.table, "id") }}：{{ conflict.id }}</span>
-                  <span>快照 UID：{{ maskUidTail(conflict.uid) }}</span>
-                  <span>{{ formatConflictTime(conflict) }}</span>
-                </p>
-                <table class="sync-conflict-fields">
-                  <thead>
-                    <tr>
-                      <th scope="col">不同的字段</th>
-                      <th scope="col">本机（已保留）</th>
-                      <th scope="col">快照</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="change in conflict.changes" :key="change.field">
-                      <th scope="row">{{ conflictFieldLabel(conflict.table, change.field) }}</th>
-                      <template v-if="change.values !== undefined">
-                        <td>{{ formatConflictValue(change.field, change.values.local) }}</td>
-                        <td>{{ formatConflictValue(change.field, change.values.snapshot) }}</td>
-                      </template>
-                      <td v-else class="sync-conflict-hidden-value" colspan="2">不展示具体内容</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </li>
-            </ul>
-            <p v-if="omittedConflicts > 0" class="sync-conflict-omitted">
-              另有 {{ omittedConflicts }} 条冲突未展示详情。
+                上传记录
+              </v-btn>
+              <span v-if="!directoryScan?.canPublish" class="sync-unavailable">
+                当前目录暂不能安全上传
+              </span>
+            </section>
+          </div>
+
+          <div v-if="publishText" class="sync-operation-result" role="status">
+            <p class="sync-result">
+              <v-icon
+                :data-tone="publishedId ? (confirmationPending ? 'warning' : 'success') : 'error'"
+                :icon="
+                  publishedId
+                    ? confirmationPending
+                      ? 'mdi-cloud-alert-outline'
+                      : 'mdi-check-circle-outline'
+                    : 'mdi-alert-circle-outline'
+                "
+                aria-hidden="true"
+                size="20"
+              />
+              {{ publishText }}
             </p>
-          </template>
-        </div>
-      </div>
+            <div v-if="publishedId" class="sync-snapshot">
+              <span>快照 ID</span>
+              <code>{{ publishedId }}</code>
+              <v-btn
+                aria-label="复制快照 ID"
+                title="复制快照 ID"
+                icon="mdi-content-copy"
+                size="28"
+                type="button"
+                variant="text"
+                @click="copySnapshotId(publishedId)"
+              />
+            </div>
+            <v-btn
+              v-if="confirmationPending"
+              :disabled="busy || waitingForSavedPassword"
+              :loading="busyOperation === 'check'"
+              size="small"
+              type="button"
+              variant="outlined"
+              @click="checkPublish"
+            >
+              核对是否为最新
+            </v-btn>
+          </div>
+
+          <p v-if="pullError" class="sync-result" role="status">
+            <v-icon
+              aria-hidden="true"
+              data-tone="error"
+              icon="mdi-alert-circle-outline"
+              size="20"
+            />
+            {{ pullError }}
+          </p>
+        </template>
+      </template>
     </div>
 
-    <template #footerStart>
-      <div v-if="step === 1 && isHttp" class="sync-http">
-        <v-checkbox
-          v-model="unsafeHttp"
-          :disabled="busy"
-          density="compact"
-          hide-details
-          label="允许使用未加密的 HTTP"
-        />
-        <p>账号、密码和记录将明文传输，仅限可信网络。</p>
-        <span v-if="busyOperation === 'test'" role="status">
-          {{ footerHint }}
-        </span>
-      </div>
-      <span v-else role="status">{{ footerHint }}</span>
+    <template v-if="step < 3" #footerStart>
+      <span>{{ footerHint }}</span>
     </template>
 
     <template #footer>
       <v-btn
         v-if="step === 1"
         :disabled="!canTestConnection"
-        :loading="busyOperation === 'test'"
+        class="sync-test-button"
         type="button"
         variant="outlined"
         @click="testConnection"
       >
-        测试连接
+        <template #prepend>
+          <v-progress-circular
+            v-if="busyOperation === 'test'"
+            aria-hidden="true"
+            indeterminate
+            size="18"
+            tag="span"
+            width="2"
+          />
+          <v-icon
+            v-else
+            :data-tone="connectionTestState"
+            :icon="connectionTestIcon"
+            aria-hidden="true"
+            size="20"
+          />
+        </template>
+        <span role="status">{{ connectionTestLabel }}</span>
       </v-btn>
-      <v-btn v-if="step > 1" :disabled="busy" type="button" variant="text" @click="goBackStep">
+      <v-btn v-if="step === 2" :disabled="busy" type="button" variant="text" @click="goBackStep">
         上一步
       </v-btn>
       <v-btn
         v-if="step === 1"
         :disabled="!canContinue"
-        :loading="busyOperation === 'save'"
+        :loading="busyOperation === 'save' || busyOperation === 'continue'"
         type="button"
         variant="flat"
         @click="goToDirectoryStep"
@@ -435,25 +548,15 @@
       </v-btn>
       <template v-else>
         <v-btn
-          :disabled="!canPullRecords"
-          :loading="busyOperation === 'pull'"
-          prepend-icon="mdi-cloud-download-outline"
+          v-if="pullStats && !resultView && !historyView"
+          :disabled="busy"
           type="button"
-          variant="outlined"
-          @click="sync('pull')"
+          variant="text"
+          @click="resultView = true"
         >
-          {{ historyId.trim() === "" ? "拉取最新记录" : "拉取历史记录" }}
+          查看拉取结果
         </v-btn>
-        <v-btn
-          :disabled="!canPublishRecords"
-          :loading="busyOperation === 'publish'"
-          prepend-icon="mdi-cloud-upload-outline"
-          type="button"
-          variant="flat"
-          @click="sync('publish')"
-        >
-          上传记录
-        </v-btn>
+        <v-btn :disabled="busy" type="button" variant="text" @click="visible = false">关闭</v-btn>
       </template>
     </template>
   </TopOverlay>
@@ -468,6 +571,9 @@ import useAppStore from "@store/app.js";
 import { invoke } from "@tauri-apps/api/core";
 import { maskUidTail } from "@utils/display/TGUid.js";
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
+
+import TcoWebdavDirectory from "./tco-webdav-directory.vue";
+import TcoWebdavHistory from "./tco-webdav-history.vue";
 
 const ConflictTableLabel = {
   GachaRecords: "祈愿记录",
@@ -651,7 +757,8 @@ type SyncCredentialStatus = {
 const AddressKey = "teyvatGuideSyncAddress";
 const DirectoryKey = "teyvatGuideSyncDirectory";
 const UsernameKey = "teyvatGuideSyncUsername";
-const HistoryIdLabel = "历史快照 ID";
+const HistoryPageSize = 10;
+const HistorySummaryBatchSize = 4;
 const stepItems: Array<{ id: SyncStep; title: string }> = [
   { id: 1, title: "连接" },
   { id: 2, title: "目录" },
@@ -664,7 +771,6 @@ const serverAddressInputId = useId();
 const directoryInputId = useId();
 const usernameInputId = useId();
 const passwordInputId = useId();
-const historyInputId = useId();
 const appStore = useAppStore();
 const serverAddress = ref<string>(localStorage.getItem(AddressKey) ?? "");
 const directory = ref<string>(localStorage.getItem(DirectoryKey) ?? "");
@@ -674,10 +780,6 @@ const pendingCredentialSave = ref<boolean>(false);
 const directoryListing = shallowRef<SyncDirectoryListing | null>(null);
 const directoryScan = shallowRef<SyncDirectoryScan | null>(null);
 const browsePath = ref<string>("");
-const browseBreadcrumbs = computed<Array<{ name: string; path: string }>>(() => {
-  const segments = browsePath.value.split("/").filter(Boolean);
-  return segments.map((name, index) => ({ name, path: segments.slice(0, index + 1).join("/") }));
-});
 const browsedDirectorySelected = computed<boolean>(
   () => directory.value.trim().replace(/^\/+|\/+$/g, "") === browsePath.value,
 );
@@ -686,11 +788,11 @@ const confirmedAddress = ref<string>("");
 const scanTitle = computed<string>(() => {
   switch (directoryScan.value?.kind) {
     case "empty":
-      return "目录为空，可上传本机记录";
+      return "开始首次同步";
     case "ready":
-      return "已找到有效快照";
+      return directoryScan.value.canPublish ? "远程记录已就绪" : "远程记录可拉取，上传受限";
     case "history":
-      return "未找到当前快照，可按历史 ID 恢复";
+      return "可从历史快照恢复";
     case "foreign":
       return "此目录包含其他文件";
     case "invalid":
@@ -699,13 +801,63 @@ const scanTitle = computed<string>(() => {
       return "未能完整检查目录";
   }
 });
+const scanTone = computed<string>(() => {
+  if (directoryScan.value?.kind === "invalid") return "error";
+  if (directoryScan.value?.canPublish) return "success";
+  return "warning";
+});
+const scanIcon = computed<string>(() => {
+  if (scanTone.value === "error") return "mdi-alert-circle-outline";
+  if (scanTone.value === "warning") return "mdi-cloud-alert-outline";
+  return directoryScan.value?.kind === "empty"
+    ? "mdi-cloud-upload-outline"
+    : "mdi-check-circle-outline";
+});
 const historyId = ref<string>("");
+const historyView = ref<boolean>(false);
+const resultView = ref<boolean>(false);
+const historyPage = ref<number>(1);
+const historyMetadataError = ref<string>("");
+const historySummaryCache = shallowRef<Record<string, TGApp.App.RecordSync.SnapshotSummary>>({});
+const historyPageIds = computed<Array<string>>(() => {
+  const start = (historyPage.value - 1) * HistoryPageSize;
+  return directoryScan.value?.historyIds.slice(start, start + HistoryPageSize) ?? [];
+});
+const historySummaries = computed<Array<TGApp.App.RecordSync.SnapshotSummary>>(() =>
+  historyPageIds.value.flatMap((id) => {
+    const summary = historySummaryCache.value[id];
+    return summary === undefined ? [] : [summary];
+  }),
+);
+const pullSource = ref<"latest" | "history">("latest");
+const connectionTestState = ref<"idle" | "success" | "error">("idle");
+const connectionTestIcon = computed<string>(() => {
+  if (connectionTestState.value === "success") return "mdi-check-circle-outline";
+  if (connectionTestState.value === "error") return "mdi-close-circle-outline";
+  return "mdi-connection";
+});
 const unsafeHttp = ref<boolean>(false);
 const step = ref<SyncStep>(1);
 const busyOperation = ref<
-  SyncOperation | "save" | "forget" | "check" | "adopt" | "test" | "browse" | "scan" | null
+  | SyncOperation
+  | "save"
+  | "forget"
+  | "check"
+  | "adopt"
+  | "test"
+  | "continue"
+  | "browse"
+  | "scan"
+  | "summaries"
+  | null
 >(null);
 const busy = computed<boolean>(() => busyOperation.value !== null);
+const connectionTestLabel = computed<string>(() => {
+  if (busyOperation.value === "test") return "测试中…";
+  if (connectionTestState.value === "success") return "连接成功";
+  if (connectionTestState.value === "error") return "重试连接";
+  return "测试连接";
+});
 const credentialStatus = shallowRef<SyncCredentialStatus | null | undefined>(undefined);
 const credentialSession = ref<string | null>(null);
 const publishText = ref<string>("");
@@ -732,10 +884,17 @@ const conflictDetails = computed<Array<SyncConflictDetail>>(
   () => pullStats.value?.conflictDetails ?? [],
 );
 const omittedConflicts = computed<number>(() => pullStats.value?.omittedConflicts ?? 0);
-const pullStatusText = computed<string>(() => {
+const pullRows = computed<Array<SyncCount & { label: string }>>(() => {
   const stats = pullStats.value;
-  return stats === null ? pullError.value : summarize(stats);
+  if (stats === null) return [];
+  return [
+    { label: "祈愿", ...stats.gachaRecords },
+    { label: "深境螺旋", ...stats.spiralAbyss },
+    { label: "幻想真境剧诗", ...stats.roleCombat },
+    { label: "幽境危战", ...stats.hardChallenge },
+  ];
 });
+const hasAdoptedRecords = computed<boolean>(() => pullRows.value.some((row) => row.adopted > 0));
 const syncSettings = computed<SyncSettings | null>(getSettings);
 const isHttp = computed<boolean>(() =>
   serverAddress.value.trim().toLowerCase().startsWith("http://"),
@@ -918,12 +1077,19 @@ const canPublishRecords = computed<boolean>(
     scanMatches.value &&
     directoryScan.value?.canPublish === true,
 );
-const canPullRecords = computed<boolean>(
+const canPullLatestRecords = computed<boolean>(
   () =>
     step.value === 3 &&
     canUseConnection.value &&
     scanMatches.value &&
-    (historyId.value.trim() !== "" || directoryScan.value?.canPull === true),
+    directoryScan.value?.canPull === true,
+);
+const canPullHistoryRecords = computed<boolean>(
+  () =>
+    step.value === 3 &&
+    canUseConnection.value &&
+    scanMatches.value &&
+    historyId.value.trim() !== "",
 );
 const footerHint = computed<string>(() => {
   if (waitingForSavedPassword.value) return "正在查询本机密码状态…";
@@ -938,7 +1104,6 @@ const footerHint = computed<string>(() => {
       return "使用 HTTP 前请勾选「允许使用未加密的 HTTP」。";
     }
     if (passwordError.value !== "") return "请检查密码格式。";
-    if (busyOperation.value === "test") return "正在测试连接…";
     if (passwordBytes.value === 0 && !canUseSavedPassword.value) {
       if (canRecoverSavedPassword.value) {
         return "本机已保存此 WebDAV 服务器的密码，请在下一步修正目录后继续。";
@@ -966,6 +1131,14 @@ let panelVersion = 0;
 let endpointVersion = 0;
 let historyVersion = 0;
 let latestStatusRequest = 0;
+
+watch(
+  [serverAddress, username, password, unsafeHttp, () => appStore.useProxy, visible],
+  () => {
+    connectionTestState.value = "idle";
+  },
+  { flush: "sync" },
+);
 
 watch(
   pullStats,
@@ -1401,28 +1574,20 @@ function resetResult(operation?: SyncOperation): void {
     confirmationPending.value = false;
   }
   if (operation !== "publish") {
+    resultView.value = false;
     conflictsExpanded.value = false;
     pullStats.value = null;
     pullError.value = "";
   }
 }
 
-function summarize(stats: SyncImportStats): string {
-  const rows = [
-    { label: "祈愿", ...stats.gachaRecords },
-    { label: "深渊", ...stats.spiralAbyss },
-    { label: "剧诗", ...stats.roleCombat },
-    { label: "危战", ...stats.hardChallenge },
-  ];
-  const inserted = rows.reduce((sum, row) => sum + row.inserted, 0);
-  const adopted = rows.reduce((sum, row) => sum + row.adopted, 0);
-  const identical = rows.reduce((sum, row) => sum + row.identical, 0);
-  const skipped = rows.filter((row) => row.conflicts > 0);
-  const adoption = adopted > 0 ? `，已采用快照记录 ${adopted} 条` : "";
-  const summary = `新增 ${inserted} 条${adoption}，已有相同记录 ${identical} 条。`;
-  if (skipped.length === 0) return summary;
-  const conflicts = skipped.map((row) => `${row.label} ${row.conflicts} 条`).join("、");
-  return `${summary} 以下冲突已保留本机版本：${conflicts}。`;
+async function copySnapshotId(snapshotId: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(snapshotId);
+    showSnackbar.success("已复制快照 ID");
+  } catch {
+    showSnackbar.error("复制失败，可选中快照 ID 手动复制。");
+  }
 }
 
 /**
@@ -1454,25 +1619,25 @@ function getSyncConnection(): SyncConnection | null {
  * 第一步只读验证填写的地址与账号；已存密码仍只用于其绑定的完整目录。
  * @since Beta v0.14.2
  */
-async function testConnection(): Promise<void> {
-  if (!visible.value || step.value !== 1 || !canTestConnection.value) return;
+async function verifyConnection(operation: "test" | "continue"): Promise<boolean> {
+  if (!visible.value || step.value !== 1 || !canTestConnection.value) return false;
   if (isHttp.value && !unsafeHttp.value) {
-    showSnackbar.warn("请先勾选左下角「允许使用未加密的 HTTP」，再测试连接。");
-    return;
+    showSnackbar.warn("请先勾选「允许使用未加密的 HTTP」，再测试连接。");
+    return false;
   }
   if (password.value === "" && credentialStatus.value?.available !== true) {
     showSnackbar.error("系统密码暂不可用，请授权访问系统凭据库或手动输入密码。");
-    return;
+    return false;
   }
   const base = parseBaseAddress(serverAddress.value);
-  if (base === null) return;
+  if (base === null) return false;
   const saved = credentialStatus.value?.saved;
   const baseAddress = serverAddress.value.trim();
   const address =
     password.value !== "" || (saved && isAddressInScope(saved.address, baseAddress))
       ? baseAddress
       : saved?.address;
-  if (address === undefined) return;
+  if (address === undefined) return false;
   const connection: SyncConnection = {
     address,
     username: username.value.trim(),
@@ -1482,23 +1647,34 @@ async function testConnection(): Promise<void> {
   };
   const panelAtStart = panelVersion;
   const endpointAtStart = endpointVersion;
-  busyOperation.value = "test";
+  connectionTestState.value = "idle";
+  busyOperation.value = operation;
   try {
     await invokeWithCredentialSession<void>("plugin:record-sync|test_connection", { connection });
     if (isCurrentEndpoint(panelAtStart, endpointAtStart)) {
-      showSnackbar.success("连接成功，可以继续设置同步目录。");
+      connectionTestState.value = "success";
+      return true;
     }
   } catch (error) {
     if (isCurrentEndpoint(panelAtStart, endpointAtStart)) {
+      connectionTestState.value = "error";
       showSnackbar.error(describeFailure(error, "连接失败，请检查地址、账号密码和网络后重试。"));
     }
   } finally {
     busyOperation.value = null;
   }
+  return false;
+}
+
+async function testConnection(): Promise<void> {
+  if (await verifyConnection("test")) {
+    showSnackbar.success("连接成功，可以继续设置同步目录。");
+  }
 }
 
 async function goToDirectoryStep(): Promise<void> {
   if (!canContinue.value) return;
+  if (!(await verifyConnection("continue")) || !canContinue.value) return;
   if (!pendingCredentialSave.value) {
     step.value = 2;
     const saved = credentialStatus.value?.saved;
@@ -1557,10 +1733,17 @@ async function goToDirectoryStep(): Promise<void> {
 
 function goBackStep(): void {
   if (busy.value) return;
+  resultView.value = false;
+  historyView.value = false;
   step.value = step.value === 3 ? 2 : 1;
 }
 
 function invalidateDirectoryScan(): void {
+  resultView.value = false;
+  historyView.value = false;
+  historyPage.value = 1;
+  historySummaryCache.value = {};
+  historyMetadataError.value = "";
   directoryScan.value = null;
   confirmedAddress.value = "";
   if (step.value === 3) step.value = 2;
@@ -1626,20 +1809,75 @@ async function browseDirectory(path: string): Promise<void> {
   }
 }
 
-function browseChildDirectory(name: string): void {
-  void browseDirectory([browsePath.value, name].filter(Boolean).join("/"));
-}
-
-function browseParentDirectory(): void {
-  void browseDirectory(browsePath.value.split("/").slice(0, -1).join("/"));
-}
-
 function useBrowsedDirectory(): void {
   if (!busy.value && directoryListing.value !== null) directory.value = browsePath.value;
 }
 
-function selectHistorySnapshot(value: string): void {
-  historyId.value = value;
+async function openHistoryView(): Promise<void> {
+  if (busy.value || !canUseConnection.value) return;
+  resultView.value = false;
+  historyView.value = true;
+  historyPage.value = 1;
+  await loadHistorySummaries();
+}
+
+async function changeHistoryPage(page: number): Promise<void> {
+  if (busy.value) return;
+  const pages = Math.max(
+    1,
+    Math.ceil((directoryScan.value?.historyIds.length ?? 0) / HistoryPageSize),
+  );
+  if (page < 1 || page > pages) return;
+  historyPage.value = page;
+  await loadHistorySummaries();
+}
+
+async function loadHistorySummaries(refresh = false): Promise<void> {
+  if (!visible.value || busy.value || !historyView.value) return;
+  const snapshotIds = historyPageIds.value.filter(
+    (id) => refresh || historySummaryCache.value[id] === undefined,
+  );
+  historyMetadataError.value = "";
+  if (snapshotIds.length === 0) return;
+  const connection = getSyncConnection();
+  if (connection === null) return;
+  const panelAtStart = panelVersion;
+  const endpointAtStart = endpointVersion;
+  const pageAtStart = historyPage.value;
+  busyOperation.value = "summaries";
+  try {
+    for (let offset = 0; offset < snapshotIds.length; offset += HistorySummaryBatchSize) {
+      const summaries = await invokeWithCredentialSession<
+        Array<TGApp.App.RecordSync.SnapshotSummary>
+      >("plugin:record-sync|snapshot_summaries", {
+        connection,
+        snapshotIds: snapshotIds.slice(offset, offset + HistorySummaryBatchSize),
+      });
+      if (
+        !isCurrentEndpoint(panelAtStart, endpointAtStart) ||
+        !historyView.value ||
+        historyPage.value !== pageAtStart
+      )
+        return;
+      historySummaryCache.value = {
+        ...historySummaryCache.value,
+        ...Object.fromEntries(summaries.map((summary) => [summary.snapshotId, summary])),
+      };
+    }
+  } catch (error) {
+    if (isCurrentEndpoint(panelAtStart, endpointAtStart)) {
+      historyMetadataError.value = describeFailure(error, "无法读取历史快照概要，请重试。");
+    }
+  } finally {
+    busyOperation.value = null;
+  }
+}
+
+async function pullHistorySnapshot(snapshotId: string): Promise<void> {
+  if (busy.value || snapshotId.trim() === "") return;
+  historyId.value = snapshotId.trim();
+  await sync("pull", "history");
+  if (pullStats.value !== null) historyView.value = false;
 }
 
 async function confirmDirectory(): Promise<void> {
@@ -1711,6 +1949,16 @@ async function checkPublish(): Promise<void> {
     );
     if (!isCurrent()) return;
     confirmationPending.value = !currentConfirmed;
+    if (currentConfirmed && directoryScan.value !== null) {
+      directoryScan.value = {
+        ...directoryScan.value,
+        kind: "ready",
+        snapshotId,
+        canPull: true,
+        canPublish: false,
+        message: "已确认是最新快照，可以拉取；再次上传前请重新检查目录。",
+      };
+    }
     publishText.value = currentConfirmed
       ? "已确认是最新快照。可以在其他设备上拉取记录。"
       : "这份历史快照不是最新快照，仍可按 ID 拉取。";
@@ -1790,9 +2038,14 @@ async function adoptConflicts(): Promise<void> {
  * 通过已经确认的连接手动发布或拉取记录。
  * @since Beta v0.14.2
  * @param operation - 同步操作方向
+ * @param source - 拉取当前快照或指定的历史快照
  */
-async function sync(operation: SyncOperation): Promise<void> {
-  if (operation === "publish" ? !canPublishRecords.value : !canPullRecords.value) return;
+async function sync(
+  operation: SyncOperation,
+  source: "latest" | "history" = "latest",
+): Promise<void> {
+  const canPull = source === "history" ? canPullHistoryRecords.value : canPullLatestRecords.value;
+  if (operation === "publish" ? !canPublishRecords.value : !canPull) return;
   if (!visible.value || busy.value || waitingForSavedPassword.value) {
     return;
   }
@@ -1808,7 +2061,8 @@ async function sync(operation: SyncOperation): Promise<void> {
   const isCurrent = (): boolean =>
     isCurrentEndpoint(panelAtStart, endpointAtStart) &&
     (operation !== "pull" || historyVersion === historyAtStart);
-  const snapshotId = operation === "pull" ? historyId.value.trim() || null : null;
+  const snapshotId = operation === "pull" && source === "history" ? historyId.value.trim() : null;
+  pullSource.value = source;
   busyOperation.value = operation;
   try {
     if (operation === "publish") {
@@ -1858,7 +2112,11 @@ async function sync(operation: SyncOperation): Promise<void> {
         snapshotId,
         adoption: null,
       });
-      if (isCurrent()) pullStats.value = stats;
+      if (isCurrent()) {
+        pullStats.value = stats;
+        historyView.value = false;
+        resultView.value = true;
+      }
     }
   } catch (error) {
     if (!isCurrent()) return;
@@ -1871,10 +2129,67 @@ async function sync(operation: SyncOperation): Promise<void> {
 </script>
 
 <style lang="scss" scoped>
+@use "@styles/utils.scss" as utils;
+
 .sync-content {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 16px;
+}
+
+.sync-content--history,
+.sync-content--result,
+.sync-content--directory {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.sync-pull-view {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.sync-history-body {
+  min-height: 0;
+  flex: 1;
+}
+
+.sync-content--connection,
+.sync-content--operations {
+  flex: 1;
+}
+
+.sync-connection {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-block-start: 8px;
+  gap: 16px;
+}
+
+.sync-fields.sync-connection-fields {
+  row-gap: 12px;
+}
+
+.sync-connection-options {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sync-content--directory > .sync-fields {
+  flex-shrink: 0;
+}
+
+.sync-directory-browser {
+  min-height: 0;
+  flex: 1;
 }
 
 .sync-header {
@@ -1973,21 +2288,34 @@ async function sync(operation: SyncOperation): Promise<void> {
 
 .sync-credential-actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  grid-column: 1 / -1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+
+  > .v-btn {
+    margin-inline-start: 32px;
+  }
 }
 
 .sync-credential-hint {
+  margin: 0;
   color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
+  padding-inline-start: 32px;
 }
 
 .sync-remember {
   display: flex;
   min-width: 0;
+
+  :deep(.v-selection-control) {
+    min-height: 28px;
+  }
+
+  :deep(.v-label) {
+    font-size: 14px;
+  }
 }
 
 .sync-fields {
@@ -2035,7 +2363,7 @@ async function sync(operation: SyncOperation): Promise<void> {
 }
 
 .sync-warning {
-  color: var(--tgc-od-red);
+  color: var(--sync-error);
 }
 
 .sync-adoption {
@@ -2146,27 +2474,27 @@ async function sync(operation: SyncOperation): Promise<void> {
   margin: 8px 0 0;
 }
 
-.sync-browser,
-.sync-history,
-.sync-scan-result {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 12px;
+.sync-content,
+.sync-test-button {
+  --sync-success: color-mix(in srgb, var(--tgc-od-green) 65%, var(--app-page-content));
+  --sync-warning: color-mix(in srgb, var(--tgc-od-orange) 65%, var(--app-page-content));
+  --sync-error: color-mix(in srgb, var(--tgc-od-red) 75%, var(--app-page-content));
 }
 
-.sync-browser {
-  padding: 12px;
-  border: 1px solid var(--common-shadow-2);
-  border-radius: 8px;
+[data-tone="success"] {
+  color: var(--sync-success);
 }
 
-.sync-browser-toolbar {
-  display: flex;
-  align-items: center;
-  padding-block-end: 8px;
-  border-bottom: 1px solid var(--common-shadow-1);
-  gap: 4px;
+[data-tone="warning"] {
+  color: var(--sync-warning);
+}
+
+[data-tone="error"] {
+  color: var(--sync-error);
+}
+
+.sync-test-button {
+  min-width: 120px;
 }
 
 .sync-directory-input {
@@ -2181,141 +2509,54 @@ async function sync(operation: SyncOperation): Promise<void> {
   }
 }
 
-.sync-browser-path {
+.sync-target {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  color: var(--box-text-2);
+  gap: 12px;
+}
+
+.sync-target-path {
+  display: flex;
+  overflow: hidden;
   min-width: 0;
   flex: 1;
+  flex-direction: column;
+  gap: 4px;
 
-  ol {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 0;
-    margin: 0;
-    gap: 4px;
-    list-style: none;
+  strong {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    overflow-wrap: anywhere;
   }
 
-  li {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 4px;
-  }
-
-  button {
-    appearance: none;
+  span {
     overflow: hidden;
-    max-width: 160px;
-    padding: 4px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--box-text-2);
-    cursor: pointer;
-    font: inherit;
+    color: var(--box-text-4);
     font-size: 12px;
     line-height: 16px;
     text-overflow: ellipsis;
     white-space: nowrap;
-
-    &:hover:not(:disabled) {
-      background: var(--box-bg-2);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--tgc-od-orange);
-      outline-offset: 0;
-    }
-
-    &:disabled {
-      cursor: default;
-    }
-
-    &[aria-current="location"] {
-      color: var(--common-text-title);
-    }
-  }
-}
-
-.sync-browser-selection {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.sync-browser-message {
-  margin: 0;
-  color: var(--box-text-4);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.sync-directory-list {
-  display: grid;
-  max-height: 200px;
-  padding: 0;
-  margin: 0;
-  gap: 0;
-  list-style: none;
-  overflow-y: auto;
-
-  button {
-    appearance: none;
-    display: flex;
-    width: 100%;
-    align-items: center;
-    min-height: 40px;
-    padding: 8px 12px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--box-text-2);
-    cursor: pointer;
-    font: inherit;
-    font-size: 14px;
-    gap: 12px;
-    line-height: 20px;
-    text-align: start;
-
-    span {
-      min-width: 0;
-      flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    &:hover:not(:disabled) {
-      background: var(--box-bg-2);
-    }
-
-    &:disabled {
-      cursor: default;
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--tgc-od-orange);
-      outline-offset: -2px;
-    }
-  }
-}
-
-.sync-history {
-  display: block;
-
-  summary {
-    padding-block: 8px;
-    cursor: pointer;
-  }
-
-  .sync-fields {
-    margin-block: 8px;
   }
 }
 
 .sync-scan-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+  }
+
   h3,
   p {
     margin: 0;
@@ -2325,15 +2566,210 @@ async function sync(operation: SyncOperation): Promise<void> {
     color: var(--common-text-title);
     font-size: 16px;
     font-weight: 600;
-    line-height: 22px;
+    line-height: 24px;
+  }
+
+  p {
+    color: var(--box-text-2);
+    font-size: 12px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
   }
 }
 
-.sync-confirmed-directory {
+.sync-transfers {
+  display: grid;
+  flex: 1;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sync-transfer {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  align-items: start;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  color: var(--box-text-2);
+  gap: 8px 12px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: auto minmax(40px, 1fr) auto;
+
+  > .v-icon {
+    color: var(--box-text-4);
+    grid-row: 1 / 3;
+  }
+
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    color: var(--common-text-title);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+  }
+
+  p {
+    min-height: 40px;
+    font-size: 12px;
+    grid-column: 2;
+    line-height: 20px;
+  }
+
+  > .v-btn,
+  > span {
+    grid-column: 1 / -1;
+  }
+
+  :deep(.v-btn--variant-flat) {
+    @include utils.overlay-primary-button;
+  }
+}
+
+.sync-unavailable {
+  margin: 0;
   color: var(--box-text-4);
   font-size: 12px;
-  line-height: 16px;
+  line-height: 20px;
+}
+
+.sync-operation-result,
+.sync-pull-result {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sync-result {
+  color: var(--box-text-2);
+  font-size: 14px;
+  line-height: 24px;
   overflow-wrap: anywhere;
+
+  .v-icon {
+    margin-inline-end: 4px;
+  }
+}
+
+.sync-snapshot {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  color: var(--box-text-4);
+  font-size: 12px;
+  gap: 4px 8px;
+  line-height: 20px;
+
+  code {
+    min-width: 0;
+    color: var(--box-text-2);
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+}
+
+.sync-pull-result h3 {
+  margin: 0;
+  color: var(--common-text-title);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.sync-counts {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--box-text-2);
+  font-size: 12px;
+  line-height: 20px;
+
+  th,
+  td {
+    padding: 8px;
+    border-bottom: 1px solid var(--common-shadow-1);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  th:first-child {
+    text-align: start;
+  }
+
+  thead th {
+    color: var(--box-text-4);
+    font-weight: normal;
+  }
+}
+
+.sync-history {
+  min-width: 0;
+  padding-block-start: 4px;
+
+  summary {
+    padding-block: 8px;
+    color: var(--box-text-2);
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
+
+.sync-square-icon {
+  border-radius: 4px;
+  background: var(--box-bg-2);
+}
+
+.sync-history-heading {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+
+  h3 {
+    margin: 0;
+    color: var(--common-text-title);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+  }
+}
+
+.sync-transfer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  grid-column: 1 / -1;
+
+  > .v-btn {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+}
+
+.sync-adoption-legend {
+  padding-block: 8px;
+  color: var(--box-text-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (width <= 600px) {
+  .sync-transfers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sync-transfer p {
+    min-height: 0;
+  }
 }
 
 @media (width <= 480px) {
@@ -2352,10 +2788,6 @@ async function sync(operation: SyncOperation): Promise<void> {
     label {
       padding-block-start: 0;
     }
-  }
-
-  .sync-credential-actions {
-    grid-column: 1;
   }
 }
 </style>
