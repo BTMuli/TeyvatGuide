@@ -5,6 +5,9 @@ use super::webdav::{parse_directory, validate_password, validate_username};
 use serde::Serialize;
 use zeroize::Zeroizing;
 
+mod read_session;
+pub(crate) use read_session::{begin, end, finish, invalidate, load_for_read_session};
+
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
 mod platform;
@@ -43,7 +46,7 @@ mod platform {
 }
 
 const MAX_IDENTITY_BYTES: usize = 4096 + 1 + 1024;
-const MISSING: &str = "WEBDAV_CREDENTIAL_MISSING：没有此目录和账号的本机密码，请手动输入";
+const MISSING: &str = "WEBDAV_CREDENTIAL_MISSING：没有此地址范围和账号的本机密码，请手动输入";
 const READ_FAILED: &str = "WEBDAV_CREDENTIAL_READ：无法读取系统保存的密码，请授权访问或手动输入";
 const SAVE_FAILED: &str = "WEBDAV_CREDENTIAL_SAVE：未能保存密码，请手动输入或稍后重试";
 const TOO_LONG: &str = "WEBDAV_CREDENTIAL_LENGTH：密码超过本机系统凭据库的保存上限，可继续手动同步";
@@ -74,7 +77,7 @@ fn storage_failure(error: StorageError, fallback: &'static str) -> &'static str 
 
 /// 同一系统凭据项中的非秘密身份；匹配完整原始目录和用户名。
 /// @since Beta v0.14.2
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 struct CredentialIdentity {
   address: String,
   username: String,
@@ -161,6 +164,7 @@ pub(crate) fn save(
   if password.len() > platform::MAX_PASSWORD_BYTES {
     return Err(TOO_LONG);
   }
+  invalidate(service);
   let saved = StoredCredential {
     identity: CredentialIdentity { address, username },
     password: Zeroizing::new(password.to_owned()),
@@ -168,21 +172,107 @@ pub(crate) fn save(
   platform::replace(service, &saved).map_err(|error| storage_failure(error, SAVE_FAILED))
 }
 
-/// 匹配完整身份后才读取密码；系统授权期间条目变化时再次拒绝不匹配结果。
+/// 限制凭据只用于已保存的同源地址及子目录，不扩大旧凭据的授权范围。
 /// @since Beta v0.14.2
-pub(crate) fn load(
+pub(crate) fn address_in_scope(root: &str, target: &str, unsafe_http: bool) -> bool {
+  let (Ok(root_url), Ok(target_url)) =
+    (parse_directory(root, unsafe_http), parse_directory(target, unsafe_http))
+  else {
+    return false;
+  };
+  // 原始地址完全相同的历史凭据保留兼容性，但不能借此扩大子目录范围。
+  if root == target {
+    return true;
+  }
+  if root_url.origin() != target_url.origin() {
+    return false;
+  }
+  let (Some(root_segments), Some(target_segments)) = (scope_segments(root), scope_segments(target))
+  else {
+    return false;
+  };
+  target_segments.starts_with(&root_segments)
+}
+
+/// 在 URL 归一化之前按段拒绝越级、编码分隔符和二次编码歧义。
+/// @since Beta v0.14.2
+fn scope_segments(address: &str) -> Option<Vec<String>> {
+  if address.contains('\\') {
+    return None;
+  }
+  let (_, rest) = address.split_once("://")?;
+  let path = rest.find('/').map_or("/", |index| &rest[index..]);
+  if path.contains("//") {
+    return None;
+  }
+  let path = path.strip_prefix('/')?;
+  let path = path.strip_suffix('/').unwrap_or(path);
+  if path.is_empty() {
+    return Some(Vec::new());
+  }
+  let validated: Option<Vec<String>> = path
+    .split('/')
+    .map(|segment| {
+      let bytes = segment.as_bytes();
+      for (index, byte) in bytes.iter().enumerate() {
+        if *byte == b'%'
+          && (index + 2 >= bytes.len()
+            || !bytes[index + 1].is_ascii_hexdigit()
+            || !bytes[index + 2].is_ascii_hexdigit())
+        {
+          return None;
+        }
+      }
+      let decoded = percent_encoding::percent_decode_str(segment).decode_utf8().ok()?;
+      if decoded.is_empty()
+        || decoded == "."
+        || decoded == ".."
+        || decoded.contains(['/', '\\', ';'])
+        || decoded.chars().any(|ch| ch.is_control())
+        || decoded
+          .as_bytes()
+          .windows(3)
+          .any(|part| part[0] == b'%' && part[1].is_ascii_hexdigit() && part[2].is_ascii_hexdigit())
+      {
+        return None;
+      }
+      Some(decoded.into_owned())
+    })
+    .collect();
+  validated?;
+  let url = url::Url::parse(address).ok()?;
+  let path = url.path().strip_prefix('/')?;
+  let path = path.strip_suffix('/').unwrap_or(path);
+  Some(path.split('/').map(str::to_owned).collect())
+}
+
+/// 读取并校验目标地址可使用的本机凭据身份。
+/// @since Beta v0.14.2
+fn metadata_for_target(
   service: &str,
   address: &str,
   username: &str,
   unsafe_http: bool,
-) -> CredentialResult<String> {
+) -> CredentialResult<CredentialIdentity> {
   validate_identity(address, username, unsafe_http)?;
   let identity = platform::metadata(service)
     .map_err(|error| storage_failure(error, READ_FAILED))?
     .ok_or(MISSING)?;
-  if identity.address != address || identity.username != username {
+  if identity.username != username || !address_in_scope(&identity.address, address, unsafe_http) {
     return Err(MISSING);
   }
+  Ok(identity)
+}
+
+/// 读取并校验完整本机凭据，授权期间继续核对身份是否发生变化。
+/// @since Beta v0.14.2
+fn load_saved(
+  service: &str,
+  address: &str,
+  username: &str,
+  unsafe_http: bool,
+) -> CredentialResult<StoredCredential> {
+  let identity = metadata_for_target(service, address, username, unsafe_http)?;
   let saved =
     platform::read(service).map_err(|error| storage_failure(error, READ_FAILED))?.ok_or(MISSING)?;
   if saved.identity != identity {
@@ -194,12 +284,24 @@ pub(crate) fn load(
   {
     return Err(READ_FAILED);
   }
-  Ok(saved.password.to_string())
+  Ok(saved)
+}
+
+/// 同账号且目标位于已存地址范围内才读取密码；授权期间继续核对完整凭据身份。
+/// @since Beta v0.14.2
+pub(crate) fn load(
+  service: &str,
+  address: &str,
+  username: &str,
+  unsafe_http: bool,
+) -> CredentialResult<String> {
+  Ok(load_saved(service, address, username, unsafe_http)?.password.to_string())
 }
 
 /// 仅删除当前用户的本应用条目，不修改服务器密码或其他系统凭据。
 /// @since Beta v0.14.2
 pub(crate) fn forget(service: &str) -> CredentialResult<()> {
+  invalidate(service);
   platform::remove(service).map_err(|error| storage_failure(error, FORGET_FAILED))
 }
 

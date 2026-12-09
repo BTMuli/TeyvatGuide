@@ -1,3 +1,6 @@
+# Tauri 后端依赖与构建配置
+# @since Beta v0.14.2
+
 [package]
 name = "TeyvatGuide"
 version = "0.14.1"
@@ -35,7 +38,9 @@ hex = "0.4.3"
 image = "0.25.10"
 log = "0.4.35"
 md-5 = "0.11.0"
+percent-encoding = "2.3.2"
 prost = "0.14.6"
+quick-xml = "0.42.0"
 reqwest = { version = "0.13.5", features = ["json", "stream"] }
 sentry = { version = "0.49.6", features = ["backtrace", "panic"] }
 serde = { version = "1.0.229", features = ["derive"] }

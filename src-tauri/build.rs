@@ -13,10 +13,14 @@ fn main() {
       "publish",
       "check_publish",
       "test_connection",
+      "list_directories",
+      "scan_directory",
       "pull",
       "credential_status",
       "save_credential",
       "forget_credential",
+      "begin_credential_session",
+      "end_credential_session",
     ])
     .default_permission(DefaultPermissionRule::AllowAllCommands);
   let attributes = Attributes::new().plugin("record-sync", record_sync);

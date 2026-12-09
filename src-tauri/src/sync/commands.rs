@@ -8,8 +8,10 @@ use super::data::{
   export_sync_snapshot_internal, import_sync_snapshot_internal,
 };
 use super::webdav::{
-  PublishCheck, PublishOutcome, SnapshotSource, check_publish as check_remote_publish,
-  download_snapshot_with_source, test_connection as test_webdav_connection, upload_snapshot,
+  DirectoryScan, PublishCheck, PublishOutcome, SnapshotSource,
+  check_publish as check_remote_publish, download_snapshot_with_source,
+  list_directories as list_remote_directories, scan_directory as scan_remote_directory,
+  test_connection as test_webdav_connection, upload_snapshot_checked,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, Runtime, State, WebviewWindow, async_runtime, generate_handler, plugin};
@@ -21,7 +23,7 @@ static SYNC_OPERATION: Mutex<()> = Mutex::const_new(());
 const SYNC_BUSY: &str = "SYNC_BUSY：已有同步或凭据操作进行中";
 const SNAPSHOT_CHANGED: &str = "SYNC_SNAPSHOT_CHANGED：快照内容已变化，请重新拉取并确认。";
 
-/// 单次操作的连接信息。不传密码时只允许使用匹配当前目录和账号的本机凭据。
+/// 单次操作的连接信息；本机凭据仅用于同账号的已存地址范围及其子目录。
 /// @since Beta v0.14.2
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -29,6 +31,8 @@ struct Connection {
   address: String,
   username: String,
   password: Option<String>,
+  #[serde(default)]
+  credential_session: Option<String>,
   use_proxy: bool,
   unsafe_http: bool,
 }
@@ -59,6 +63,7 @@ enum SyncAction {
   CheckPublish,
   Pull,
   TestConnection,
+  DirectoryRead,
   Credential,
 }
 
@@ -68,7 +73,10 @@ fn permits_sync(os: &str, window_label: &str, action: SyncAction) -> bool {
   window_label == "TeyvatGuide"
     && match action {
       SyncAction::Publish | SyncAction::CheckPublish => matches!(os, "windows" | "macos"),
-      SyncAction::Pull | SyncAction::TestConnection | SyncAction::Credential => {
+      SyncAction::Pull
+      | SyncAction::TestConnection
+      | SyncAction::DirectoryRead
+      | SyncAction::Credential => {
         matches!(os, "windows" | "macos")
       }
     }
@@ -97,6 +105,28 @@ fn check_credential_permission<R: Runtime>(window: &WebviewWindow<R>) -> Result<
   if !permits_sync(std::env::consts::OS, window.label(), SyncAction::Credential) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口操作本机密码");
   }
+  Ok(())
+}
+
+/// 开始主窗口的短期凭据读取会话；只生成不透明 token，不读取系统密码。
+/// @since Beta v0.14.2
+#[tauri::command]
+async fn begin_credential_session<R: Runtime>(window: WebviewWindow<R>) -> Result<String, String> {
+  check_credential_permission(&window)?;
+  let service = credential_service(&window);
+  Ok(sync_credentials::begin(&service))
+}
+
+/// 结束主窗口的短期凭据读取会话，不占用同步互斥锁。
+/// @since Beta v0.14.2
+#[tauri::command]
+async fn end_credential_session<R: Runtime>(
+  window: WebviewWindow<R>,
+  session_id: String,
+) -> Result<(), String> {
+  check_credential_permission(&window)?;
+  let service = credential_service(&window);
+  sync_credentials::end(&service, &session_id);
   Ok(())
 }
 
@@ -146,13 +176,14 @@ async fn forget_credential<R: Runtime>(window: WebviewWindow<R>) -> Result<(), S
   .await
 }
 
-/// 显式输入优先；否则按完整目录及账号检查并解锁，不把密码返回前端。
+/// 显式输入优先；否则按当前平台和读取会话策略解锁，不把密码返回前端。
 /// @since Beta v0.14.2
 async fn resolve_password<R: Runtime>(
   window: &WebviewWindow<R>,
   address: &str,
   username: &str,
   password: Option<String>,
+  credential_session: Option<String>,
   unsafe_http: bool,
 ) -> Result<String, String> {
   if let Some(password) = password {
@@ -160,6 +191,16 @@ async fn resolve_password<R: Runtime>(
   }
   let service = credential_service(window);
   let (address, username) = (address.to_owned(), username.to_owned());
+  if let Some(token) = credential_session {
+    let service_for_read = service.clone();
+    let token_for_read = token.clone();
+    let result = credential_task(move || {
+      sync_credentials::load_for_read_session(&service, &address, &username, unsafe_http, &token)
+    })
+    .await?;
+    return sync_credentials::finish(&service_for_read, &token_for_read, result)
+      .map_err(str::to_owned);
+  }
   credential_task(move || sync_credentials::load(&service, &address, &username, unsafe_http)).await
 }
 
@@ -170,6 +211,7 @@ async fn publish<R: Runtime>(
   window: WebviewWindow<R>,
   db_instances: State<'_, DbInstances>,
   connection: Connection,
+  expected_empty: Option<bool>,
 ) -> Result<PublishOutcome, String> {
   if !permits_sync(std::env::consts::OS, window.label(), SyncAction::Publish) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口上传记录".into());
@@ -180,15 +222,17 @@ async fn publish<R: Runtime>(
     &connection.address,
     &connection.username,
     connection.password,
+    connection.credential_session,
     connection.unsafe_http,
   )
   .await?;
-  upload_snapshot(
+  upload_snapshot_checked(
     &connection.address,
     connection.username,
     password,
     connection.use_proxy,
     connection.unsafe_http,
+    expected_empty.unwrap_or(false),
     export_sync_snapshot_internal(&db_instances),
   )
   .await
@@ -211,6 +255,7 @@ async fn check_publish<R: Runtime>(
     &connection.address,
     &connection.username,
     connection.password,
+    connection.credential_session,
     connection.unsafe_http,
   )
   .await?;
@@ -241,6 +286,7 @@ async fn test_connection<R: Runtime>(
     &connection.address,
     &connection.username,
     connection.password,
+    connection.credential_session,
     connection.unsafe_http,
   )
   .await?;
@@ -253,6 +299,74 @@ async fn test_connection<R: Runtime>(
   )
   .await
   .map_err(str::to_owned)
+}
+
+/// 只返回已验证为目标直接子项的目录名。
+/// @since Beta v0.14.2
+#[derive(Serialize)]
+struct DirectoryChildren {
+  directories: Vec<String>,
+}
+
+/// 只读浏览主窗口授权范围内的 WebDAV 子目录，不返回文件或凭据。
+/// @since Beta v0.14.2
+#[tauri::command]
+async fn list_directories<R: Runtime>(
+  window: WebviewWindow<R>,
+  connection: Connection,
+) -> Result<DirectoryChildren, String> {
+  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::DirectoryRead) {
+    return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口浏览同步目录".into());
+  }
+  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
+  let password = resolve_password(
+    &window,
+    &connection.address,
+    &connection.username,
+    connection.password,
+    connection.credential_session,
+    connection.unsafe_http,
+  )
+  .await?;
+  let directories = list_remote_directories(
+    &connection.address,
+    connection.username,
+    password,
+    connection.use_proxy,
+    connection.unsafe_http,
+  )
+  .await?;
+  Ok(DirectoryChildren { directories })
+}
+
+/// 只读检查目录、快照格式和完整性；不初始化目录，也不访问本机数据库。
+/// @since Beta v0.14.2
+#[tauri::command]
+async fn scan_directory<R: Runtime>(
+  window: WebviewWindow<R>,
+  connection: Connection,
+) -> Result<DirectoryScan, String> {
+  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::DirectoryRead) {
+    return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口检查同步目录".into());
+  }
+  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
+  let password = resolve_password(
+    &window,
+    &connection.address,
+    &connection.username,
+    connection.password,
+    connection.credential_session,
+    connection.unsafe_http,
+  )
+  .await?;
+  scan_remote_directory(
+    &connection.address,
+    connection.username,
+    password,
+    connection.use_proxy,
+    connection.unsafe_http,
+  )
+  .await
 }
 
 /// 普通拉取只补缺；明确采用须绑定所查看的历史内容和本机冲突基线。
@@ -277,6 +391,7 @@ async fn pull<R: Runtime>(
     &connection.address,
     &connection.username,
     connection.password,
+    connection.credential_session,
     connection.unsafe_http,
   )
   .await?;
@@ -309,10 +424,14 @@ pub(crate) fn init<R: Runtime>() -> plugin::TauriPlugin<R> {
       publish,
       check_publish,
       test_connection,
+      list_directories,
+      scan_directory,
       pull,
       credential_status,
       save_credential,
-      forget_credential
+      forget_credential,
+      begin_credential_session,
+      end_credential_session
     ])
     .build()
 }

@@ -2273,6 +2273,12 @@ fn validate_snapshot(snapshot: &str) -> Result<Records, String> {
   validate_snapshot_with_limits(snapshot, MAX_SNAPSHOT_NODES, MAX_ROWS)
 }
 
+/// 只返回完整快照业务结构是否有效，不将验证错误或记录内容暴露给网络扫描层。
+/// @since Beta v0.14.2
+pub(crate) fn validate_snapshot_for_directory(snapshot: &str) -> bool {
+  validate_snapshot(snapshot).is_ok()
+}
+
 /// 用同一预算读取外层及所有内嵌 JSON，不重新扫描已拒绝的外层结构。
 /// 不依赖业务快照的字段顺序。
 /// @since Beta v0.14.2
