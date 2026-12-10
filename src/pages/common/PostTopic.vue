@@ -260,7 +260,7 @@ import { createPost } from "@utils/app/TGWindow.js";
 import { parseBrowsingId, resolveBrowsingOption } from "@utils/bbs/browsing.js";
 import type { MasonryItem } from "@utils/bbs/forumRankMasonry.js";
 import { POST_COVER_MAX_HEIGHT, getPostCoverRatio } from "@utils/bbs/postCover.js";
-import { getPostImageOriginalUrl } from "@utils/bbs/postImage.js";
+import { getPostImageDisplayFormat, getPostImageDisplayUrl } from "@utils/bbs/postImage.js";
 import { postLayout } from "@utils/bbs/postLayout.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
@@ -647,9 +647,9 @@ function handleUserClick(user: TGApp.BBS.Post.User, gid: number): void {
 }
 
 function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
-  const url = getPostImageOriginalUrl(cover.url);
+  const url = getPostImageDisplayUrl(cover.url);
   previewCover.value = { ...cover, url: url?.href ?? cover.url };
-  previewFormat.value = url?.pathname.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? "png";
+  previewFormat.value = getPostImageDisplayFormat(url?.href ?? cover.url);
   showUser.value = false;
   showImage.value = true;
 }

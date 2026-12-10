@@ -128,7 +128,11 @@ import TpPostShare from "@comp/viewPost/tp-post-share.vue";
 import useAppStore from "@store/app.js";
 import { createPost } from "@utils/app/TGWindow.js";
 import { getImageRankOption, getRankCover, getRankCoverRatio } from "@utils/bbs/forumRank.js";
-import { getPostImageOriginalUrl, getPostImageThumbnailUrl } from "@utils/bbs/postImage.js";
+import {
+  getPostImageDisplayUrl,
+  getPostImageOriginalUrl,
+  getPostImageThumbnailUrl,
+} from "@utils/bbs/postImage.js";
 import { str2Color } from "@utils/display/colorFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import { reportPostShare } from "@utils/share/reportPostShare.js";
@@ -169,7 +173,7 @@ const coverSource = computed<string>(
 );
 const coverUrl = computed<string>(() => {
   if (coverUsesOriginal.value) {
-    const original = getPostImageOriginalUrl(coverSource.value);
+    const original = getPostImageDisplayUrl(coverSource.value);
     if (original) return original.href;
   }
   return getPostImageThumbnailUrl(coverSource.value, coverWidth, appStore.imageQualityPercent);

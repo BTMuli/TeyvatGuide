@@ -133,6 +133,7 @@
 import TOverlay from "@comp/app/t-overlay.vue";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
+import { getPostImageDisplayFormat, getPostImageDisplayUrl } from "@utils/bbs/postImage.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import { copyToClipboard, saveBufferFile } from "@utils/share/TGShare.js";
@@ -323,8 +324,7 @@ function miniImgUrl(): string {
     typeof props.image.insert.image === "string"
       ? props.image.insert.image
       : props.image.insert.image.url;
-  const link = new URL(url);
-  return `${link.origin}${link.pathname}`;
+  return getPostImageDisplayUrl(url)?.href ?? url;
 }
 
 function triggerScaleHint(): void {
@@ -631,7 +631,7 @@ async function onDownload(): Promise<void> {
   }
   let fileName = oriLink.value.split("/").pop()?.split(".")[0];
   if (fileName === undefined) fileName = Date.now().toString();
-  await saveBufferFile(buffer.value, fileName, format.value);
+  await saveBufferFile(buffer.value, fileName, getPostImageDisplayFormat(oriLink.value));
   await showLoading.end();
 }
 </script>

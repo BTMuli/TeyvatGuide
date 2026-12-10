@@ -55,7 +55,11 @@
 import type { TpImage } from "@comp/viewPost/tp-image.vue";
 import VpOverlayImage from "@comp/viewPost/vp-overlay-image.vue";
 import useAppStore from "@store/app.js";
-import { getPostImageOriginalUrl, getPostImageThumbnailUrl } from "@utils/bbs/postImage.js";
+import {
+  getPostImageDisplayFormat,
+  getPostImageDisplayUrl,
+  getPostImageThumbnailUrl,
+} from "@utils/bbs/postImage.js";
 import { computed, ref, shallowRef } from "vue";
 
 type CpImageThumbnailProps = {
@@ -72,7 +76,7 @@ const showImage = ref<boolean>(false);
 const narrowSource = ref<string>();
 const openedSource = ref<string>();
 const previewImage = shallowRef<{ url: string; format: string; data: TpImage }>();
-const originalUrl = computed<URL | undefined>(() => getPostImageOriginalUrl(source));
+const originalUrl = computed<URL | undefined>(() => getPostImageDisplayUrl(source));
 const scaledWidth = computed<number>(() =>
   attributes && attributes.width > 0 && attributes.height > 0
     ? (thumbnailHeight * attributes.width) / attributes.height
@@ -117,7 +121,7 @@ function openPreview(): void {
   openedSource.value = source;
   previewImage.value = {
     url: url.href,
-    format: url.pathname.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? "png",
+    format: getPostImageDisplayFormat(url.href),
     data: { insert: { image: url.href }, attributes },
   };
   showImage.value = true;

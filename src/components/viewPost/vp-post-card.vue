@@ -202,7 +202,9 @@ const canOpenAuthor = computed<boolean>(() => /^[1-9]\d*$/.test(post.user?.uid ?
 const cover = computed(() => getPostCover(post));
 const coverSource = computed<string>(() => cover.value?.url ?? "");
 
-const coverRatio = computed<number>(() => getPostCoverRatio(post));
+const coverRatio = computed<number>(() =>
+  showCoverImage.value ? getPostCoverRatio(post) : 69 / 32,
+);
 const coverUrl = computed<string>(() =>
   getPostCoverUrl(
     coverSource.value,

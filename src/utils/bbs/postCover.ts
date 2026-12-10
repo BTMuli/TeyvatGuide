@@ -1,9 +1,9 @@
 /**
  * 帖子卡片封面解析。
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  */
 
-import { getPostImageOriginalUrl, getPostImageThumbnailUrl } from "@utils/bbs/postImage.js";
+import { getPostImageDisplayUrl, getPostImageThumbnailUrl } from "@utils/bbs/postImage.js";
 
 /**
  * 帖子封面最大显示高度。
@@ -51,7 +51,7 @@ export function getPostCoverRatio(post: TGApp.BBS.Post.FullData): number {
 
 /**
  * 获取帖子卡片实际加载的封面地址。
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  * @param source - 封面原地址
  * @param width - 卡片中的封面宽度
  * @param quality - 有损图片的目标质量
@@ -65,7 +65,7 @@ export function getPostCoverUrl(
   useOriginal: boolean = false,
 ): string {
   if (!source) return "";
-  const original = getPostImageOriginalUrl(source);
+  const original = getPostImageDisplayUrl(source);
   const pathname = original?.pathname ?? source.split("?")[0];
   if (useOriginal || pathname.toLowerCase().endsWith(".gif")) {
     return original?.href ?? source;
