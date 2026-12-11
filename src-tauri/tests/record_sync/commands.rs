@@ -31,6 +31,36 @@ fn adoption_requires_explicit_challenge_types() {
   );
 }
 
+/// 验证整表默认与逐条例外，拒绝祈愿、重复键和冗余决定。
+/// @since Beta v0.14.2
+#[test]
+fn adoption_distinguishes_bulk_defaults_and_record_exceptions() {
+  let digest = "a".repeat(64);
+  let row = serde_json::json!({
+    "table": "SpiralAbyss", "uid": "123", "id": "1", "recordBaseline": digest,
+    "decision": "adoptSnapshot"
+  });
+  let resolve = |bulk, records| {
+    serde_json::from_value::<AdoptionRequest>(serde_json::json!({
+      "sha256": digest, "conflictBaselines": bulk, "conflictRecords": records
+    }))
+    .map_err(|_| INVALID_ADOPTION)?
+    .into_policy()
+  };
+  let (_, policy) = resolve(serde_json::json!({}), vec![row.clone()]).unwrap();
+  assert_eq!(policy.records.len(), 1);
+  assert_eq!(policy.records.values().next().unwrap().decision, SyncAdoptionDecision::AdoptSnapshot);
+  let bulk = serde_json::json!({"SpiralAbyss": digest});
+  assert!(resolve(bulk.clone(), vec![row.clone()]).is_err());
+  assert!(resolve(serde_json::json!({}), vec![row.clone(), row.clone()]).is_err());
+  let mut keep = row.clone();
+  keep["decision"] = serde_json::json!("keepLocal");
+  let (_, policy) = resolve(bulk, vec![keep]).unwrap();
+  assert_eq!(policy.records.values().next().unwrap().decision, SyncAdoptionDecision::KeepLocal);
+  let mut wish = row;
+  wish["table"] = serde_json::json!("GachaRecords");
+  assert!(resolve(serde_json::json!({}), vec![wish]).is_err());
+}
 /// Windows 和 macOS 主窗口均可双向同步，其他平台和子窗口仍不可调用。
 /// @since Beta v0.14.2
 #[test]

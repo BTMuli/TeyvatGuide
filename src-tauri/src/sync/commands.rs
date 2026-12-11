@@ -4,8 +4,10 @@
 use super::credentials as sync_credentials;
 use super::credentials::CredentialStatus;
 use super::data::{
-  SyncConflictBaselines, SyncImportStats, adopt_sync_snapshot_internal,
-  export_sync_snapshot_prepared_internal, import_sync_snapshot_internal,
+  MAX_CONFLICT_DETAILS, SyncAdoptionDecision, SyncAdoptionPolicy, SyncAdoptionRecord,
+  SyncChallengeTable, SyncConflictBaselines, SyncConflictKey, SyncImportStats,
+  adopt_sync_snapshot_with_policy_internal, export_sync_snapshot_prepared_internal,
+  import_sync_snapshot_internal,
 };
 use super::webdav::{
   DirectoryScan, PublishCheck, PublishOutcome, SnapshotSource, SnapshotSummary,
@@ -22,6 +24,7 @@ use zeroize::Zeroizing;
 
 static SYNC_OPERATION: Mutex<()> = Mutex::const_new(());
 const SYNC_BUSY: &str = "SYNC_BUSY：已有同步或凭据操作进行中";
+const INVALID_ADOPTION: &str = "SYNC_INVALID：冲突处理选择无效，请重新拉取并确认。";
 const SNAPSHOT_CHANGED: &str = "SYNC_SNAPSHOT_CHANGED：快照内容已变化，请重新拉取并确认。";
 
 /// 单次操作的连接信息；本机凭据仅用于同账号的已存地址范围及其子目录。
@@ -45,6 +48,65 @@ struct Connection {
 struct AdoptionRequest {
   sha256: String,
   conflict_baselines: SyncConflictBaselines,
+  #[serde(default)]
+  conflict_records: Vec<AdoptionRecordRequest>,
+}
+
+/// 逐条请求只接受稳定键、本机行指纹及明确选择，不接受记录内容。
+/// @since Beta v0.14.2
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AdoptionRecordRequest {
+  table: SyncChallengeTable,
+  uid: String,
+  id: String,
+  record_baseline: String,
+  decision: SyncAdoptionDecision,
+}
+
+/// 摘要使用 64 位 ASCII 十六进制编码。
+/// @since Beta v0.14.2
+fn valid_adoption_digest(value: &str) -> bool {
+  value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+impl AdoptionRequest {
+  /// 在访问远程快照前拒绝空请求、异常标识、重复键和与整表默认相同的冗余选择。
+  /// @since Beta v0.14.2
+  fn into_policy(self) -> Result<(String, SyncAdoptionPolicy), &'static str> {
+    if !valid_adoption_digest(&self.sha256)
+      || (self.conflict_baselines.is_empty() && self.conflict_records.is_empty())
+      || self.conflict_records.len() > MAX_CONFLICT_DETAILS
+      || self.conflict_baselines.values().any(|value| !valid_adoption_digest(value))
+    {
+      return Err(INVALID_ADOPTION);
+    }
+    let mut policy =
+      SyncAdoptionPolicy { bulk_baselines: self.conflict_baselines, ..Default::default() };
+    for record in self.conflict_records {
+      let adopt_by_default = policy.bulk_baselines.contains_key(&record.table);
+      if record.uid.is_empty()
+        || record.uid.len() > 20
+        || !record.uid.bytes().all(|byte| byte.is_ascii_digit())
+        || record.id.len() > 10
+        || !record
+          .id
+          .parse::<u32>()
+          .is_ok_and(|id| id <= 1_000_000_000 && id.to_string() == record.id)
+        || !valid_adoption_digest(&record.record_baseline)
+        || (record.decision == SyncAdoptionDecision::AdoptSnapshot) == adopt_by_default
+      {
+        return Err(INVALID_ADOPTION);
+      }
+      let key = SyncConflictKey { table: record.table, uid: record.uid, id: record.id };
+      let value =
+        SyncAdoptionRecord { baseline: record.record_baseline, decision: record.decision };
+      if policy.records.insert(key, value).is_some() {
+        return Err(INVALID_ADOPTION);
+      }
+    }
+    Ok((self.sha256, policy))
+  }
 }
 
 /// 普通拉取与明确采用共用的结果，来源绑定本次已校验的实际快照。
@@ -418,6 +480,7 @@ async fn pull<R: Runtime>(
   if adoption.is_some() && snapshot_id.is_none() {
     return Err(SNAPSHOT_CHANGED.into());
   }
+  let adoption = adoption.map(AdoptionRequest::into_policy).transpose()?;
   let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
   let password = resolve_password(
     &window,
@@ -437,12 +500,11 @@ async fn pull<R: Runtime>(
     snapshot_id.clone(),
   )
   .await?;
-  let stats = if let Some(adoption) = adoption {
-    if !downloaded.source.matches(snapshot_id.as_deref().unwrap_or(""), &adoption.sha256) {
+  let stats = if let Some((sha256, policy)) = adoption {
+    if !downloaded.source.matches(snapshot_id.as_deref().unwrap_or(""), &sha256) {
       return Err(SNAPSHOT_CHANGED.into());
     }
-    adopt_sync_snapshot_internal(&db_instances, &downloaded.snapshot, &adoption.conflict_baselines)
-      .await?
+    adopt_sync_snapshot_with_policy_internal(&db_instances, &downloaded.snapshot, &policy).await?
   } else {
     import_sync_snapshot_internal(&db_instances, &downloaded.snapshot).await?
   };

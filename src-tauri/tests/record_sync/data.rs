@@ -847,6 +847,83 @@ fn adoption_validates_selection_and_full_snapshot_before_database_access() {
   });
 }
 
+/// 整表默认与逐条例外一起生效；后表基线过期时必须回滚前表更新。
+/// @since Beta v0.14.2
+#[test]
+fn adoption_applies_individual_overrides_in_one_transaction() {
+  tauri::async_runtime::block_on(async {
+    let db = pool().await;
+    let uid = "123456789";
+    let local = snapshot(vec![], vec![abyss(uid, 1), abyss(uid, 2)], vec![combat(uid, 1)], vec![]);
+    import_into_pool(&db, &validate_snapshot(&local).unwrap()).await.unwrap();
+    let mut first = abyss(uid, 1);
+    first["totalStar"] = json!(30);
+    let mut second = abyss(uid, 2);
+    second["totalStar"] = json!(30);
+    let mut theatre = combat(uid, 1);
+    theatre["hasData"] = json!(0);
+    let rows =
+      validate_snapshot(&snapshot(vec![], vec![first, second], vec![theatre], vec![])).unwrap();
+    let preview = import_into_pool(&db, &rows).await.unwrap();
+    let mut policy = SyncAdoptionPolicy::default();
+    policy.bulk_baselines.insert(
+      SyncChallengeTable::SpiralAbyss,
+      preview.conflict_baselines[&SyncChallengeTable::SpiralAbyss].clone(),
+    );
+    let mut theatre_key = None;
+    for (name, table, id, decision) in [
+      ("SpiralAbyss", SyncChallengeTable::SpiralAbyss, "2", SyncAdoptionDecision::KeepLocal),
+      ("RoleCombat", SyncChallengeTable::RoleCombat, "1", SyncAdoptionDecision::AdoptSnapshot),
+    ] {
+      let detail =
+        preview.conflict_details.iter().find(|row| row.table == name && row.id == id).unwrap();
+      let key = SyncConflictKey { table, uid: uid.into(), id: id.into() };
+      if table == SyncChallengeTable::RoleCombat {
+        theatre_key = Some(key.clone());
+      }
+      policy.records.insert(
+        key,
+        SyncAdoptionRecord { baseline: detail.record_baseline.clone().unwrap(), decision },
+      );
+    }
+    let theatre_key = theatre_key.unwrap();
+    let mut stale = policy.clone();
+    stale.records.get_mut(&theatre_key).unwrap().baseline = "0".repeat(64);
+    let before = export_from_pool(&db).await.unwrap();
+    assert_eq!(
+      import_into_pool_with_adoption_policy(
+        &db,
+        &rows,
+        Some(&stale),
+        MAX_IMPORT_COMPARISON_BYTES,
+        Instant::now() + IMPORT_DURATION,
+      )
+      .await
+      .err()
+      .as_deref(),
+      Some(CONFLICT_STALE),
+    );
+    assert_eq!(export_from_pool(&db).await.unwrap(), before);
+    let result = import_into_pool_with_adoption_policy(
+      &db,
+      &rows,
+      Some(&policy),
+      MAX_IMPORT_COMPARISON_BYTES,
+      Instant::now() + IMPORT_DURATION,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.spiral_abyss.adopted, 1);
+    assert_eq!(result.spiral_abyss.conflicts, 1);
+    assert_eq!(result.role_combat.adopted, 1);
+    assert_eq!(result.conflict_details.len(), 1);
+    assert_eq!(result.conflict_details[0].id, "2");
+    assert_ne!(
+      result.conflict_baselines[&SyncChallengeTable::SpiralAbyss],
+      preview.conflict_baselines[&SyncChallengeTable::SpiralAbyss],
+    );
+  });
+}
 /// 后表比较预算耗尽时，已执行的前表采用也必须回滚，不能换成不受限的新通路。
 /// @since Beta v0.14.2
 #[test]
@@ -1037,6 +1114,7 @@ fn wish_conflict_explains_the_exact_name_difference_without_writing() {
         result["conflictDetails"],
         json!([{
           "table":"GachaRecords","uid":uid,"id":id,"time":"2026-01-02 03:04:05","endTime":null,
+          "recordBaseline":null,
           "changes":[{"field":"name","values":{"local":"冷刃","snapshot":"无锋剑"}}]
         }])
       );
@@ -1081,11 +1159,15 @@ fn conflict_details_do_not_echo_untrusted_values_or_nested_json() {
     assert_eq!(result["gachaRecords"]["conflicts"], json!(1));
     assert_eq!(result["roleCombat"]["conflicts"], json!(1));
     assert_eq!(result["conflictDetails"][0]["changes"], json!([{"field":"name"}]));
+    assert!(result["conflictDetails"][0]["recordBaseline"].is_null());
+    let baseline = result["conflictDetails"][1]["recordBaseline"].as_str().unwrap();
+    assert_eq!(baseline.len(), 64);
+    assert!(baseline.bytes().all(|byte| byte.is_ascii_hexdigit()));
     assert_eq!(
       result["conflictDetails"][1],
       json!({
         "table":"RoleCombat","uid":uid,"id":"1","time":"2026-01-02 03:04:05",
-        "endTime":"2026-01-02 03:04:05","changes":[{"field":"detail"}]
+        "endTime":"2026-01-02 03:04:05","recordBaseline":baseline,"changes":[{"field":"detail"}]
       })
     );
   });

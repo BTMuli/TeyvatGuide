@@ -25,7 +25,9 @@ mod value;
 use export::export_from_pool;
 use export::export_from_pool_prepared;
 pub(crate) use fingerprint::BusinessFingerprint;
-use import::{import_into_pool, import_into_pool_with_policy};
+#[cfg(test)]
+use import::import_into_pool_with_policy;
+use import::{import_into_pool, import_into_pool_with_adoption_policy};
 use snapshot::validate_snapshot;
 
 #[cfg(test)]
@@ -49,7 +51,7 @@ const MAX_ROWS: usize = 100_000;
 // 计数外层值及所有内嵌 JSON，独立于原始报文的字节数。
 const MAX_SNAPSHOT_NODES: usize = 1_500_000;
 const MAX_ARRAY: usize = 256;
-const MAX_CONFLICT_DETAILS: usize = 20;
+pub(crate) const MAX_CONFLICT_DETAILS: usize = 20;
 const MAX_CONFLICT_NAME_BYTES: usize = 96;
 const MAX_IMPORT_COMPARISON_BYTES: usize = 64 * 1024 * 1024;
 const IMPORT_DURATION: Duration = Duration::from_secs(30);
@@ -213,6 +215,48 @@ impl SyncChallengeTable {
 /// @since Beta v0.14.2
 pub(crate) type SyncConflictBaselines = BTreeMap<SyncChallengeTable, String>;
 
+/// 逐条冲突操作的稳定主键；仅包含三张允许同步的高难记录表。
+/// @since Beta v0.14.2
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) struct SyncConflictKey {
+  pub(crate) table: SyncChallengeTable,
+  pub(crate) uid: String,
+  pub(crate) id: String,
+}
+
+/// 逐条冲突的明确操作。
+/// @since Beta v0.14.2
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SyncAdoptionDecision {
+  KeepLocal,
+  AdoptSnapshot,
+}
+
+/// 一条逐条冲突选择及其提交前的本机行基线。
+/// @since Beta v0.14.2
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct SyncAdoptionRecord {
+  pub(crate) baseline: String,
+  pub(crate) decision: SyncAdoptionDecision,
+}
+
+/// 兼容整表基线并支持逐条例外的原子采用策略。
+/// @since Beta v0.14.2
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SyncAdoptionPolicy {
+  pub(crate) bulk_baselines: SyncConflictBaselines,
+  pub(crate) records: BTreeMap<SyncConflictKey, SyncAdoptionRecord>,
+}
+
+impl SyncAdoptionPolicy {
+  /// 将旧的整表采用参数转换成新策略，保持旧调用方的行为不变。
+  /// @since Beta v0.14.2
+  pub(crate) fn from_bulk(expected: &SyncConflictBaselines) -> Self {
+    Self { bulk_baselines: expected.clone(), records: BTreeMap::new() }
+  }
+}
+
 /// 按表汇总的导入结果、有界冲突明细及完整冲突基线。
 /// @since Beta v0.14.2
 #[derive(Default, Serialize)]
@@ -237,6 +281,7 @@ struct SyncConflictDetail {
   id: String,
   time: String,
   end_time: Option<String>,
+  record_baseline: Option<String>,
   changes: Vec<SyncConflictChange>,
 }
 
@@ -332,25 +377,42 @@ pub(crate) async fn import_sync_snapshot_internal(
   import_into_pool(&sqlite_pool(instances).await?, &rows).await
 }
 
-/// 仅供明确确认后的采用流程；完整校验快照并在同一写事务内核对本机基线。
+/// 将原有整表采用测试转到同一策略入口。
 /// @since Beta v0.14.2
-pub(crate) async fn adopt_sync_snapshot_internal(
+#[cfg(test)]
+async fn adopt_sync_snapshot_internal(
   instances: &DbInstances,
   snapshot: &str,
   expected: &SyncConflictBaselines,
 ) -> Result<SyncImportStats, String> {
-  if expected.is_empty()
-    || expected
+  adopt_sync_snapshot_with_policy_internal(
+    instances,
+    snapshot,
+    &SyncAdoptionPolicy::from_bulk(expected),
+  )
+  .await
+}
+
+/// 仅供明确确认后的采用流程；以同一事务执行整表默认和逐条操作。
+/// @since Beta v0.14.2
+pub(crate) async fn adopt_sync_snapshot_with_policy_internal(
+  instances: &DbInstances,
+  snapshot: &str,
+  policy: &SyncAdoptionPolicy,
+) -> Result<SyncImportStats, String> {
+  if (policy.bulk_baselines.is_empty() && policy.records.is_empty())
+    || policy
+      .bulk_baselines
       .values()
       .any(|digest| digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()))
   {
     return Err(INVALID.into());
   }
   let rows = validate_snapshot(snapshot)?;
-  import_into_pool_with_policy(
+  import_into_pool_with_adoption_policy(
     &sqlite_pool(instances).await?,
     &rows,
-    Some(expected),
+    Some(policy),
     MAX_IMPORT_COMPARISON_BYTES,
     Instant::now() + IMPORT_DURATION,
   )

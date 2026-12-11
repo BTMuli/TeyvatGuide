@@ -2,7 +2,8 @@
 //! @since Beta v0.14.2
 
 use super::conflict::{
-  business_differences, conflict_baseline, conflict_detail, conflict_row_hash,
+  business_differences, conflict_baseline, conflict_detail, conflict_record_baseline,
+  conflict_row_hash,
 };
 use super::decode::parse_nested;
 use super::normalize::wish_missing_text;
@@ -11,11 +12,13 @@ use super::schema::{
 };
 use super::{
   COMPARISON_LIMIT, CONFLICT_STALE, DATABASE, IMPORT_DURATION, IMPORT_TIMEOUT, INVALID, LIMIT,
-  MAX_CONFLICT_DETAILS, MAX_FIELD_BYTES, MAX_IMPORT_COMPARISON_BYTES, Records, SyncChallengeTable,
-  SyncConflictBaselines, SyncImportStats, TABLES, Table, UNSUPPORTED_LINEUP,
+  MAX_CONFLICT_DETAILS, MAX_FIELD_BYTES, MAX_IMPORT_COMPARISON_BYTES, Records,
+  SyncAdoptionDecision, SyncAdoptionPolicy, SyncChallengeTable, SyncConflictBaselines,
+  SyncConflictKey, SyncImportStats, TABLES, Table, UNSUPPORTED_LINEUP,
 };
 use serde_json::{Map, Value};
 use sqlx::{Connection, Sqlite, SqlitePool, Transaction, pool::PoolConnection};
+use std::collections::BTreeSet;
 use tokio::time::{Instant, timeout_at};
 
 /// 只读取并限额核对本次传入主键对应的行；祈愿表仅按全局 id 检索。
@@ -167,13 +170,14 @@ async fn import_transaction(
   tx: &mut Transaction<'_, Sqlite>,
   records: &Records,
   budget: &mut ImportBudget,
-  expected: Option<&SyncConflictBaselines>,
+  policy: Option<&SyncAdoptionPolicy>,
 ) -> Result<SyncImportStats, String> {
   let mut result = SyncImportStats::default();
+  let mut seen_records = BTreeSet::new();
   let mut projections = Vec::with_capacity(TABLES.len());
   for (index, table) in TABLES.iter().enumerate() {
     budget.check_time()?;
-    let usage = if expected.is_some() { SchemaUse::Adopt } else { SchemaUse::Import };
+    let usage = if policy.is_some() { SchemaUse::Adopt } else { SchemaUse::Import };
     let projection = check_schema(tx, table, usage).await?;
     check_projection_rows(table, &projection, &records[index])?;
     projections.push(projection);
@@ -181,8 +185,9 @@ async fn import_transaction(
   for (index, (table, projection)) in TABLES.iter().zip(&projections).enumerate() {
     let challenge = SyncChallengeTable::from_table(table);
     let expected_baseline =
-      expected.and_then(|selected| challenge.and_then(|key| selected.get(&key)));
-    let mut conflict_rows = Vec::new();
+      policy.and_then(|selected| challenge.and_then(|key| selected.bulk_baselines.get(&key)));
+    let mut original_conflict_rows = Vec::new();
+    let mut remaining_conflict_rows = Vec::new();
     let stats = match table.name {
       "GachaRecords" => &mut result.gacha_records,
       "SpiralAbyss" => &mut result.spiral_abyss,
@@ -195,47 +200,93 @@ async fn import_transaction(
       let existing = existing_row(tx, table, projection, row).await?;
       budget.check_time()?;
       match existing {
-        None if expected.is_none() => {
+        None if policy.is_none() => {
           insert_record(tx, table, projection, row).await?;
           stats.inserted += 1;
         }
         None => {}
         Some(existing) => {
           budget.charge_comparison(&existing, row)?;
-          let include =
-            expected_baseline.is_none() && result.conflict_details.len() < MAX_CONFLICT_DETAILS;
+          let key = challenge.map(|table| SyncConflictKey {
+            table,
+            uid: row["uid"].as_str().unwrap().to_owned(),
+            id: row["id"].as_i64().unwrap().to_string(),
+          });
+          let requested =
+            key.as_ref().and_then(|key| policy.and_then(|policy| policy.records.get(key)));
+          let include = result.conflict_details.len() < MAX_CONFLICT_DETAILS;
           let fields = business_differences(table, projection, &existing, row, include);
           if fields.is_empty() {
+            if requested.is_some() {
+              return Err(CONFLICT_STALE.into());
+            }
             stats.identical += 1;
           } else {
-            if challenge.is_some() {
-              conflict_rows.push(conflict_row_hash(table, &existing)?);
+            let decision = match (policy, expected_baseline, requested) {
+              (None, _, _) => SyncAdoptionDecision::KeepLocal,
+              (Some(_), Some(_), Some(record)) => match record.decision {
+                SyncAdoptionDecision::KeepLocal => SyncAdoptionDecision::KeepLocal,
+                SyncAdoptionDecision::AdoptSnapshot => return Err(INVALID.into()),
+              },
+              (Some(_), Some(_), None) => SyncAdoptionDecision::AdoptSnapshot,
+              (Some(_), None, Some(record)) => match record.decision {
+                SyncAdoptionDecision::KeepLocal => return Err(INVALID.into()),
+                SyncAdoptionDecision::AdoptSnapshot => SyncAdoptionDecision::AdoptSnapshot,
+              },
+              (Some(_), None, None) => SyncAdoptionDecision::KeepLocal,
+            };
+            if let (Some(key), Some(record)) = (&key, requested) {
+              if !conflict_record_baseline(table, &existing).eq_ignore_ascii_case(&record.baseline)
+              {
+                return Err(CONFLICT_STALE.into());
+              }
+              seen_records.insert(key.clone());
             }
-            if expected_baseline.is_some() {
-              update_challenge_record(tx, table, projection, &existing, row).await?;
-              stats.adopted += 1;
-            } else if include {
-              stats.conflicts += 1;
-              result.conflict_details.push(conflict_detail(table, &fields, &existing, row));
-            } else {
-              stats.conflicts += 1;
-              result.omitted_conflicts += 1;
+            if challenge.is_some() {
+              let keep = decision == SyncAdoptionDecision::KeepLocal;
+              if keep || expected_baseline.is_some() {
+                let hash = conflict_row_hash(table, &existing)?;
+                if expected_baseline.is_some() {
+                  original_conflict_rows.push(hash);
+                }
+                if keep {
+                  remaining_conflict_rows.push(hash);
+                }
+              }
+            }
+            match decision {
+              SyncAdoptionDecision::AdoptSnapshot => {
+                update_challenge_record(tx, table, projection, &existing, row).await?;
+                stats.adopted += 1;
+              }
+              SyncAdoptionDecision::KeepLocal => {
+                stats.conflicts += 1;
+                if include {
+                  result.conflict_details.push(conflict_detail(table, &fields, &existing, row));
+                } else {
+                  result.omitted_conflicts += 1;
+                }
+              }
             }
           }
         }
       }
     }
     if let Some(challenge) = challenge {
-      let baseline = conflict_baseline(table, conflict_rows);
       if let Some(expected) = expected_baseline {
-        // 所有更新仍未提交；任一所选完整集合变化都会由调用方回滚整包。
-        if !expected.eq_ignore_ascii_case(&baseline) {
+        // 更新尚未提交；完整冲突集合不一致时回滚本次操作。
+        if !expected.eq_ignore_ascii_case(&conflict_baseline(table, original_conflict_rows)) {
           return Err(CONFLICT_STALE.into());
         }
-        result.conflict_baselines.insert(challenge, conflict_baseline(table, Vec::new()));
-      } else {
-        result.conflict_baselines.insert(challenge, baseline);
       }
+      result
+        .conflict_baselines
+        .insert(challenge, conflict_baseline(table, remaining_conflict_rows));
+    }
+  }
+  if let Some(policy) = policy {
+    if policy.records.keys().any(|key| !seen_records.contains(key)) {
+      return Err(CONFLICT_STALE.into());
     }
   }
   Ok(result)
@@ -313,12 +364,26 @@ pub(super) async fn import_into_pool_with_limits(
   import_into_pool_with_policy(pool, records, None, comparison_bytes, deadline).await
 }
 
-/// 两种写入策略共用预算、超时、显式回滚和真实提交结果；采用先取得写锁再检查基线。
+/// 旧整表参数的兼容包装器；新调用方使用 `import_into_pool_with_adoption_policy`。
 /// @since Beta v0.14.2
 pub(super) async fn import_into_pool_with_policy(
   pool: &SqlitePool,
   records: &Records,
   expected: Option<&SyncConflictBaselines>,
+  comparison_bytes: usize,
+  deadline: Instant,
+) -> Result<SyncImportStats, String> {
+  let policy = expected.map(SyncAdoptionPolicy::from_bulk);
+  import_into_pool_with_adoption_policy(pool, records, policy.as_ref(), comparison_bytes, deadline)
+    .await
+}
+
+/// 两种写入策略共用预算、超时、显式回滚和真实提交结果；采用先取得写锁再检查基线。
+/// @since Beta v0.14.2
+pub(super) async fn import_into_pool_with_adoption_policy(
+  pool: &SqlitePool,
+  records: &Records,
+  policy: Option<&SyncAdoptionPolicy>,
   comparison_bytes: usize,
   deadline: Instant,
 ) -> Result<SyncImportStats, String> {
@@ -328,12 +393,12 @@ pub(super) async fn import_into_pool_with_policy(
   let conn = conn.map_err(|_| DATABASE)?;
   let mut connection = ImportConnection { conn, discard: false };
   budget.check_time()?;
-  let begin = if expected.is_some() { "BEGIN IMMEDIATE" } else { "BEGIN" };
+  let begin = if policy.is_some() { "BEGIN IMMEDIATE" } else { "BEGIN" };
   let started =
     timeout_at(deadline, connection.conn.begin_with(begin)).await.map_err(|_| IMPORT_TIMEOUT)?;
   let mut tx = started.map_err(|_| DATABASE)?;
   let work = async {
-    let stats = import_transaction(&mut tx, records, &mut budget, expected).await?;
+    let stats = import_transaction(&mut tx, records, &mut budget, policy).await?;
     budget.check_time()?;
     let mut handle = tx.lock_handle().await.map_err(|_| DATABASE.to_string())?;
     budget.check_time()?;

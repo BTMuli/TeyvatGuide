@@ -239,8 +239,35 @@ pub(super) fn conflict_detail(
     },
     time: incoming[if is_wish { "time" } else { "startTime" }].as_str().unwrap().to_owned(),
     end_time: incoming.get("endTime").and_then(Value::as_str).map(str::to_owned),
+    record_baseline: super::SyncChallengeTable::from_table(table)
+      .map(|_| conflict_record_baseline(table, existing)),
     changes,
   }
+}
+
+/// 对单条高难冲突取域分离基线；摘要覆盖完整本机同步投影，包括 updated 和阵容外链。
+/// @since Beta v0.14.2
+pub(super) fn conflict_record_baseline(table: &Table, existing: &Map<String, Value>) -> String {
+  let uid = existing.get("uid").and_then(Value::as_str).unwrap_or_default();
+  let id = if table.name == "GachaRecords" {
+    existing.get("id").and_then(Value::as_str).unwrap_or_default().to_owned()
+  } else {
+    existing.get("id").and_then(Value::as_i64).unwrap_or_default().to_string()
+  };
+  let mut digest = Sha256::new();
+  digest.update(b"TeyvatGuide/conflict-record/v1\0");
+  for value in [table.name.as_bytes(), uid.as_bytes(), id.as_bytes()] {
+    digest.update((value.len() as u64).to_be_bytes());
+    digest.update(value);
+  }
+  for column in table.columns {
+    digest.update((column.name.len() as u64).to_be_bytes());
+    digest.update(column.name.as_bytes());
+    let encoded = serde_json::to_vec(&existing[column.name]).unwrap_or_default();
+    digest.update((encoded.len() as u64).to_be_bytes());
+    digest.update(encoded);
+  }
+  hex::encode(digest.finalize())
 }
 
 /// 对完整本机同步投影取摘要；保留原始 updated、JSON 与本机阵容外链的变化。

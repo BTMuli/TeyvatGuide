@@ -49,7 +49,7 @@
       class="sync-content"
     >
       <template v-if="step === 3 && resultView">
-        <div class="sync-history-heading">
+        <div class="sync-history-heading sync-conflict-heading">
           <v-btn
             :disabled="busy"
             :aria-label="conflictView ? '返回拉取结果' : '返回同步'"
@@ -77,6 +77,27 @@
           >
             处理冲突
           </v-btn>
+          <template v-if="conflictView">
+            <v-btn
+              :disabled="busy"
+              class="sync-conflict-bulk-start"
+              size="small"
+              type="button"
+              variant="text"
+              @click="setAllConflictDecisions(false)"
+            >
+              全部保留本机
+            </v-btn>
+            <v-btn
+              :disabled="busy || adoptionOptions.length === 0"
+              size="small"
+              type="button"
+              variant="tonal"
+              @click="setAllConflictDecisions(true)"
+            >
+              全部采用快照
+            </v-btn>
+          </template>
         </div>
         <div v-if="!conflictView" class="sync-pull-view">
           <section v-if="pullStats" class="sync-pull-result">
@@ -102,53 +123,14 @@
             </table>
           </section>
         </div>
-        <template v-else>
-          <div aria-label="冲突处理方式" class="sync-conflict-tabs" role="group">
-            <button
-              :aria-pressed="conflictMode === 'details'"
-              :disabled="busy"
-              type="button"
-              @click="conflictMode = 'details'"
-            >
-              查看差异
-            </button>
-            <button
-              v-if="adoptionOptions.length > 0"
-              :aria-pressed="conflictMode === 'adopt'"
-              :disabled="busy"
-              type="button"
-              @click="conflictMode = 'adopt'"
-            >
-              采用快照
-            </button>
-          </div>
-          <TcoWebdavConflicts
-            v-if="conflictMode === 'details'"
-            :records="conflictRecords"
-            :omitted="omittedConflicts"
-          />
-          <section v-else class="sync-adoption-page">
-            <fieldset class="sync-adoption">
-              <legend class="sync-adoption-legend">选择要替换的高难记录</legend>
-              <p class="sync-warning">
-                将替换所选类型的全部冲突（含未展示的冲突），可能换回较旧成绩；祈愿与未选类型保持不变。
-              </p>
-              <div class="sync-adoption-options">
-                <v-checkbox
-                  v-for="option in adoptionOptions"
-                  :key="option.table"
-                  v-model="selectedAdoptionTypes"
-                  :disabled="busy"
-                  :label="`${conflictTableLabel(option.table)}（${option.conflicts} 条冲突）`"
-                  :value="option.table"
-                  class="sync-adoption-choice"
-                  density="compact"
-                  hide-details
-                />
-              </div>
-            </fieldset>
-          </section>
-        </template>
+        <TcoWebdavConflicts
+          v-else
+          v-model:adoptedTypes="selectedAdoptionTypes"
+          v-model:decisions="conflictDecisions"
+          :records="conflictRecords"
+          :groups="conflictGroups"
+          :busy
+        />
       </template>
       <template v-else-if="step === 3 && historyView">
         <TcoWebdavHistory
@@ -439,8 +421,16 @@
       </template>
     </div>
 
-    <template v-if="step < 3 || (publishText && !historyView && !resultView)" #footerStart>
+    <template
+      v-if="
+        step < 3 || (resultView && conflictView) || (publishText && !historyView && !resultView)
+      "
+      #footerStart
+    >
       <span v-if="step < 3">{{ footerHint }}</span>
+      <span v-else-if="resultView && conflictView">
+        采用 {{ selectedConflictCount }} 条快照记录，保留 {{ retainedConflictCount }} 条本机记录
+      </span>
       <div v-else class="sync-operation-result" role="status">
         <p class="sync-result">
           <v-icon
@@ -546,14 +536,14 @@
         </v-btn>
         <v-btn :disabled="busy" type="button" variant="text" @click="visible = false">关闭</v-btn>
         <v-btn
-          v-if="resultView && conflictView && conflictMode === 'adopt'"
-          :disabled="busy || waitingForSavedPassword || selectedAdoptionTypes.length === 0"
+          v-if="resultView && conflictView"
+          :disabled="busy || waitingForSavedPassword || selectedConflictCount === 0"
           :loading="busyOperation === 'adopt'"
           type="button"
           variant="flat"
           @click="adoptConflicts"
         >
-          采用所选记录
+          采用 {{ selectedConflictCount }} 条快照记录
         </v-btn>
       </template>
     </template>
@@ -630,6 +620,7 @@ type SyncConflictDetail = {
   id: string;
   time: string;
   endTime: string | null;
+  recordBaseline: string | null;
   changes: Array<{
     field: SyncConflictField;
     values?: { local: SyncConflictValue; snapshot: SyncConflictValue };
@@ -658,6 +649,15 @@ type SyncChallengeTable = Exclude<SyncConflictTable, "GachaRecords">;
  * @since Beta v0.14.2
  */
 type SyncConflictBaselines = Partial<Record<SyncChallengeTable, string>>;
+
+/** 绑定本机行基线的逐条决定，不回传记录内容。 @since Beta v0.14.2 */
+type SyncConflictRecordRequest = {
+  table: SyncChallengeTable;
+  uid: string;
+  id: string;
+  recordBaseline: string;
+  decision: TGApp.App.RecordSync.ConflictDecision;
+};
 
 /**
  * 按全部冲突计数的可选采用项，不依赖有界明细。
@@ -862,7 +862,7 @@ const pullError = ref<string>("");
 const pullStats = shallowRef<SyncImportStats | null>(null);
 const selectedAdoptionTypes = ref<Array<SyncChallengeTable>>([]);
 const conflictView = ref<boolean>(false);
-const conflictMode = ref<"details" | "adopt">("details");
+const conflictDecisions = ref<Record<string, TGApp.App.RecordSync.ConflictDecision>>({});
 const adoptionOptions = computed<Array<SyncAdoptionOption>>(() => {
   const stats = pullStats.value;
   if (stats === null) return [];
@@ -883,6 +883,8 @@ const omittedConflicts = computed<number>(() => pullStats.value?.omittedConflict
 const conflictRecords = computed<Array<TGApp.App.RecordSync.ConflictDisplayRecord>>(() =>
   conflictDetails.value.map((conflict) => ({
     key: `${conflict.table}:${conflict.uid}:${conflict.id}`,
+    table: conflict.table,
+    adoptable: conflict.table !== "GachaRecords" && conflict.recordBaseline !== null,
     title: conflictTableLabel(conflict.table),
     identityLabel: conflictFieldLabel(conflict.table, "id"),
     identity: conflict.id,
@@ -911,6 +913,55 @@ const pullRows = computed<Array<SyncCount & { label: string }>>(() => {
   ];
 });
 const hasAdoptedRecords = computed<boolean>(() => pullRows.value.some((row) => row.adopted > 0));
+const conflictGroups = computed<Array<TGApp.App.RecordSync.ConflictDisplayGroup>>(() => {
+  const stats = pullStats.value;
+  if (stats === null) return [];
+  const groups: Array<TGApp.App.RecordSync.ConflictDisplayGroup> = [
+    { table: "GachaRecords", title: "祈愿", total: stats.gachaRecords.conflicts, adoptable: false },
+    ...adoptionOptions.value.map((option) => ({
+      table: option.table,
+      title: conflictTableLabel(option.table),
+      total: option.conflicts,
+      adoptable: true,
+    })),
+  ];
+  return groups.filter((group) => group.total > 0);
+});
+const selectedConflictRecords = computed<Array<SyncConflictRecordRequest>>(() =>
+  conflictDetails.value.flatMap((conflict) => {
+    if (conflict.table === "GachaRecords" || conflict.recordBaseline === null) return [];
+    const key = `${conflict.table}:${conflict.uid}:${conflict.id}`;
+    const decision = conflictDecisions.value[key];
+    const bulk = selectedAdoptionTypes.value.includes(conflict.table);
+    if (decision === undefined || decision === (bulk ? "adoptSnapshot" : "keepLocal")) return [];
+    return [
+      {
+        table: conflict.table,
+        uid: conflict.uid,
+        id: conflict.id,
+        recordBaseline: conflict.recordBaseline,
+        decision,
+      },
+    ];
+  }),
+);
+const selectedConflictCount = computed<number>(
+  () =>
+    adoptionOptions.value.reduce(
+      (total, option) =>
+        total + (selectedAdoptionTypes.value.includes(option.table) ? option.conflicts : 0),
+      0,
+    ) +
+    selectedConflictRecords.value.reduce(
+      (total, record) => total + (record.decision === "adoptSnapshot" ? 1 : -1),
+      0,
+    ),
+);
+const retainedConflictCount = computed<number>(
+  () =>
+    conflictGroups.value.reduce((total, group) => total + group.total, 0) -
+    selectedConflictCount.value,
+);
 const syncSettings = computed<SyncSettings | null>(getSettings);
 const isHttp = computed<boolean>(() =>
   serverAddress.value.trim().toLowerCase().startsWith("http://"),
@@ -1160,6 +1211,7 @@ watch(
   pullStats,
   () => {
     selectedAdoptionTypes.value = [];
+    conflictDecisions.value = {};
   },
   { flush: "sync" },
 );
@@ -1590,7 +1642,7 @@ function resetResult(operation?: SyncOperation): void {
   if (operation !== "publish") {
     resultView.value = false;
     conflictView.value = false;
-    conflictMode.value = "details";
+    conflictDecisions.value = {};
     pullStats.value = null;
     pullError.value = "";
   }
@@ -1826,9 +1878,14 @@ async function browseDirectory(path: string): Promise<void> {
   }
 }
 
+function setAllConflictDecisions(adopt: boolean): void {
+  if (busy.value) return;
+  selectedAdoptionTypes.value = adopt ? adoptionOptions.value.map((option) => option.table) : [];
+  conflictDecisions.value = {};
+}
+
 function openConflictView(): void {
   if (busy.value) return;
-  conflictMode.value = "details";
   conflictView.value = true;
 }
 
@@ -2032,41 +2089,60 @@ async function checkPublish(): Promise<void> {
 }
 
 /**
- * 仅在用户确认后采用所选高难类型的全部冲突，绑定已查看的来源和基线。
+ * 一次确认后原子应用类型批量和逐条例外，绑定快照来源与本机基线。
  * @since Beta v0.14.2
  */
 async function adoptConflicts(): Promise<void> {
-  if (!visible.value || busy.value || waitingForSavedPassword.value) return;
+  if (
+    !visible.value ||
+    busy.value ||
+    waitingForSavedPassword.value ||
+    selectedConflictCount.value === 0
+  )
+    return;
   const stats = pullStats.value;
   if (stats === null) return;
   const selected = adoptionOptions.value.filter((option) =>
     selectedAdoptionTypes.value.includes(option.table),
   );
-  if (selected.length === 0) return;
+  const conflictRecords = selectedConflictRecords.value;
+  const count = selectedConflictCount.value;
   const connection = getSyncConnection();
   if (!connection) return;
 
   const { snapshotId, sha256 } = stats.source;
   const conflictBaselines: SyncConflictBaselines = {};
   for (const option of selected) conflictBaselines[option.table] = option.baseline;
-  const scope = selected
-    .map((option) => `${conflictTableLabel(option.table)} ${option.conflicts} 条`)
-    .join("、");
+  const bulkScope = selected.map((option) => {
+    const kept = conflictRecords.filter(
+      (record) => record.table === option.table && record.decision === "keepLocal",
+    ).length;
+    return `${conflictTableLabel(option.table)}全部 ${option.conflicts} 条${kept > 0 ? `，其中 ${kept} 条保留本机` : ""}`;
+  });
+  const individualScope = adoptionOptions.value.flatMap((option) => {
+    const amount = conflictRecords.filter(
+      (record) => record.table === option.table && record.decision === "adoptSnapshot",
+    ).length;
+    return amount > 0 ? [`${conflictTableLabel(option.table)}选中 ${amount} 条`] : [];
+  });
+  const scope = [...bulkScope, ...individualScope].join("；");
   const panelAtStart = panelVersion;
   const endpointAtStart = endpointVersion;
   const historyAtStart = historyVersion;
   const selectionAtStart = selectedAdoptionTypes.value;
+  const decisionsAtStart = conflictDecisions.value;
   const isCurrent = (): boolean =>
     isCurrentEndpoint(panelAtStart, endpointAtStart) &&
     historyVersion === historyAtStart &&
     pullStats.value === stats &&
-    selectedAdoptionTypes.value === selectionAtStart;
+    selectedAdoptionTypes.value === selectionAtStart &&
+    conflictDecisions.value === decisionsAtStart;
   busyOperation.value = "adopt";
   try {
     const confirmed = await showDialog.checkF({
-      title: "采用快照中的高难记录？",
-      text: `将用快照 ${snapshotId} 中的记录，替换${scope}的全部冲突（含未展示的冲突）。可能换回较旧成绩，不按时间判断新旧。祈愿与未选类型保持不变。`,
-      confirmLabel: "采用所选记录",
+      title: `采用 ${count} 条快照记录？`,
+      text: `${scope}。${selected.length > 0 ? "整类选择包含未展示的冲突，逐条保留的记录不会替换。" : "只替换所选记录。"}可能换回较旧成绩。祈愿与其他未选择的记录保留本机版本。`,
+      confirmLabel: "采用所选快照记录",
       cancelLabel: "取消",
     });
     if (!confirmed || !isCurrent()) return;
@@ -2076,7 +2152,7 @@ async function adoptConflicts(): Promise<void> {
     const result = await invokeWithCredentialSession<SyncImportStats>("plugin:record-sync|pull", {
       connection,
       snapshotId,
-      adoption: { sha256, conflictBaselines },
+      adoption: { sha256, conflictBaselines, conflictRecords },
     });
     if (isCurrent()) {
       pullError.value = "";
@@ -2428,78 +2504,13 @@ async function sync(
   color: var(--sync-error);
 }
 
-.sync-adoption {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 0;
-  border: 0;
-  margin: 0;
+.sync-conflict-heading {
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-.sync-adoption-page {
-  overflow: auto;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  scrollbar-gutter: stable;
-}
-
-.sync-adoption-options {
-  display: grid;
-  width: 100%;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-}
-
-.sync-adoption-choice {
-  padding: 8px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 4px;
-  background: var(--box-bg-1);
-}
-
-.sync-conflict-tabs {
-  display: flex;
-  flex-shrink: 0;
-  align-self: flex-start;
-  padding: 4px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 8px;
-  background: var(--box-bg-1);
-  gap: 4px;
-
-  button {
-    padding: 4px 12px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--box-text-4);
-    cursor: pointer;
-    font: inherit;
-    font-size: 12px;
-    line-height: 20px;
-
-    &[aria-pressed="true"] {
-      background: var(--box-bg-2);
-      color: var(--common-text-title);
-    }
-
-    &:hover:not(:disabled) {
-      background: var(--box-bg-2);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--tgc-od-orange);
-      outline-offset: 1px;
-    }
-
-    &:disabled {
-      cursor: default;
-      opacity: 0.6;
-    }
-  }
+.sync-conflict-bulk-start {
+  margin-inline-start: auto;
 }
 
 .sync-content,
@@ -2791,13 +2802,6 @@ async function sync(
     min-width: 0;
     flex: 1 1 auto;
   }
-}
-
-.sync-adoption-legend {
-  color: var(--box-text-2);
-  font-size: 14px;
-  line-height: 20px;
-  padding-block: 8px;
 }
 
 @media (width <= 600px) {
