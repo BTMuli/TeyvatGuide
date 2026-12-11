@@ -1,6 +1,6 @@
 /**
  * 一些工具函数
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  */
 
 import bbsEnum from "@enum/bbs.js";
@@ -195,6 +195,32 @@ export function getZhElement(element: string): string {
     default:
       return "未知";
   }
+}
+
+/**
+ * 角色元素的展示排序，与游戏内顺序一致：岩、风、冰、雷、草、水、火
+ * @since Beta v0.14.2
+ */
+const ELEMENT_ORDER: Readonly<Record<string, number>> = {
+  GEO: 0,
+  ANEMO: 1,
+  CRYO: 2,
+  ELECTRO: 3,
+  DENDRO: 4,
+  HYDRO: 5,
+  PYRO: 6,
+};
+
+const ELEMENT_ORDER_UNKNOWN: number = Object.keys(ELEMENT_ORDER).length;
+
+/**
+ * 获取角色元素的展示排序序号
+ * @since Beta v0.14.2
+ * @param element - 英文element
+ * @returns 排序序号，未知元素排在最后
+ */
+export function getElementOrder(element: string): number {
+  return ELEMENT_ORDER[element.toUpperCase()] ?? ELEMENT_ORDER_UNKNOWN;
 }
 
 /**

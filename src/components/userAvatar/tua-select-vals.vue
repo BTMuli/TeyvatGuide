@@ -86,28 +86,13 @@
     <div v-if="isOrdered" class="tua-sv-order">
       <div class="tua-sv-title">排序</div>
       <div
-        v-if="props.isLevelUp !== null"
-        :class="props.isLevelUp ? 'up' : 'down'"
+        v-for="item in props.sortItems"
+        :key="item.key"
+        :class="item.asc ? 'up' : 'down'"
         class="tua-svo-item"
       >
-        <span>等级</span>
-        <span>{{ props.isLevelUp ? "↑" : "↓" }}</span>
-      </div>
-      <div
-        v-if="props.isFetterUp !== null"
-        :class="props.isFetterUp ? 'up' : 'down'"
-        class="tua-svo-item"
-      >
-        <span>好感</span>
-        <span>{{ props.isFetterUp ? "↑" : "↓" }}</span>
-      </div>
-      <div
-        v-if="props.isConstUp !== null"
-        :class="props.isConstUp ? 'up' : 'down'"
-        class="tua-svo-item"
-      >
-        <span>命座</span>
-        <span>{{ props.isConstUp ? "↑" : "↓" }}</span>
+        <span>{{ getSortLabel(item.key) }}</span>
+        <span>{{ item.asc ? "↑" : "↓" }}</span>
       </div>
     </div>
   </div>
@@ -117,10 +102,17 @@ import { computed } from "vue";
 
 import type { UavSelectModel } from "./uav-select.vue";
 
+/**
+ * 排序条件
+ * @since Beta v0.14.2
+ */
+type TuaSelectValsSortItem = {
+  key: string;
+  asc: boolean;
+};
+
 type TuaSelectValsProps = {
-  isLevelUp: boolean | null;
-  isFetterUp: boolean | null;
-  isConstUp: boolean | null;
+  sortItems: Array<TuaSelectValsSortItem>;
   isSelected: boolean;
   selectOpts: UavSelectModel;
 };
@@ -134,9 +126,7 @@ const FULL_LEVEL: Readonly<number> = 4;
 
 const props = defineProps<TuaSelectValsProps>();
 
-const isOrdered = computed<boolean>(() => {
-  return !(props.isLevelUp === null && props.isFetterUp === null && props.isConstUp === null);
-});
+const isOrdered = computed<boolean>(() => props.sortItems.length > 0);
 
 function getFetterLabel(fetter: string): string {
   if (fetter === "true") return "已满";
@@ -156,6 +146,19 @@ function getLevelLabel(level: string): string {
 
 function getConstellationLabel(constellation: string): string {
   return `${constellation}命`;
+}
+
+function getSortLabel(key: string): string {
+  switch (key) {
+    case "level":
+      return "等级";
+    case "fetter":
+      return "好感";
+    case "constellation":
+      return "命座";
+    default:
+      return key;
+  }
 }
 
 function getTeamLabel(team: string): string {
