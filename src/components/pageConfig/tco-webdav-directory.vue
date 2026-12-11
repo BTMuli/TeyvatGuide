@@ -2,16 +2,6 @@
   <section aria-label="远程目录浏览" class="webdav-directory">
     <div class="webdav-directory-toolbar">
       <div class="webdav-directory-actions">
-        <button
-          :class="{ 'is-selected': props.selected }"
-          :disabled="!canSelectDirectory"
-          class="webdav-directory-select"
-          type="button"
-          @click="selectDirectory"
-        >
-          <v-icon aria-hidden="true" icon="mdi-folder-check-outline" size="18" />
-          <span>{{ props.selected ? "已选中" : "选用此目录" }}</span>
-        </button>
         <span class="webdav-directory-count">{{ directoryCount }}</span>
       </div>
 
@@ -120,8 +110,6 @@ type TcoWebdavDirectoryProps = {
   directories: Array<string> | null;
   /** 当前目录加载错误。 */
   error: string;
-  /** 当前浏览目录是否已被选用。 */
-  selected: boolean;
 };
 
 /**
@@ -131,8 +119,6 @@ type TcoWebdavDirectoryProps = {
 type TcoWebdavDirectoryEmits = {
   /** 浏览指定的目录路径。 */
   browse: [path: string];
-  /** 选用当前浏览目录。 */
-  select: [];
 };
 
 const props = defineProps<TcoWebdavDirectoryProps>();
@@ -141,10 +127,6 @@ const emits = defineEmits<TcoWebdavDirectoryEmits>();
 const normalizedPath = computed<string>(() => normalizePath(props.path));
 const isRoot = computed<boolean>(() => normalizedPath.value === "");
 const interactionLocked = computed<boolean>(() => props.busy || props.loading);
-const canSelectDirectory = computed<boolean>(
-  () =>
-    !interactionLocked.value && props.directories !== null && props.error === "" && !props.selected,
-);
 const breadcrumbs = computed<Array<{ name: string; path: string }>>(() => {
   const segments = normalizedPath.value.split("/").filter((segment) => segment !== "");
   return segments.map((name, index) => ({
@@ -182,11 +164,6 @@ function browseParentDirectory(): void {
 function refreshDirectory(): void {
   browseDirectory(normalizedPath.value);
 }
-
-function selectDirectory(): void {
-  if (!canSelectDirectory.value) return;
-  emits("select");
-}
 </script>
 
 <style lang="scss" scoped>
@@ -205,9 +182,9 @@ function selectDirectory(): void {
   flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
-  padding-block-end: 12px;
   border-bottom: 1px solid var(--common-shadow-1);
   gap: 8px;
+  padding-block-end: 12px;
 }
 
 .webdav-directory-actions,
@@ -222,45 +199,12 @@ function selectDirectory(): void {
   flex-wrap: wrap;
 }
 
-.webdav-directory-select,
 .webdav-directory-icon-button,
 .webdav-directory-breadcrumbs button,
 .webdav-directory-tile-name {
-  appearance: none;
   border: 0;
+  appearance: none;
   font: inherit;
-}
-
-.webdav-directory-select {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  padding: 6px 12px;
-  border: 1px solid var(--common-shadow-2);
-  border-radius: 4px;
-  background: var(--box-bg-2);
-  color: var(--box-text-2);
-  cursor: pointer;
-  gap: 8px;
-  line-height: 20px;
-
-  &:hover:not(:disabled) {
-    background: var(--box-bg-3);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--tgc-od-orange);
-    outline-offset: 2px;
-  }
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.6;
-  }
-
-  &.is-selected {
-    color: var(--box-text-3);
-  }
 }
 
 .webdav-directory-count {
@@ -303,9 +247,9 @@ function selectDirectory(): void {
 }
 
 .webdav-directory-breadcrumbs {
+  overflow: hidden;
   min-width: 0;
   flex: 1;
-  overflow: hidden;
 
   ol {
     display: flex;
@@ -359,16 +303,16 @@ function selectDirectory(): void {
 .webdav-directory-content {
   --webdav-directory-row-gap: 8px;
   --webdav-directory-row-height: 40px;
+
   display: flex;
-  box-sizing: border-box;
+  overflow: hidden auto;
   min-height: 0;
+  box-sizing: border-box;
   flex: 1;
   flex-direction: column;
   padding: 12px;
   border: 1px solid var(--common-shadow-2);
   border-radius: 8px;
-  overflow-x: hidden;
-  overflow-y: auto;
 }
 
 .webdav-directory-status {
@@ -408,16 +352,16 @@ function selectDirectory(): void {
   width: max-content;
   max-width: 100%;
   height: var(--webdav-directory-row-height);
+  box-sizing: border-box;
   flex: 0 0 auto;
   align-items: center;
-  box-sizing: border-box;
-  padding-inline: 12px;
   border: 1px solid var(--common-shadow-1);
   border-radius: 4px;
   background: var(--box-bg-1);
   color: var(--box-text-2);
   cursor: pointer;
   gap: 8px;
+  padding-inline: 12px;
 
   &:hover:not(.is-disabled) {
     background: var(--box-bg-2);
@@ -430,17 +374,17 @@ function selectDirectory(): void {
 }
 
 .webdav-directory-tile-name {
+  overflow: hidden;
   min-width: 0;
   max-width: 100%;
   flex: 0 1 auto;
-  overflow: hidden;
   padding: 0;
   background: transparent;
   color: inherit;
   cursor: pointer;
   line-height: 20px;
-  text-overflow: ellipsis;
   text-align: center;
+  text-overflow: ellipsis;
   white-space: nowrap;
 
   &:focus-visible {

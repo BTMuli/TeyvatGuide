@@ -25,4 +25,24 @@ declare namespace TGApp.App.RecordSync {
     counts: SnapshotCounts | null;
     error: string | null;
   };
+
+  /**
+   * 已脱敏、可在同步结果页展示的单条冲突记录。
+   * @since Beta v0.14.2
+   */
+  type ConflictDisplayRecord = {
+    key: string;
+    title: string;
+    identityLabel: string;
+    identity: string;
+    uid: string;
+    time: string;
+    changes: Array<{
+      field: string;
+      values?: {
+        local: string;
+        snapshot: string;
+      };
+    }>;
+  };
 }

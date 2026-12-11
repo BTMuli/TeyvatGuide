@@ -52,18 +52,33 @@
         <div class="sync-history-heading">
           <v-btn
             :disabled="busy"
-            aria-label="返回同步"
-            title="返回同步"
+            :aria-label="conflictView ? '返回拉取结果' : '返回同步'"
+            :title="conflictView ? '返回拉取结果' : '返回同步'"
             class="sync-square-icon"
             icon="mdi-arrow-left"
             size="32"
             type="button"
             variant="tonal"
-            @click="resultView = false"
+            @click="returnFromResult"
           />
-          <h3 role="status">{{ hasAdoptedRecords ? "已采用所选记录" : "拉取完成" }}</h3>
+          <h3 role="status">
+            {{ conflictView ? "冲突处理" : hasAdoptedRecords ? "已采用所选记录" : "拉取完成" }}
+          </h3>
+          <v-btn
+            v-if="
+              !conflictView &&
+              (conflictDetails.length > 0 || omittedConflicts > 0 || adoptionOptions.length > 0)
+            "
+            :disabled="busy"
+            size="small"
+            type="button"
+            variant="tonal"
+            @click="openConflictView"
+          >
+            处理冲突
+          </v-btn>
         </div>
-        <div class="sync-pull-view">
+        <div v-if="!conflictView" class="sync-pull-view">
           <section v-if="pullStats" class="sync-pull-result">
             <table class="sync-counts">
               <thead>
@@ -86,13 +101,35 @@
               </tbody>
             </table>
           </section>
-          <details
-            v-if="step === 3 && adoptionOptions.length > 0"
-            class="sync-history sync-adoption-details"
-          >
-            <summary>用快照替换冲突记录</summary>
+        </div>
+        <template v-else>
+          <div aria-label="冲突处理方式" class="sync-conflict-tabs" role="group">
+            <button
+              :aria-pressed="conflictMode === 'details'"
+              :disabled="busy"
+              type="button"
+              @click="conflictMode = 'details'"
+            >
+              查看差异
+            </button>
+            <button
+              v-if="adoptionOptions.length > 0"
+              :aria-pressed="conflictMode === 'adopt'"
+              :disabled="busy"
+              type="button"
+              @click="conflictMode = 'adopt'"
+            >
+              采用快照
+            </button>
+          </div>
+          <TcoWebdavConflicts
+            v-if="conflictMode === 'details'"
+            :records="conflictRecords"
+            :omitted="omittedConflicts"
+          />
+          <section v-else class="sync-adoption-page">
             <fieldset class="sync-adoption">
-              <legend class="sync-adoption-legend">选择要替换的高难类型</legend>
+              <legend class="sync-adoption-legend">选择要替换的高难记录</legend>
               <p class="sync-warning">
                 将替换所选类型的全部冲突（含未展示的冲突），可能换回较旧成绩；祈愿与未选类型保持不变。
               </p>
@@ -104,82 +141,14 @@
                   :disabled="busy"
                   :label="`${conflictTableLabel(option.table)}（${option.conflicts} 条冲突）`"
                   :value="option.table"
+                  class="sync-adoption-choice"
                   density="compact"
                   hide-details
                 />
               </div>
-              <v-btn
-                :disabled="busy || waitingForSavedPassword || selectedAdoptionTypes.length === 0"
-                :loading="busyOperation === 'adopt'"
-                size="small"
-                type="button"
-                variant="outlined"
-                @click="adoptConflicts"
-              >
-                采用所选类型的快照记录
-              </v-btn>
             </fieldset>
-          </details>
-          <div
-            v-if="step === 3 && (conflictDetails.length > 0 || omittedConflicts > 0)"
-            class="sync-conflicts"
-          >
-            <button
-              :aria-controls="conflictDetailsId"
-              :aria-expanded="conflictsExpanded"
-              :disabled="busy"
-              class="sync-conflict-toggle"
-              type="button"
-              @click="conflictsExpanded = !conflictsExpanded"
-            >
-              {{ conflictsExpanded ? "收起冲突详情" : "查看冲突详情" }}
-            </button>
-            <div v-show="conflictsExpanded" :id="conflictDetailsId">
-              <template v-if="conflictsExpanded">
-                <ul v-if="conflictDetails.length > 0" class="sync-conflict-list" role="list">
-                  <li
-                    v-for="conflict in conflictDetails"
-                    :key="`${conflict.table}:${conflict.uid}:${conflict.id}`"
-                    class="sync-conflict-record"
-                  >
-                    <h3>{{ conflictTableLabel(conflict.table) }}</h3>
-                    <p class="sync-conflict-meta">
-                      <span>{{ conflictFieldLabel(conflict.table, "id") }}：{{ conflict.id }}</span>
-                      <span>快照 UID：{{ maskUidTail(conflict.uid) }}</span>
-                      <span>{{ formatConflictTime(conflict) }}</span>
-                    </p>
-                    <table class="sync-conflict-fields">
-                      <thead>
-                        <tr>
-                          <th scope="col">不同的字段</th>
-                          <th scope="col">本机（已保留）</th>
-                          <th scope="col">快照</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr v-for="change in conflict.changes" :key="change.field">
-                          <th scope="row">
-                            {{ conflictFieldLabel(conflict.table, change.field) }}
-                          </th>
-                          <template v-if="change.values !== undefined">
-                            <td>{{ formatConflictValue(change.field, change.values.local) }}</td>
-                            <td>{{ formatConflictValue(change.field, change.values.snapshot) }}</td>
-                          </template>
-                          <td v-else class="sync-conflict-hidden-value" colspan="2">
-                            不展示具体内容
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </li>
-                </ul>
-                <p v-if="omittedConflicts > 0" class="sync-conflict-omitted">
-                  另有 {{ omittedConflicts }} 条冲突未展示详情。
-                </p>
-              </template>
-            </div>
-          </div>
-        </div>
+          </section>
+        </template>
       </template>
       <template v-else-if="step === 3 && historyView">
         <TcoWebdavHistory
@@ -215,6 +184,17 @@
                 @click="historyView = false"
               />
               <h3>历史快照</h3>
+              <v-btn
+                :disabled="busy || !canUseConnection"
+                :loading="busyOperation === 'scan' || busyOperation === 'summaries'"
+                aria-label="刷新历史快照"
+                title="刷新历史快照"
+                icon="mdi-refresh"
+                size="32"
+                type="button"
+                variant="text"
+                @click="refreshRemoteDirectory"
+              />
             </div>
           </template>
           <template #feedback>
@@ -354,9 +334,7 @@
             :path="browsePath"
             :directories="directoryListing?.directories ?? null"
             :error="browseError"
-            :selected="browsedDirectorySelected"
             @browse="browseDirectory"
-            @select="useBrowsedDirectory"
           />
         </template>
 
@@ -387,6 +365,18 @@
                 {{ directoryScan.message }}
               </p>
             </div>
+            <v-btn
+              :disabled="busy || !canUseConnection"
+              :loading="busyOperation === 'scan'"
+              aria-label="刷新远程记录状态"
+              title="刷新远程记录状态"
+              class="sync-scan-refresh"
+              icon="mdi-refresh"
+              size="32"
+              type="button"
+              variant="text"
+              @click="refreshRemoteDirectory"
+            />
           </div>
 
           <div class="sync-transfers">
@@ -436,48 +426,6 @@
             </section>
           </div>
 
-          <div v-if="publishText" class="sync-operation-result" role="status">
-            <p class="sync-result">
-              <v-icon
-                :data-tone="publishedId ? (confirmationPending ? 'warning' : 'success') : 'error'"
-                :icon="
-                  publishedId
-                    ? confirmationPending
-                      ? 'mdi-cloud-alert-outline'
-                      : 'mdi-check-circle-outline'
-                    : 'mdi-alert-circle-outline'
-                "
-                aria-hidden="true"
-                size="20"
-              />
-              {{ publishText }}
-            </p>
-            <div v-if="publishedId" class="sync-snapshot">
-              <span>快照 ID</span>
-              <code>{{ publishedId }}</code>
-              <v-btn
-                aria-label="复制快照 ID"
-                title="复制快照 ID"
-                icon="mdi-content-copy"
-                size="28"
-                type="button"
-                variant="text"
-                @click="copySnapshotId(publishedId)"
-              />
-            </div>
-            <v-btn
-              v-if="confirmationPending"
-              :disabled="busy || waitingForSavedPassword"
-              :loading="busyOperation === 'check'"
-              size="small"
-              type="button"
-              variant="outlined"
-              @click="checkPublish"
-            >
-              核对是否为最新
-            </v-btn>
-          </div>
-
           <p v-if="pullError" class="sync-result" role="status">
             <v-icon
               aria-hidden="true"
@@ -491,8 +439,38 @@
       </template>
     </div>
 
-    <template v-if="step < 3" #footerStart>
-      <span>{{ footerHint }}</span>
+    <template v-if="step < 3 || (publishText && !historyView && !resultView)" #footerStart>
+      <span v-if="step < 3">{{ footerHint }}</span>
+      <div v-else class="sync-operation-result" role="status">
+        <p class="sync-result">
+          <v-icon
+            :data-tone="publishedId ? (confirmationPending ? 'warning' : 'success') : 'error'"
+            :icon="
+              publishedId
+                ? confirmationPending
+                  ? 'mdi-cloud-alert-outline'
+                  : 'mdi-check-circle-outline'
+                : 'mdi-alert-circle-outline'
+            "
+            aria-hidden="true"
+            size="20"
+          />
+          {{ publishText }}
+        </p>
+        <div v-if="publishedId" class="sync-snapshot">
+          <span>快照 ID</span>
+          <code>{{ publishedId }}</code>
+          <v-btn
+            aria-label="复制快照 ID"
+            title="复制快照 ID"
+            icon="mdi-content-copy"
+            size="28"
+            type="button"
+            variant="text"
+            @click="copySnapshotId(publishedId)"
+          />
+        </div>
+      </div>
     </template>
 
     <template #footer>
@@ -548,6 +526,16 @@
       </v-btn>
       <template v-else>
         <v-btn
+          v-if="publishText && !resultView && !historyView && confirmationPending"
+          :disabled="busy || waitingForSavedPassword"
+          :loading="busyOperation === 'check'"
+          type="button"
+          variant="outlined"
+          @click="checkPublish"
+        >
+          核对是否为最新
+        </v-btn>
+        <v-btn
           v-if="pullStats && !resultView && !historyView"
           :disabled="busy"
           type="button"
@@ -557,6 +545,16 @@
           查看拉取结果
         </v-btn>
         <v-btn :disabled="busy" type="button" variant="text" @click="visible = false">关闭</v-btn>
+        <v-btn
+          v-if="resultView && conflictView && conflictMode === 'adopt'"
+          :disabled="busy || waitingForSavedPassword || selectedAdoptionTypes.length === 0"
+          :loading="busyOperation === 'adopt'"
+          type="button"
+          variant="flat"
+          @click="adoptConflicts"
+        >
+          采用所选记录
+        </v-btn>
       </template>
     </template>
   </TopOverlay>
@@ -572,6 +570,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { maskUidTail } from "@utils/display/TGUid.js";
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 
+import TcoWebdavConflicts from "./tco-webdav-conflicts.vue";
 import TcoWebdavDirectory from "./tco-webdav-directory.vue";
 import TcoWebdavHistory from "./tco-webdav-history.vue";
 
@@ -766,7 +765,6 @@ const stepItems: Array<{ id: SyncStep; title: string }> = [
 ];
 const visible = defineModel<boolean>({ default: false });
 const titleId = useId();
-const conflictDetailsId = useId();
 const serverAddressInputId = useId();
 const directoryInputId = useId();
 const usernameInputId = useId();
@@ -780,9 +778,6 @@ const pendingCredentialSave = ref<boolean>(false);
 const directoryListing = shallowRef<SyncDirectoryListing | null>(null);
 const directoryScan = shallowRef<SyncDirectoryScan | null>(null);
 const browsePath = ref<string>("");
-const browsedDirectorySelected = computed<boolean>(
-  () => directory.value.trim().replace(/^\/+|\/+$/g, "") === browsePath.value,
-);
 const browseError = ref<string>("");
 const confirmedAddress = ref<string>("");
 const scanTitle = computed<string>(() => {
@@ -866,7 +861,8 @@ const confirmationPending = ref<boolean>(false);
 const pullError = ref<string>("");
 const pullStats = shallowRef<SyncImportStats | null>(null);
 const selectedAdoptionTypes = ref<Array<SyncChallengeTable>>([]);
-const conflictsExpanded = ref<boolean>(false);
+const conflictView = ref<boolean>(false);
+const conflictMode = ref<"details" | "adopt">("details");
 const adoptionOptions = computed<Array<SyncAdoptionOption>>(() => {
   const stats = pullStats.value;
   if (stats === null) return [];
@@ -884,6 +880,26 @@ const conflictDetails = computed<Array<SyncConflictDetail>>(
   () => pullStats.value?.conflictDetails ?? [],
 );
 const omittedConflicts = computed<number>(() => pullStats.value?.omittedConflicts ?? 0);
+const conflictRecords = computed<Array<TGApp.App.RecordSync.ConflictDisplayRecord>>(() =>
+  conflictDetails.value.map((conflict) => ({
+    key: `${conflict.table}:${conflict.uid}:${conflict.id}`,
+    title: conflictTableLabel(conflict.table),
+    identityLabel: conflictFieldLabel(conflict.table, "id"),
+    identity: conflict.id,
+    uid: maskUidTail(conflict.uid),
+    time: formatConflictTime(conflict),
+    changes: conflict.changes.map((change) => ({
+      field: conflictFieldLabel(conflict.table, change.field),
+      values:
+        change.values === undefined
+          ? undefined
+          : {
+              local: formatConflictValue(change.field, change.values.local),
+              snapshot: formatConflictValue(change.field, change.values.snapshot),
+            },
+    })),
+  })),
+);
 const pullRows = computed<Array<SyncCount & { label: string }>>(() => {
   const stats = pullStats.value;
   if (stats === null) return [];
@@ -1553,11 +1569,9 @@ function conflictFieldLabel(table: SyncConflictTable, field: SyncConflictField):
   return ConflictFieldLabel[field];
 }
 
+/** 冲突详情中的快照时间或记录周期。 @since Beta v0.14.2 */
 function formatConflictTime(conflict: SyncConflictDetail): string {
-  if (conflict.table === "GachaRecords") return `快照祈愿时间：${conflict.time}`;
-  const time =
-    conflict.endTime === null ? conflict.time : `${conflict.time} 至 ${conflict.endTime}`;
-  return `快照时间：${time}`;
+  return conflict.endTime === null ? conflict.time : `${conflict.time} 至 ${conflict.endTime}`;
 }
 
 function formatConflictValue(field: SyncConflictField, value: SyncConflictValue): string {
@@ -1575,7 +1589,8 @@ function resetResult(operation?: SyncOperation): void {
   }
   if (operation !== "publish") {
     resultView.value = false;
-    conflictsExpanded.value = false;
+    conflictView.value = false;
+    conflictMode.value = "details";
     pullStats.value = null;
     pullError.value = "";
   }
@@ -1788,7 +1803,8 @@ async function browseDirectory(path: string): Promise<void> {
   const endpointAtStart = endpointVersion;
   busyOperation.value = "browse";
   browseError.value = "";
-  browsePath.value = path.replace(/^\/+|\/+$/g, "");
+  const normalizedPath = path.replace(/^\/+|\/+$/g, "");
+  browsePath.value = normalizedPath;
   directoryListing.value = null;
   try {
     const listing = await invokeWithCredentialSession<SyncDirectoryListing>(
@@ -1798,7 +1814,8 @@ async function browseDirectory(path: string): Promise<void> {
       },
     );
     if (isCurrentEndpoint(panelAtStart, endpointAtStart)) {
-      browsePath.value = path.replace(/^\/+|\/+$/g, "");
+      browsePath.value = normalizedPath;
+      directory.value = normalizedPath;
       directoryListing.value = listing;
     }
   } catch (error) {
@@ -1809,8 +1826,51 @@ async function browseDirectory(path: string): Promise<void> {
   }
 }
 
-function useBrowsedDirectory(): void {
-  if (!busy.value && directoryListing.value !== null) directory.value = browsePath.value;
+function openConflictView(): void {
+  if (busy.value) return;
+  conflictMode.value = "details";
+  conflictView.value = true;
+}
+
+function returnFromResult(): void {
+  if (busy.value) return;
+  if (conflictView.value) conflictView.value = false;
+  else resultView.value = false;
+}
+
+/**
+ * 只读刷新目录和当前快照；历史页同时重读当前页概要，保留手动输入的快照 ID。
+ * @since Beta v0.14.2
+ */
+async function refreshRemoteDirectory(): Promise<void> {
+  if (!visible.value || busy.value || step.value !== 3 || !canUseConnection.value) return;
+  const connection = getSyncConnection();
+  if (connection === null) return;
+  const panelAtStart = panelVersion;
+  const endpointAtStart = endpointVersion;
+  let refreshed = false;
+  busyOperation.value = "scan";
+  try {
+    const result = await invokeWithCredentialSession<SyncDirectoryScan>(
+      "plugin:record-sync|scan_directory",
+      { connection },
+    );
+    if (!isCurrentEndpoint(panelAtStart, endpointAtStart)) return;
+    directoryScan.value = result;
+    confirmedAddress.value = connection.address;
+    historySummaryCache.value = {};
+    historyMetadataError.value = "";
+    const pages = Math.max(1, Math.ceil(result.historyIds.length / HistoryPageSize));
+    historyPage.value = Math.min(historyPage.value, pages);
+    refreshed = true;
+  } catch (error) {
+    if (isCurrentEndpoint(panelAtStart, endpointAtStart))
+      showSnackbar.error(describeFailure(error, "刷新失败，请检查连接后重试。"));
+  } finally {
+    busyOperation.value = null;
+  }
+  if (refreshed && historyView.value && isCurrentEndpoint(panelAtStart, endpointAtStart))
+    await loadHistorySummaries(true);
 }
 
 async function openHistoryView(): Promise<void> {
@@ -2021,6 +2081,8 @@ async function adoptConflicts(): Promise<void> {
     if (isCurrent()) {
       pullError.value = "";
       pullStats.value = result;
+      conflictView.value = false;
+      resultView.value = true;
     }
   } catch (error) {
     if (!isCurrent()) return;
@@ -2140,9 +2202,9 @@ async function sync(
 .sync-content--history,
 .sync-content--result,
 .sync-content--directory {
+  overflow: hidden;
   min-height: 0;
   flex: 1;
-  overflow: hidden;
 }
 
 .sync-pull-view {
@@ -2169,8 +2231,8 @@ async function sync(
   flex: 1;
   flex-direction: column;
   justify-content: space-between;
-  padding-block-start: 8px;
   gap: 16px;
+  padding-block-start: 8px;
 }
 
 .sync-fields.sync-connection-fields {
@@ -2194,10 +2256,10 @@ async function sync(
 
 .sync-header {
   display: flex;
-  align-items: center;
   min-width: 0;
   flex: 1;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0 16px;
 }
 
@@ -2237,8 +2299,8 @@ async function sync(
 }
 
 .sync-step:not(:last-child)::after {
-  flex: 1 1 16px;
   min-width: 8px;
+  flex: 1 1 16px;
   border-block-start: 1px solid var(--common-shadow-2);
   content: "";
 }
@@ -2279,8 +2341,8 @@ async function sync(
 }
 
 .sync-description {
-  margin: 0;
   flex-basis: 100%;
+  margin: 0;
   color: var(--box-text-2);
   font-size: 12px;
   line-height: 16px;
@@ -2376,106 +2438,73 @@ async function sync(
   gap: 8px;
 }
 
+.sync-adoption-page {
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  scrollbar-gutter: stable;
+}
+
 .sync-adoption-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
-}
-
-.sync-conflicts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.sync-conflict-toggle {
-  align-self: flex-start;
-  padding: 8px 12px;
-  border: 1px solid var(--common-shadow-2);
-  border-radius: 4px;
-  color: var(--app-page-content);
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.sync-conflict-toggle:focus-visible {
-  outline: 2px solid currentcolor;
-  outline-offset: 2px;
-}
-
-.sync-conflict-toggle:hover:not(:disabled),
-.sync-conflict-toggle[aria-expanded="true"] {
-  background: var(--box-bg-4);
-}
-
-.sync-conflict-list {
   display: grid;
-  padding: 0;
-  margin: 0;
-  gap: 8px;
-  list-style: none;
+  width: 100%;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 }
 
-.sync-conflict-record {
-  padding: 12px;
+.sync-adoption-choice {
+  padding: 8px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 4px;
+  background: var(--box-bg-1);
+}
+
+.sync-conflict-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-self: flex-start;
+  padding: 4px;
   border: 1px solid var(--common-shadow-1);
   border-radius: 8px;
   background: var(--box-bg-1);
-  color: var(--box-text-1);
-  overflow-wrap: anywhere;
-}
+  gap: 4px;
 
-.sync-conflict-record h3 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 22px;
-}
+  button {
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--box-text-4);
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    line-height: 20px;
 
-.sync-conflict-meta {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 4px 0 8px;
-  color: var(--box-text-4);
-  font-size: 12px;
-  gap: 4px 12px;
-  line-height: 16px;
-}
+    &[aria-pressed="true"] {
+      background: var(--box-bg-2);
+      color: var(--common-text-title);
+    }
 
-.sync-conflict-fields {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-  line-height: 20px;
-  table-layout: fixed;
-}
+    &:hover:not(:disabled) {
+      background: var(--box-bg-2);
+    }
 
-.sync-conflict-fields th,
-.sync-conflict-fields td {
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--common-shadow-1);
-  text-align: start;
-  vertical-align: top;
-}
+    &:focus-visible {
+      outline: 2px solid var(--tgc-od-orange);
+      outline-offset: 1px;
+    }
 
-.sync-conflict-fields thead {
-  background: var(--box-bg-4);
-}
-
-.sync-conflict-hidden-value,
-.sync-conflict-omitted {
-  color: var(--box-text-4);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.sync-conflict-omitted {
-  margin: 8px 0 0;
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
 }
 
 .sync-content,
-.sync-test-button {
+.sync-test-button,
+.sync-operation-result {
   --sync-success: color-mix(in srgb, var(--tgc-od-green) 65%, var(--app-page-content));
   --sync-warning: color-mix(in srgb, var(--tgc-od-orange) 65%, var(--app-page-content));
   --sync-error: color-mix(in srgb, var(--tgc-od-red) 75%, var(--app-page-content));
@@ -2543,6 +2572,11 @@ async function sync(
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+.sync-scan-refresh {
+  flex-shrink: 0;
+  margin-inline-start: auto;
 }
 
 .sync-scan-result {
@@ -2647,6 +2681,10 @@ async function sync(
   gap: 8px;
 }
 
+.sync-operation-result {
+  gap: 0;
+}
+
 .sync-result {
   color: var(--box-text-2);
   font-size: 14px;
@@ -2715,11 +2753,11 @@ async function sync(
   padding-block-start: 4px;
 
   summary {
-    padding-block: 8px;
     color: var(--box-text-2);
     cursor: pointer;
     font-size: 14px;
     line-height: 20px;
+    padding-block: 8px;
   }
 }
 
@@ -2756,10 +2794,10 @@ async function sync(
 }
 
 .sync-adoption-legend {
-  padding-block: 8px;
   color: var(--box-text-2);
   font-size: 14px;
   line-height: 20px;
+  padding-block: 8px;
 }
 
 @media (width <= 600px) {
