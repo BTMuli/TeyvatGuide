@@ -28,17 +28,23 @@ async fn read_current_metadata(
   Ok(id.is_none_or(|id| metadata.snapshot_id == id.to_string()).then_some(metadata))
 }
 
+/// 按指定 ID 优先读取独立清单；仅清单 404 时检查匹配的 current，并保留缺失语义。
+/// @since Beta v0.14.2
+async fn read_snapshot_metadata(webdav: &Webdav, id: Option<Uuid>) -> SyncResult<SnapshotMetadata> {
+  match id {
+    Some(id) => match webdav.get(&manifest_filename(id), MAX_METADATA_BYTES).await? {
+      Some(resource) => parse_metadata(&resource.bytes, Some(id)),
+      None => read_current_metadata(webdav, Some(id)).await?.ok_or(HISTORY_NOT_FOUND),
+    },
+    None => read_current_metadata(webdav, None).await?.ok_or(NOT_FOUND),
+  }
+}
+
 /// ID 拉取只在独立清单确实返回 404 时改读同 ID 的 current，仍须完整校验数据。
 ///
 /// @since Beta v0.14.2
 async fn download_inner(webdav: Webdav, id: Option<Uuid>) -> SyncResult<DownloadedSnapshot> {
-  let metadata = match id {
-    Some(id) => match webdav.get(&manifest_filename(id), MAX_METADATA_BYTES).await? {
-      Some(resource) => parse_metadata(&resource.bytes, Some(id))?,
-      None => read_current_metadata(&webdav, Some(id)).await?.ok_or(HISTORY_NOT_FOUND)?,
-    },
-    None => read_current_metadata(&webdav, None).await?.ok_or(NOT_FOUND)?,
-  };
+  let metadata = read_snapshot_metadata(&webdav, id).await?;
   let snapshot = verified_snapshot(&webdav, &metadata).await?;
   Ok(DownloadedSnapshot {
     snapshot,
@@ -75,14 +81,7 @@ async fn snapshot_summary_inner(
   snapshot_id: &str,
   id: Uuid,
 ) -> Result<SnapshotSummary, String> {
-  let metadata =
-    match webdav.get(&manifest_filename(id), MAX_METADATA_BYTES).await.map_err(str::to_owned)? {
-      Some(resource) => parse_metadata(&resource.bytes, Some(id)).map_err(str::to_owned)?,
-      None => read_current_metadata(webdav, Some(id))
-        .await
-        .map_err(str::to_owned)?
-        .ok_or_else(|| HISTORY_NOT_FOUND.to_owned())?,
-    };
+  let metadata = read_snapshot_metadata(webdav, Some(id)).await.map_err(str::to_owned)?;
   let resource = verified_snapshot_resource(webdav, &metadata).await.map_err(str::to_owned)?;
   let snapshot = String::from_utf8(resource.bytes).map_err(|_| INTEGRITY.to_owned())?;
   let counts = validate_snapshot_counts(&snapshot)?;

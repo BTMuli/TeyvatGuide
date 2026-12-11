@@ -26,7 +26,6 @@ import type {
  */
 export function createWebdavSyncActions(state: WebdavSyncState) {
   const {
-    appStore,
     visible,
     serverAddress,
     directory,
@@ -74,6 +73,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     canPullHistoryRecords,
     conflictSelection,
     selectedConflictCount,
+    createConnection,
     getDirectoryConnection,
   } = state;
   const credentials = createWebdavSyncCredentials(state);
@@ -129,13 +129,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       showSnackbar.error("请输入 WebDAV 密码。");
       return null;
     }
-    return {
-      address: settings.address,
-      username: settings.username,
-      password: manualPassword || null,
-      useProxy: appStore.useProxy,
-      unsafeHttp: unsafeHttp.value,
-    };
+    return createConnection(settings.address, manualPassword || null);
   }
 
   /**
@@ -161,13 +155,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         ? baseAddress
         : saved?.address;
     if (address === undefined) return false;
-    const connection: SyncConnection = {
-      address,
-      username: username.value.trim(),
-      password: password.value || null,
-      useProxy: appStore.useProxy,
-      unsafeHttp: unsafeHttp.value,
-    };
+    const connection = createConnection(address, password.value || null);
     const panelAtStart = panelVersion.value;
     const endpointAtStart = endpointVersion.value;
     connectionTestState.value = "idle";
@@ -244,13 +232,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     }
     const panelAtStart = panelVersion.value;
     const endpointAtStart = endpointVersion.value;
-    const connection: SyncConnection = {
-      address: serverAddress.value.trim(),
-      username: username.value.trim(),
-      password: password.value || null,
-      useProxy: appStore.useProxy,
-      unsafeHttp: unsafeHttp.value,
-    };
+    const connection = createConnection(serverAddress.value.trim(), password.value || null);
     busyOperation.value = "save";
     try {
       const saved = await saveCredential(connection, panelAtStart, endpointAtStart);

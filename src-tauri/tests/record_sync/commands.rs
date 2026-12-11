@@ -65,25 +65,17 @@ fn adoption_distinguishes_bulk_defaults_and_record_exceptions() {
 /// @since Beta v0.14.2
 #[test]
 fn sync_actions_keep_the_platform_and_window_boundary() {
-  for (os, publish, pull) in [
-    ("windows", true, true),
-    ("macos", true, true),
-    ("linux", false, false),
-    ("android", false, false),
-    ("ios", false, false),
-    ("", false, false),
+  for (os, allowed) in [
+    ("windows", true),
+    ("macos", true),
+    ("linux", false),
+    ("android", false),
+    ("ios", false),
+    ("", false),
   ] {
-    assert_eq!(permits_sync(os, "TeyvatGuide", SyncAction::Publish), publish);
-    assert_eq!(permits_sync(os, "TeyvatGuide", SyncAction::CheckPublish), publish);
-    assert_eq!(permits_sync(os, "TeyvatGuide", SyncAction::Pull), pull);
-    assert_eq!(permits_sync(os, "TeyvatGuide", SyncAction::TestConnection), pull);
-    assert_eq!(permits_sync(os, "TeyvatGuide", SyncAction::Credential), pull);
+    assert_eq!(permits_sync(os, "TeyvatGuide"), allowed);
     for label in ["Sub_window", "mhy_client", "Dev_JSON", "", "teyvatguide"] {
-      assert!(!permits_sync(os, label, SyncAction::Publish));
-      assert!(!permits_sync(os, label, SyncAction::CheckPublish));
-      assert!(!permits_sync(os, label, SyncAction::Pull));
-      assert!(!permits_sync(os, label, SyncAction::TestConnection));
-      assert!(!permits_sync(os, label, SyncAction::Credential));
+      assert!(!permits_sync(os, label));
     }
   }
 }

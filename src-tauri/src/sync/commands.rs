@@ -118,31 +118,10 @@ struct PullOutcome {
   source: SnapshotSource,
 }
 
-/// Windows 和 macOS 主窗口支持发布、核对、拉取和本机凭据操作。
-/// @since Beta v0.14.2
-#[derive(Clone, Copy)]
-enum SyncAction {
-  Publish,
-  CheckPublish,
-  Pull,
-  TestConnection,
-  DirectoryRead,
-  Credential,
-}
-
 /// 同步命令与应用主窗口绑定，非主窗口和其他平台均不能调用。
 /// @since Beta v0.14.2
-fn permits_sync(os: &str, window_label: &str, action: SyncAction) -> bool {
-  window_label == "TeyvatGuide"
-    && match action {
-      SyncAction::Publish | SyncAction::CheckPublish => matches!(os, "windows" | "macos"),
-      SyncAction::Pull
-      | SyncAction::TestConnection
-      | SyncAction::DirectoryRead
-      | SyncAction::Credential => {
-        matches!(os, "windows" | "macos")
-      }
-    }
+fn permits_sync(os: &str, window_label: &str) -> bool {
+  window_label == "TeyvatGuide" && matches!(os, "windows" | "macos")
 }
 
 /// 从可信应用配置选择系统凭据命名空间，不采信窗口传入的存储位置。
@@ -165,7 +144,7 @@ async fn credential_task<T: Send + 'static>(
 /// 沿用同步主窗口边界控制凭据操作，包括只读的状态查询。
 /// @since Beta v0.14.2
 fn check_credential_permission<R: Runtime>(window: &WebviewWindow<R>) -> Result<(), &'static str> {
-  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::Credential) {
+  if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口操作本机密码");
   }
   Ok(())
@@ -267,28 +246,38 @@ async fn resolve_password<R: Runtime>(
   credential_task(move || sync_credentials::load(&service, &address, &username, unsafe_http)).await
 }
 
+/// 取得同步互斥锁并解析本次连接密码；锁由调用方持有至整次操作结束。
+/// @since Beta v0.14.2
+async fn prepare_connection<R: Runtime>(
+  window: &WebviewWindow<R>,
+  connection: &mut Connection,
+) -> Result<(tokio::sync::MutexGuard<'static, ()>, String), String> {
+  let guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
+  let password = resolve_password(
+    window,
+    &connection.address,
+    &connection.username,
+    connection.password.take(),
+    connection.credential_session.take(),
+    connection.unsafe_http,
+  )
+  .await?;
+  Ok((guard, password))
+}
+
 /// Windows 和 macOS 主窗口发布；从连接预检到返回已验证的发布结果，整段操作互斥。
 /// @since Beta v0.14.2
 #[tauri::command]
 async fn publish<R: Runtime>(
   window: WebviewWindow<R>,
   db_instances: State<'_, DbInstances>,
-  connection: Connection,
+  mut connection: Connection,
   expected_empty: Option<bool>,
 ) -> Result<PublishOutcome, String> {
-  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::Publish) {
+  if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口上传记录".into());
   }
-  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
-  let password = resolve_password(
-    &window,
-    &connection.address,
-    &connection.username,
-    connection.password,
-    connection.credential_session,
-    connection.unsafe_http,
-  )
-  .await?;
+  let (_guard, password) = prepare_connection(&window, &mut connection).await?;
   upload_snapshot_checked_prepared(
     &connection.address,
     connection.username,
@@ -306,22 +295,13 @@ async fn publish<R: Runtime>(
 #[tauri::command]
 async fn check_publish<R: Runtime>(
   window: WebviewWindow<R>,
-  connection: Connection,
+  mut connection: Connection,
   snapshot_id: String,
 ) -> Result<PublishCheck, String> {
-  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::CheckPublish) {
+  if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口核对发布结果".into());
   }
-  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
-  let password = resolve_password(
-    &window,
-    &connection.address,
-    &connection.username,
-    connection.password,
-    connection.credential_session,
-    connection.unsafe_http,
-  )
-  .await?;
+  let (_guard, password) = prepare_connection(&window, &mut connection).await?;
   check_remote_publish(
     &connection.address,
     connection.username,
@@ -338,21 +318,12 @@ async fn check_publish<R: Runtime>(
 #[tauri::command]
 async fn test_connection<R: Runtime>(
   window: WebviewWindow<R>,
-  connection: Connection,
+  mut connection: Connection,
 ) -> Result<(), String> {
-  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::TestConnection) {
+  if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口测试 WebDAV 连接".into());
   }
-  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
-  let password = resolve_password(
-    &window,
-    &connection.address,
-    &connection.username,
-    connection.password,
-    connection.credential_session,
-    connection.unsafe_http,
-  )
-  .await?;
+  let (_guard, password) = prepare_connection(&window, &mut connection).await?;
   test_webdav_connection(
     &connection.address,
     connection.username,
@@ -376,21 +347,12 @@ struct DirectoryChildren {
 #[tauri::command]
 async fn list_directories<R: Runtime>(
   window: WebviewWindow<R>,
-  connection: Connection,
+  mut connection: Connection,
 ) -> Result<DirectoryChildren, String> {
-  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::DirectoryRead) {
+  if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口浏览同步目录".into());
   }
-  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
-  let password = resolve_password(
-    &window,
-    &connection.address,
-    &connection.username,
-    connection.password,
-    connection.credential_session,
-    connection.unsafe_http,
-  )
-  .await?;
+  let (_guard, password) = prepare_connection(&window, &mut connection).await?;
   let directories = list_remote_directories(
     &connection.address,
     connection.username,
@@ -407,21 +369,12 @@ async fn list_directories<R: Runtime>(
 #[tauri::command]
 async fn scan_directory<R: Runtime>(
   window: WebviewWindow<R>,
-  connection: Connection,
+  mut connection: Connection,
 ) -> Result<DirectoryScan, String> {
-  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::DirectoryRead) {
+  if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口检查同步目录".into());
   }
-  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
-  let password = resolve_password(
-    &window,
-    &connection.address,
-    &connection.username,
-    connection.password,
-    connection.credential_session,
-    connection.unsafe_http,
-  )
-  .await?;
+  let (_guard, password) = prepare_connection(&window, &mut connection).await?;
   scan_remote_directory(
     &connection.address,
     connection.username,
@@ -437,22 +390,13 @@ async fn scan_directory<R: Runtime>(
 #[tauri::command]
 async fn snapshot_summaries<R: Runtime>(
   window: WebviewWindow<R>,
-  connection: Connection,
+  mut connection: Connection,
   snapshot_ids: Vec<String>,
 ) -> Result<Vec<SnapshotSummary>, String> {
-  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::DirectoryRead) {
+  if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口读取历史快照概要".into());
   }
-  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
-  let password = resolve_password(
-    &window,
-    &connection.address,
-    &connection.username,
-    connection.password,
-    connection.credential_session,
-    connection.unsafe_http,
-  )
-  .await?;
+  let (_guard, password) = prepare_connection(&window, &mut connection).await?;
   summarize_remote_snapshots(
     &connection.address,
     connection.username,
@@ -470,27 +414,18 @@ async fn snapshot_summaries<R: Runtime>(
 async fn pull<R: Runtime>(
   window: WebviewWindow<R>,
   db_instances: State<'_, DbInstances>,
-  connection: Connection,
+  mut connection: Connection,
   snapshot_id: Option<String>,
   adoption: Option<AdoptionRequest>,
 ) -> Result<PullOutcome, String> {
-  if !permits_sync(std::env::consts::OS, window.label(), SyncAction::Pull) {
+  if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口拉取记录".into());
   }
   if adoption.is_some() && snapshot_id.is_none() {
     return Err(SNAPSHOT_CHANGED.into());
   }
   let adoption = adoption.map(AdoptionRequest::into_policy).transpose()?;
-  let _guard = SYNC_OPERATION.try_lock().map_err(|_| SYNC_BUSY)?;
-  let password = resolve_password(
-    &window,
-    &connection.address,
-    &connection.username,
-    connection.password,
-    connection.credential_session,
-    connection.unsafe_http,
-  )
-  .await?;
+  let (_guard, password) = prepare_connection(&window, &mut connection).await?;
   let downloaded = download_snapshot_with_source(
     &connection.address,
     connection.username,

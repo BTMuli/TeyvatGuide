@@ -3,7 +3,7 @@
     <header class="sync-conflict-toolbar">
       <div class="sync-conflict-scope-control">
         <label :for="scopeSelectId">处理范围</label>
-        <select :id="scopeSelectId" :disabled="props.busy" :value="scopeKey" @change="changeScope">
+        <select :id="scopeSelectId" :disabled="props.busy" :value="scopeMode" @change="changeScope">
           <option v-for="option in scopeOptions" :key="option.key" :value="option.key">
             {{ option.label }}
           </option>
@@ -265,7 +265,6 @@ const scopeOptions = computed<Array<ConflictScopeOption>>(() => {
   }
   return options;
 });
-const scopeKey = computed<string>(() => scopeMode.value);
 const scopeDisabledReason = computed<string>(() => {
   if (scopeState.value.total === 0 || scopeState.value.canAdopt) return "";
   const target = scopeTarget.value;

@@ -171,16 +171,4 @@ const {
     }
   }
 }
-
-[data-tone="success"] {
-  color: var(--sync-success);
-}
-
-[data-tone="warning"] {
-  color: var(--sync-warning);
-}
-
-[data-tone="error"] {
-  color: var(--sync-error);
-}
 </style>

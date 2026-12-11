@@ -196,6 +196,23 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     return { address: endpoint.address, username: account, protocol: endpoint.protocol };
   }
 
+  /**
+   * 创建当前表单使用的同步连接参数。
+   * @since Beta v0.14.2
+   * @param address - 已验证的 WebDAV 目录地址
+   * @param connectionPassword - 手动密码或 null
+   * @returns 当前账号与传输选项组成的连接
+   */
+  function createConnection(address: string, connectionPassword: string | null): SyncConnection {
+    return {
+      address,
+      username: username.value.trim(),
+      password: connectionPassword,
+      useProxy: appStore.useProxy,
+      unsafeHttp: unsafeHttp.value,
+    };
+  }
+
   const syncSettings = computed<SyncSettings | null>(getSettings);
   const isHttp = computed<boolean>(() =>
     serverAddress.value.trim().toLowerCase().startsWith("http://"),
@@ -467,13 +484,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
         saved.username !== username.value.trim())
     )
       return null;
-    return {
-      address: endpoint.address,
-      username: username.value.trim(),
-      password: password.value || null,
-      useProxy: appStore.useProxy,
-      unsafeHttp: unsafeHttp.value,
-    };
+    return createConnection(endpoint.address, password.value || null);
   }
 
   return {
@@ -560,6 +571,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     footerHint,
     composeEndpoint,
     getSettings,
+    createConnection,
     getDirectoryConnection,
     conflictSelection,
     omittedConflicts,
