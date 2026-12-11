@@ -1,6 +1,12 @@
 <!-- 应用侧边栏 -->
 <template>
-  <v-navigation-drawer :permanent="true" :rail :width="160" class="tsb-box">
+  <v-navigation-drawer
+    :permanent="true"
+    :rail
+    :railWidth="SIDEBAR_RAIL_WIDTH"
+    :width="SIDEBAR_WIDTH"
+    class="tsb-box"
+  >
     <v-list :nav="true" class="side-list" density="compact">
       <v-list-item
         :append-icon="!rail ? 'mdi-chevron-left' : undefined"
@@ -536,6 +542,7 @@ import { event, webviewWindow } from "@tauri-apps/api";
 import { invoke } from "@tauri-apps/api/core";
 import type { Event, UnlistenFn } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
+import { SIDEBAR_RAIL_WIDTH, SIDEBAR_WIDTH } from "@utils/app/TGSidebar.js";
 import { defaultCommunityGid } from "@utils/bbs/browsing.js";
 import { maskUid, maskUidTail } from "@utils/display/TGUid.js";
 import { getErrorMessage } from "@utils/network/errorMessage.js";

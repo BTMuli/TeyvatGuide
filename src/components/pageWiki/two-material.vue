@@ -5,6 +5,7 @@
     v-model="visible"
     :contentMaxHeight="props.cmh"
     :shareCaption="shareCaption"
+    leftOffset="auto"
     :topOffset
   >
     <template #left>

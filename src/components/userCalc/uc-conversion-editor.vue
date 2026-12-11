@@ -9,6 +9,7 @@
       closeAriaLabel="关闭转换方案编辑"
       :showShare="false"
       :titleId
+      leftOffset="auto"
       :topOffset="props.topOffset"
       :zIndex="120"
     >

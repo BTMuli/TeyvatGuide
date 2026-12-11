@@ -16,7 +16,10 @@
 </template>
 <script lang="ts" setup>
 import { useOverlayVisibility } from "@hooks/useOverlayState.js";
+import useAppStore from "@store/app.js";
 import { webviewWindow } from "@tauri-apps/api";
+import { SIDEBAR_RAIL_WIDTH, SIDEBAR_WIDTH } from "@utils/app/TGSidebar.js";
+import { storeToRefs } from "pinia";
 import { computed, onWatcherCleanup, ref, watch } from "vue";
 
 /**
@@ -56,18 +59,18 @@ const props = withDefaults(defineProps<TolProps>(), {
 
 /** 主窗口标签，仅主窗口渲染侧边栏 */
 const MAIN_WINDOW_LABEL = "TeyvatGuide";
-/** 侧栏占位宽度，由 Vuetify 布局变量随侧栏展开/收起更新 */
-const AUTO_LEFT_OFFSET = "var(--v-layout-left, 0px)";
 
 const isMainWindow = webviewWindow.getCurrentWebviewWindow().label === MAIN_WINDOW_LABEL;
+const { sidebar } = storeToRefs(useAppStore());
 
 /**
- * 实际生效的左侧偏移，`auto` 时主窗口跟随侧栏宽度
+ * 实际生效的左侧偏移，`auto` 时主窗口按侧栏当前宽度取值
  * @since Beta v0.14.2
  */
 const resolvedLeftOffset = computed<string>(() => {
   if (props.leftOffset !== "auto") return props.leftOffset;
-  return isMainWindow ? AUTO_LEFT_OFFSET : "0px";
+  if (!isMainWindow) return "0px";
+  return `${sidebar.value.collapse ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH}px`;
 });
 
 const emits = defineEmits<TolEmits>();

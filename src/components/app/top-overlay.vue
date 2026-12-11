@@ -4,6 +4,7 @@
     v-model="visible"
     :blurVal="props.blurVal"
     :outerClose="props.outerClose && !props.closeDisabled"
+    :leftOffset="props.leftOffset"
     :topOffset="props.topOffset"
     :zIndex="props.zIndex"
     @after-enter="emits('afterEnter')"
@@ -61,6 +62,10 @@ import TOverlayPanel from "@comp/app/t-overlay-panel.vue";
 import TOverlay from "@comp/app/t-overlay.vue";
 import { useSlots, useTemplateRef } from "vue";
 
+/**
+ * 带面板壳的浮窗属性
+ * @since Beta v0.14.2
+ */
 type TopOverlayProps = {
   /** 背景 blur，透传 TOverlay */
   blurVal?: string;
@@ -73,6 +78,8 @@ type TopOverlayProps = {
    * @remarks 传空字符串或 `none` 时不写 max-height，由面板高度 + flex 约束滚动
    */
   contentMaxHeight?: string;
+  /** 浮窗左侧偏移，透传 TOverlay */
+  leftOffset?: string;
   /** 点击外部关闭，透传 TOverlay */
   outerClose?: boolean;
   /** 面板固定高度 */
@@ -138,6 +145,7 @@ const props = withDefaults(defineProps<TopOverlayProps>(), {
   blurVal: "20px",
   closeAriaLabel: "关闭",
   contentMaxHeight: "480px",
+  leftOffset: "0px",
   outerClose: true,
   panelWidth: "800px",
   shareAriaLabel: "保存分享图",

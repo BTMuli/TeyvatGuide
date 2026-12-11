@@ -7,6 +7,7 @@
     panelMaxHeight="calc(100% - 32px)"
     panelWidth="800px"
     :titleId
+    leftOffset="auto"
     topOffset="112px"
   >
     <template #header>

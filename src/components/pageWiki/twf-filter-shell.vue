@@ -8,6 +8,7 @@
     panelWidth="min(720px, calc(100vw - 64px))"
     :showShare="false"
     :titleId
+    leftOffset="auto"
     :topOffset="props.topOffset"
   >
     <template #header>
