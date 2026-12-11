@@ -1,10 +1,10 @@
-<!-- 高难挑战记录的行内文本与内置词条 -->
+<!-- 游戏行内文本与内置词条 -->
 <template>
   <span>
     <template v-for="(group, idx) in groups" :key="idx">
       <button
         v-if="group.termId !== undefined"
-        class="t-safe-challenge-term"
+        class="t-game-text-term"
         type="button"
         @click.stop="showTerm(group.termId)"
       >
@@ -17,7 +17,7 @@
           <span
             v-if="part.color !== undefined"
             :style="{ color: part.color }"
-            class="t-safe-challenge-color"
+            class="t-game-text-color"
           >
             {{ part.text }}
           </span>
@@ -29,15 +29,15 @@
 </template>
 <script lang="ts" setup>
 import showHyperLink from "@comp/func/hyperlink.js";
-import type { SafeChallengeTextGroup } from "@utils/sync/safeChallengeText.js";
-import { parseSafeChallengeTerms } from "@utils/sync/safeChallengeText.js";
+import type { GameTextGroup } from "@utils/display/gameText.js";
+import { parseGameTextTerms } from "@utils/display/gameText.js";
 import { computed } from "vue";
 
 import { WikiHyperLinkData } from "@/data/modules/app/hyperlink.js";
 
 const { text } = defineProps<{ text: string }>();
-const groups = computed<Array<SafeChallengeTextGroup>>(() =>
-  parseSafeChallengeTerms(text, (id) => getTerm(id) !== undefined),
+const groups = computed<Array<GameTextGroup>>(() =>
+  parseGameTextTerms(text, (id) => getTerm(id) !== undefined),
 );
 
 function getTerm(id: string): TGApp.App.HyperLink.HyperLinkItem | undefined {
@@ -52,7 +52,7 @@ async function showTerm(id: string): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
-.t-safe-challenge-term {
+.t-game-text-term {
   max-width: 100%;
   padding: 0;
   border: 0;

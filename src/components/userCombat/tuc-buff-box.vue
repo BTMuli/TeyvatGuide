@@ -30,7 +30,7 @@
             <small>Lv. {{ props.modelValue.summary.total_level }}</small>
           </div>
           <div class="tuc-buff-total">
-            <TSafeChallengeText :text="formatBuffDesc(props.modelValue.summary.desc)" />
+            <TGameText :text="formatBuffDesc(props.modelValue.summary.desc)" />
           </div>
         </div>
       </v-menu>
@@ -63,9 +63,9 @@
               <div v-for="(effect, eIdx) in buff.level_effect" :key="eIdx" class="tuc-effect-item">
                 <div class="tuc-effect-title">
                   <img :src="effect.icon" alt="icon" />
-                  <TSafeChallengeText :text="effect.name" />
+                  <TGameText :text="effect.name" />
                 </div>
-                <TSafeChallengeText :text="formatEffectDesc(effect.desc)" class="tuc-effect-desc" />
+                <TGameText :text="formatEffectDesc(effect.desc)" class="tuc-effect-desc" />
               </div>
             </template>
             <span v-else class="tuc-buff-empty">暂无祝福效果</span>
@@ -76,7 +76,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import TSafeChallengeText from "@comp/app/t-safe-challenge-text.vue";
+import TGameText from "@comp/app/t-game-text.vue";
 import useAppStore from "@store/app.js";
 import { storeToRefs } from "pinia";
 import { computed } from "vue";

@@ -1,5 +1,5 @@
 /**
- * 高难挑战记录的安全文本解析
+ * 游戏文本的颜色、换行与词条解析
  * @since Beta v0.14.2
  */
 
@@ -33,7 +33,7 @@ const textEntities: ReadonlyMap<string, string> = new Map([
  * 只包含文本和受限颜色的展示片段
  * @since Beta v0.14.2
  */
-export type SafeChallengeTextPart = {
+export type GameTextPart = {
   text: string;
   color: string | undefined;
 };
@@ -41,34 +41,34 @@ export type SafeChallengeTextPart = {
 /**
  * 将游戏颜色标记和换行解析为纯文本片段，不解析任意 HTML 或链接。
  * @since Beta v0.14.2
- * @param input - 不可信的挑战描述
+ * @param input - 待解析的游戏文本
  * @returns 可由 Vue 文本插值安全展示的片段
  */
-export function parseSafeChallengeText(input: string): Array<SafeChallengeTextPart> {
-  return parseSafeChallengeTerms(input, () => false).flatMap((group) => group.parts);
+export function parseGameText(input: string): Array<GameTextPart> {
+  return parseGameTextTerms(input, () => false).flatMap((group) => group.parts);
 }
 
 /**
- * 挑战说明中连续展示的一组片段，可对应一个内置词条。
+ * 游戏文本中连续展示的一组片段，可对应一个内置词条。
  * @since Beta v0.14.2
  */
-export type SafeChallengeTextGroup = {
-  parts: Array<SafeChallengeTextPart>;
+export type GameTextGroup = {
+  parts: Array<GameTextPart>;
   termId?: string;
 };
 
 /**
  * 只保留能匹配内置词条的完整标记；未收录的词条仍按纯文本展示。
  * @since Beta v0.14.2
- * @param input - 不可信的挑战描述
+ * @param input - 待解析的游戏文本
  * @param isKnownTerm - 检查词条 ID 是否在应用内置词典中
  * @returns 同一词条对应一组相邻的文本片段
  */
-export function parseSafeChallengeTerms(
+export function parseGameTextTerms(
   input: string,
   isKnownTerm: (id: string) => boolean,
-): Array<SafeChallengeTextGroup> {
-  const groups: Array<SafeChallengeTextGroup> = [];
+): Array<GameTextGroup> {
+  const groups: Array<GameTextGroup> = [];
   const colors: Array<string> = [];
   let offset = 0;
 
@@ -123,8 +123,8 @@ function decodeTextEntities(text: string): string {
  * @param colors - 当前颜色栈
  * @returns 可安全插值的文本片段
  */
-function parseColoredText(input: string, colors: Array<string>): Array<SafeChallengeTextPart> {
-  const parts: Array<SafeChallengeTextPart> = [];
+function parseColoredText(input: string, colors: Array<string>): Array<GameTextPart> {
+  const parts: Array<GameTextPart> = [];
   const buffer: Array<string> = [];
   const tokens =
     /<color=(#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8}))>|<\/color>|<br\s*\/?>|\\r(?:\\n)?|\\n|\r\n?|\n/gi;

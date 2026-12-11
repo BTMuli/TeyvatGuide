@@ -29,7 +29,7 @@
             <span>{{ card.name }}</span>
           </div>
           <div class="tuc-ci-desc">
-            <TSafeChallengeText v-if="card.desc !== undefined" :text="card.desc" />
+            <TGameText v-if="card.desc !== undefined" :text="card.desc" />
           </div>
         </div>
       </v-menu>
@@ -37,7 +37,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import TSafeChallengeText from "@comp/app/t-safe-challenge-text.vue";
+import TGameText from "@comp/app/t-game-text.vue";
 
 type TucCardBoxProps = { modelValue: Array<TGApp.Game.Combat.Card> };
 
