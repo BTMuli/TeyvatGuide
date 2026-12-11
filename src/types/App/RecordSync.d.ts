@@ -35,6 +35,97 @@ declare namespace TGApp.App.RecordSync {
   /** 冲突记录展示所用的表标识。 @since Beta v0.14.2 */
   type ConflictDisplayTable = ConflictChallengeTable | "GachaRecords";
 
+  /** 冲突明细中的字段标识。 @since Beta v0.14.2 */
+  type ConflictField =
+    | "id"
+    | "uid"
+    | "gachaType"
+    | "uigfType"
+    | "time"
+    | "itemId"
+    | "name"
+    | "type"
+    | "rank"
+    | "count"
+    | "startTime"
+    | "endTime"
+    | "totalBattleTimes"
+    | "totalWinTimes"
+    | "maxFloor"
+    | "totalStar"
+    | "isUnlock"
+    | "revealRank"
+    | "defeatRank"
+    | "damageRank"
+    | "takeDamageRank"
+    | "normalSkillRank"
+    | "energySkillRank"
+    | "floors"
+    | "skippedFloor"
+    | "hasData"
+    | "hasDetailData"
+    | "stat"
+    | "detail"
+    | "single"
+    | "mp"
+    | "blings";
+
+  /** 冲突字段可携带的原始值。 @since Beta v0.14.2 */
+  type ConflictValue = string | number | boolean | null;
+
+  /** 冲突记录的快照身份与本机/快照差异；不含原始详情。 @since Beta v0.14.2 */
+  type ConflictDetail = {
+    table: ConflictDisplayTable;
+    uid: string;
+    id: string;
+    time: string;
+    endTime: string | null;
+    recordBaseline: string | null;
+    changes: Array<{
+      field: ConflictField;
+      values?: { local: ConflictValue; snapshot: ConflictValue };
+    }>;
+  };
+
+  /** 实际导入、采用与保留的记录数。 @since Beta v0.14.2 */
+  type ImportCount = {
+    inserted: number;
+    identical: number;
+    conflicts: number;
+    adopted: number;
+  };
+
+  /** 各类型全部本机冲突的基线摘要；采用时只发送所选类型。 @since Beta v0.14.2 */
+  type ConflictBaselines = Partial<Record<ConflictChallengeTable, string>>;
+
+  /** 绑定本机行基线的逐条决定，不回传记录内容。 @since Beta v0.14.2 */
+  type ConflictRecordRequest = {
+    table: ConflictChallengeTable;
+    uid: string;
+    id: string;
+    recordBaseline: string;
+    decision: ConflictDecision;
+  };
+
+  /** 按全部冲突计数的可选采用项，不依赖有界明细。 @since Beta v0.14.2 */
+  type AdoptionOption = {
+    table: ConflictChallengeTable;
+    conflicts: number;
+    baseline: string;
+  };
+
+  /** 拉取结果、固定快照来源和完整冲突基线；明细仅用于有界展示。 @since Beta v0.14.2 */
+  type ImportStats = {
+    gachaRecords: ImportCount;
+    spiralAbyss: ImportCount;
+    roleCombat: ImportCount;
+    hardChallenge: ImportCount;
+    conflictDetails: Array<ConflictDetail>;
+    omittedConflicts: number;
+    conflictBaselines: ConflictBaselines;
+    source: { snapshotId: string; sha256: string };
+  };
+
   /**
    * 已脱敏、可在同步结果页展示的单条冲突记录。
    * @since Beta v0.14.2
@@ -63,5 +154,39 @@ declare namespace TGApp.App.RecordSync {
     title: string;
     total: number;
     adoptable: boolean;
+  };
+
+  /** 冲突页面当前的批量默认决定与逐条例外。 @since Beta v0.14.2 */
+  type ConflictDraft = {
+    adoptedTypes: Array<ConflictChallengeTable>;
+    decisions: Record<string, ConflictDecision>;
+  };
+
+  /** 冲突页面可作用的范围。 @since Beta v0.14.2 */
+  type ConflictTarget =
+    | { scope: "all" }
+    | { scope: "group"; table: ConflictDisplayTable }
+    | { scope: "record"; key: string };
+
+  /** 冲突范围当前的有效状态与可用操作。 @since Beta v0.14.2 */
+  type ConflictScopeState = {
+    total: number;
+    decision: ConflictDecision | null;
+    canAdopt: boolean;
+    canKeep: boolean;
+  };
+
+  /** 冲突统计、选择草稿与同步请求之间的完整纯函数投影。 @since Beta v0.14.2 */
+  type ConflictSelection = {
+    records: Array<ConflictDisplayRecord>;
+    groups: Array<ConflictDisplayGroup>;
+    rows: Array<ImportCount & { label: string }>;
+    adoptionOptions: Array<AdoptionOption>;
+    selectedOptions: Array<AdoptionOption>;
+    selectedRecords: Array<ConflictRecordRequest>;
+    selectedCount: number;
+    retainedCount: number;
+    baselines: ConflictBaselines;
+    scopeDescription: string;
   };
 }

@@ -65,39 +65,16 @@
             {{ conflictView ? "冲突处理" : hasAdoptedRecords ? "已采用所选记录" : "拉取完成" }}
           </h3>
           <v-btn
-            v-if="
-              !conflictView &&
-              (conflictDetails.length > 0 || omittedConflicts > 0 || adoptionOptions.length > 0)
-            "
+            v-if="!conflictView && (conflictSelection.groups.length > 0 || omittedConflicts > 0)"
             :disabled="busy"
-            size="small"
+            class="sync-conflict-open"
+            prependIcon="mdi-format-list-checks"
             type="button"
-            variant="tonal"
+            variant="flat"
             @click="openConflictView"
           >
             处理冲突
           </v-btn>
-          <template v-if="conflictView">
-            <v-btn
-              :disabled="busy"
-              class="sync-conflict-bulk-start"
-              size="small"
-              type="button"
-              variant="text"
-              @click="setAllConflictDecisions(false)"
-            >
-              全部保留本机
-            </v-btn>
-            <v-btn
-              :disabled="busy || adoptionOptions.length === 0"
-              size="small"
-              type="button"
-              variant="tonal"
-              @click="setAllConflictDecisions(true)"
-            >
-              全部采用快照
-            </v-btn>
-          </template>
         </div>
         <div v-if="!conflictView" class="sync-pull-view">
           <section v-if="pullStats" class="sync-pull-result">
@@ -112,7 +89,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in pullRows" :key="row.label">
+                <tr v-for="row in conflictSelection.rows" :key="row.label">
                   <th scope="row">{{ row.label }}</th>
                   <td>{{ row.inserted }}</td>
                   <td>{{ row.identical }}</td>
@@ -127,8 +104,9 @@
           v-else
           v-model:adoptedTypes="selectedAdoptionTypes"
           v-model:decisions="conflictDecisions"
-          :records="conflictRecords"
-          :groups="conflictGroups"
+          :records="conflictSelection.records"
+          :groups="conflictSelection.groups"
+          :omitted="omittedConflicts"
           :busy
         />
       </template>
@@ -558,131 +536,12 @@ import TGSqlite from "@Sql/index.js";
 import useAppStore from "@store/app.js";
 import { invoke } from "@tauri-apps/api/core";
 import { maskUidTail } from "@utils/display/TGUid.js";
+import { createConflictSelection } from "@utils/sync/conflicts.js";
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from "vue";
 
 import TcoWebdavConflicts from "./tco-webdav-conflicts.vue";
 import TcoWebdavDirectory from "./tco-webdav-directory.vue";
 import TcoWebdavHistory from "./tco-webdav-history.vue";
-
-const ConflictTableLabel = {
-  GachaRecords: "祈愿记录",
-  SpiralAbyss: "深境螺旋",
-  RoleCombat: "幻想真境剧诗",
-  HardChallenge: "幽境危战",
-};
-
-const ConflictFieldLabel = {
-  id: "期次",
-  uid: "游戏 UID",
-  gachaType: "祈愿卡池",
-  uigfType: "归并卡池",
-  time: "祈愿时间",
-  itemId: "物品 ID",
-  name: "期次名称",
-  type: "物品类型",
-  rank: "稀有度",
-  count: "数量",
-  startTime: "开始时间",
-  endTime: "结束时间",
-  totalBattleTimes: "总战斗次数",
-  totalWinTimes: "总胜利次数",
-  maxFloor: "最深抵达",
-  totalStar: "总星数",
-  isUnlock: "是否解锁",
-  revealRank: "出战次数排行",
-  defeatRank: "最多击败排行",
-  damageRank: "最强一击排行",
-  takeDamageRank: "最多承伤排行",
-  normalSkillRank: "元素战技排行",
-  energySkillRank: "元素爆发排行",
-  floors: "楼层详情",
-  skippedFloor: "跳过楼层",
-  hasData: "有战绩",
-  hasDetailData: "有战绩详情",
-  stat: "战绩概况",
-  detail: "战斗详情",
-  single: "单人战绩",
-  mp: "联机战绩",
-  blings: "赋光角色",
-};
-
-type SyncConflictTable = keyof typeof ConflictTableLabel;
-type SyncConflictField = keyof typeof ConflictFieldLabel;
-type SyncConflictValue = string | number | boolean | null;
-
-/**
- * 冲突记录的快照身份与本机/快照差异；不含原始详情。
- * @since Beta v0.14.2
- */
-type SyncConflictDetail = {
-  table: SyncConflictTable;
-  uid: string;
-  id: string;
-  time: string;
-  endTime: string | null;
-  recordBaseline: string | null;
-  changes: Array<{
-    field: SyncConflictField;
-    values?: { local: SyncConflictValue; snapshot: SyncConflictValue };
-  }>;
-};
-
-/**
- * 实际导入、采用与保留的记录数。
- * @since Beta v0.14.2
- */
-type SyncCount = {
-  inserted: number;
-  identical: number;
-  conflicts: number;
-  adopted: number;
-};
-
-/**
- * 可手动采用的高难类型，不包含祈愿。
- * @since Beta v0.14.2
- */
-type SyncChallengeTable = Exclude<SyncConflictTable, "GachaRecords">;
-
-/**
- * 各类型全部本机冲突的基线摘要；采用时只发送所选类型。
- * @since Beta v0.14.2
- */
-type SyncConflictBaselines = Partial<Record<SyncChallengeTable, string>>;
-
-/** 绑定本机行基线的逐条决定，不回传记录内容。 @since Beta v0.14.2 */
-type SyncConflictRecordRequest = {
-  table: SyncChallengeTable;
-  uid: string;
-  id: string;
-  recordBaseline: string;
-  decision: TGApp.App.RecordSync.ConflictDecision;
-};
-
-/**
- * 按全部冲突计数的可选采用项，不依赖有界明细。
- * @since Beta v0.14.2
- */
-type SyncAdoptionOption = {
-  table: SyncChallengeTable;
-  conflicts: number;
-  baseline: string;
-};
-
-/**
- * 拉取结果、固定快照来源和完整冲突基线；明细仅用于有界展示。
- * @since Beta v0.14.2
- */
-type SyncImportStats = {
-  gachaRecords: SyncCount;
-  spiralAbyss: SyncCount;
-  roleCombat: SyncCount;
-  hardChallenge: SyncCount;
-  conflictDetails: Array<SyncConflictDetail>;
-  omittedConflicts: number;
-  conflictBaselines: SyncConflictBaselines;
-  source: { snapshotId: string; sha256: string };
-};
 
 /**
  * 手动同步的操作方向。
@@ -859,109 +718,23 @@ const publishText = ref<string>("");
 const publishedId = ref<string>("");
 const confirmationPending = ref<boolean>(false);
 const pullError = ref<string>("");
-const pullStats = shallowRef<SyncImportStats | null>(null);
-const selectedAdoptionTypes = ref<Array<SyncChallengeTable>>([]);
+const pullStats = shallowRef<TGApp.App.RecordSync.ImportStats | null>(null);
+const selectedAdoptionTypes = ref<Array<TGApp.App.RecordSync.ConflictChallengeTable>>([]);
 const conflictView = ref<boolean>(false);
 const conflictDecisions = ref<Record<string, TGApp.App.RecordSync.ConflictDecision>>({});
-const adoptionOptions = computed<Array<SyncAdoptionOption>>(() => {
-  const stats = pullStats.value;
-  if (stats === null) return [];
-  const options: Array<{ table: SyncChallengeTable; conflicts: number }> = [
-    { table: "SpiralAbyss", conflicts: stats.spiralAbyss.conflicts },
-    { table: "RoleCombat", conflicts: stats.roleCombat.conflicts },
-    { table: "HardChallenge", conflicts: stats.hardChallenge.conflicts },
-  ];
-  return options.flatMap((option) => {
-    const baseline = stats.conflictBaselines[option.table];
-    return option.conflicts > 0 && baseline !== undefined ? [{ ...option, baseline }] : [];
-  });
-});
-const conflictDetails = computed<Array<SyncConflictDetail>>(
-  () => pullStats.value?.conflictDetails ?? [],
+const conflictSelection = computed<TGApp.App.RecordSync.ConflictSelection>(() =>
+  createConflictSelection(
+    pullStats.value,
+    { adoptedTypes: selectedAdoptionTypes.value, decisions: conflictDecisions.value },
+    maskUidTail,
+  ),
 );
 const omittedConflicts = computed<number>(() => pullStats.value?.omittedConflicts ?? 0);
-const conflictRecords = computed<Array<TGApp.App.RecordSync.ConflictDisplayRecord>>(() =>
-  conflictDetails.value.map((conflict) => ({
-    key: `${conflict.table}:${conflict.uid}:${conflict.id}`,
-    table: conflict.table,
-    adoptable: conflict.table !== "GachaRecords" && conflict.recordBaseline !== null,
-    title: conflictTableLabel(conflict.table),
-    identityLabel: conflictFieldLabel(conflict.table, "id"),
-    identity: conflict.id,
-    uid: maskUidTail(conflict.uid),
-    time: formatConflictTime(conflict),
-    changes: conflict.changes.map((change) => ({
-      field: conflictFieldLabel(conflict.table, change.field),
-      values:
-        change.values === undefined
-          ? undefined
-          : {
-              local: formatConflictValue(change.field, change.values.local),
-              snapshot: formatConflictValue(change.field, change.values.snapshot),
-            },
-    })),
-  })),
+const hasAdoptedRecords = computed<boolean>(() =>
+  conflictSelection.value.rows.some((row) => row.adopted > 0),
 );
-const pullRows = computed<Array<SyncCount & { label: string }>>(() => {
-  const stats = pullStats.value;
-  if (stats === null) return [];
-  return [
-    { label: "祈愿", ...stats.gachaRecords },
-    { label: "深境螺旋", ...stats.spiralAbyss },
-    { label: "幻想真境剧诗", ...stats.roleCombat },
-    { label: "幽境危战", ...stats.hardChallenge },
-  ];
-});
-const hasAdoptedRecords = computed<boolean>(() => pullRows.value.some((row) => row.adopted > 0));
-const conflictGroups = computed<Array<TGApp.App.RecordSync.ConflictDisplayGroup>>(() => {
-  const stats = pullStats.value;
-  if (stats === null) return [];
-  const groups: Array<TGApp.App.RecordSync.ConflictDisplayGroup> = [
-    { table: "GachaRecords", title: "祈愿", total: stats.gachaRecords.conflicts, adoptable: false },
-    ...adoptionOptions.value.map((option) => ({
-      table: option.table,
-      title: conflictTableLabel(option.table),
-      total: option.conflicts,
-      adoptable: true,
-    })),
-  ];
-  return groups.filter((group) => group.total > 0);
-});
-const selectedConflictRecords = computed<Array<SyncConflictRecordRequest>>(() =>
-  conflictDetails.value.flatMap((conflict) => {
-    if (conflict.table === "GachaRecords" || conflict.recordBaseline === null) return [];
-    const key = `${conflict.table}:${conflict.uid}:${conflict.id}`;
-    const decision = conflictDecisions.value[key];
-    const bulk = selectedAdoptionTypes.value.includes(conflict.table);
-    if (decision === undefined || decision === (bulk ? "adoptSnapshot" : "keepLocal")) return [];
-    return [
-      {
-        table: conflict.table,
-        uid: conflict.uid,
-        id: conflict.id,
-        recordBaseline: conflict.recordBaseline,
-        decision,
-      },
-    ];
-  }),
-);
-const selectedConflictCount = computed<number>(
-  () =>
-    adoptionOptions.value.reduce(
-      (total, option) =>
-        total + (selectedAdoptionTypes.value.includes(option.table) ? option.conflicts : 0),
-      0,
-    ) +
-    selectedConflictRecords.value.reduce(
-      (total, record) => total + (record.decision === "adoptSnapshot" ? 1 : -1),
-      0,
-    ),
-);
-const retainedConflictCount = computed<number>(
-  () =>
-    conflictGroups.value.reduce((total, group) => total + group.total, 0) -
-    selectedConflictCount.value,
-);
+const selectedConflictCount = computed<number>(() => conflictSelection.value.selectedCount);
+const retainedConflictCount = computed<number>(() => conflictSelection.value.retainedCount);
 const syncSettings = computed<SyncSettings | null>(getSettings);
 const isHttp = computed<boolean>(() =>
   serverAddress.value.trim().toLowerCase().startsWith("http://"),
@@ -1609,30 +1382,6 @@ function describeFailure(
   return fallback;
 }
 
-function conflictTableLabel(table: SyncConflictTable): string {
-  return ConflictTableLabel[table];
-}
-
-function conflictFieldLabel(table: SyncConflictTable, field: SyncConflictField): string {
-  if (table === "GachaRecords") {
-    if (field === "id") return "祈愿 ID";
-    if (field === "name") return "祈愿名称";
-  }
-  return ConflictFieldLabel[field];
-}
-
-/** 冲突详情中的快照时间或记录周期。 @since Beta v0.14.2 */
-function formatConflictTime(conflict: SyncConflictDetail): string {
-  return conflict.endTime === null ? conflict.time : `${conflict.time} 至 ${conflict.endTime}`;
-}
-
-function formatConflictValue(field: SyncConflictField, value: SyncConflictValue): string {
-  if (value === null) return "无值";
-  if (value === "") return "空文本";
-  if (typeof value === "boolean") return value ? "是" : "否";
-  return field === "uid" ? maskUidTail(value) : String(value);
-}
-
 function resetResult(operation?: SyncOperation): void {
   if (operation !== "pull") {
     publishText.value = "";
@@ -1878,12 +1627,6 @@ async function browseDirectory(path: string): Promise<void> {
   }
 }
 
-function setAllConflictDecisions(adopt: boolean): void {
-  if (busy.value) return;
-  selectedAdoptionTypes.value = adopt ? adoptionOptions.value.map((option) => option.table) : [];
-  conflictDecisions.value = {};
-}
-
 function openConflictView(): void {
   if (busy.value) return;
   conflictView.value = true;
@@ -2102,30 +1845,17 @@ async function adoptConflicts(): Promise<void> {
     return;
   const stats = pullStats.value;
   if (stats === null) return;
-  const selected = adoptionOptions.value.filter((option) =>
-    selectedAdoptionTypes.value.includes(option.table),
-  );
-  const conflictRecords = selectedConflictRecords.value;
-  const count = selectedConflictCount.value;
+  const {
+    selectedOptions: selected,
+    selectedRecords: conflictRecords,
+    selectedCount: count,
+    baselines: conflictBaselines,
+    scopeDescription: scope,
+  } = conflictSelection.value;
   const connection = getSyncConnection();
   if (!connection) return;
 
   const { snapshotId, sha256 } = stats.source;
-  const conflictBaselines: SyncConflictBaselines = {};
-  for (const option of selected) conflictBaselines[option.table] = option.baseline;
-  const bulkScope = selected.map((option) => {
-    const kept = conflictRecords.filter(
-      (record) => record.table === option.table && record.decision === "keepLocal",
-    ).length;
-    return `${conflictTableLabel(option.table)}全部 ${option.conflicts} 条${kept > 0 ? `，其中 ${kept} 条保留本机` : ""}`;
-  });
-  const individualScope = adoptionOptions.value.flatMap((option) => {
-    const amount = conflictRecords.filter(
-      (record) => record.table === option.table && record.decision === "adoptSnapshot",
-    ).length;
-    return amount > 0 ? [`${conflictTableLabel(option.table)}选中 ${amount} 条`] : [];
-  });
-  const scope = [...bulkScope, ...individualScope].join("；");
   const panelAtStart = panelVersion;
   const endpointAtStart = endpointVersion;
   const historyAtStart = historyVersion;
@@ -2149,11 +1879,14 @@ async function adoptConflicts(): Promise<void> {
     persistEndpoint();
     await TGSqlite.getDB();
     if (!isCurrent()) return;
-    const result = await invokeWithCredentialSession<SyncImportStats>("plugin:record-sync|pull", {
-      connection,
-      snapshotId,
-      adoption: { sha256, conflictBaselines, conflictRecords },
-    });
+    const result = await invokeWithCredentialSession<TGApp.App.RecordSync.ImportStats>(
+      "plugin:record-sync|pull",
+      {
+        connection,
+        snapshotId,
+        adoption: { sha256, conflictBaselines, conflictRecords },
+      },
+    );
     if (isCurrent()) {
       pullError.value = "";
       pullStats.value = result;
@@ -2245,11 +1978,14 @@ async function sync(
         };
       }
     } else {
-      const stats = await invokeWithCredentialSession<SyncImportStats>("plugin:record-sync|pull", {
-        connection,
-        snapshotId,
-        adoption: null,
-      });
+      const stats = await invokeWithCredentialSession<TGApp.App.RecordSync.ImportStats>(
+        "plugin:record-sync|pull",
+        {
+          connection,
+          snapshotId,
+          adoption: null,
+        },
+      );
       if (isCurrent()) {
         pullStats.value = stats;
         historyView.value = false;
@@ -2507,10 +2243,18 @@ async function sync(
 .sync-conflict-heading {
   flex-wrap: wrap;
   gap: 8px;
-}
 
-.sync-conflict-bulk-start {
-  margin-inline-start: auto;
+  .sync-conflict-open {
+    margin-inline-start: auto;
+  }
+
+  :deep(.sync-conflict-open.v-btn--variant-flat) {
+    @include utils.overlay-primary-button;
+
+    &:enabled {
+      color: var(--tgc-od-red);
+    }
+  }
 }
 
 .sync-content,
