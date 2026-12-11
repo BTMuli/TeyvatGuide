@@ -16,13 +16,23 @@
 </template>
 <script lang="ts" setup>
 import { useOverlayVisibility } from "@hooks/useOverlayState.js";
-import { onWatcherCleanup, ref, watch } from "vue";
+import { webviewWindow } from "@tauri-apps/api";
+import { computed, onWatcherCleanup, ref, watch } from "vue";
 
+/**
+ * 基础悬浮窗属性
+ * @since Beta v0.14.2
+ */
 type TolProps = {
   /** 背景 blur */
   blurVal?: string;
   /** 点击外部关闭 */
   outerClose?: boolean;
+  /**
+   * 浮窗左侧偏移
+   * @remarks 传 `auto` 时在主窗口按侧栏当前宽度偏移，其他窗口不偏移
+   */
+  leftOffset?: string;
   /** 浮窗顶部偏移 */
   topOffset?: string;
   /** zIndex */
@@ -38,9 +48,26 @@ type TolEmits = {
 
 const props = withDefaults(defineProps<TolProps>(), {
   blurVal: "20px",
+  leftOffset: "0px",
   outerClose: true,
   topOffset: "0px",
   zIndex: 100,
+});
+
+/** 主窗口标签，仅主窗口渲染侧边栏 */
+const MAIN_WINDOW_LABEL = "TeyvatGuide";
+/** 侧栏占位宽度，由 Vuetify 布局变量随侧栏展开/收起更新 */
+const AUTO_LEFT_OFFSET = "var(--v-layout-left, 0px)";
+
+const isMainWindow = webviewWindow.getCurrentWebviewWindow().label === MAIN_WINDOW_LABEL;
+
+/**
+ * 实际生效的左侧偏移，`auto` 时主窗口跟随侧栏宽度
+ * @since Beta v0.14.2
+ */
+const resolvedLeftOffset = computed<string>(() => {
+  if (props.leftOffset !== "auto") return props.leftOffset;
+  return isMainWindow ? AUTO_LEFT_OFFSET : "0px";
 });
 
 const emits = defineEmits<TolEmits>();
@@ -148,10 +175,10 @@ function handleAfterLeave(): void {
   position: fixed;
   z-index: v-bind(zIndex); /* stylelint-disable-line value-keyword-case */
   top: v-bind(topOffset); /* stylelint-disable-line value-keyword-case */
-  left: 0;
+  left: v-bind(resolvedLeftOffset); /* stylelint-disable-line value-keyword-case */
   display: flex;
   overflow: hidden;
-  width: 100%;
+  width: calc(100% - v-bind(resolvedLeftOffset)); /* stylelint-disable-line value-keyword-case */
   height: calc(100% - v-bind(topOffset)); /* stylelint-disable-line value-keyword-case */
   align-items: center;
   justify-content: center;
