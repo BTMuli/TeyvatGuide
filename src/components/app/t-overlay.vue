@@ -16,13 +16,26 @@
 </template>
 <script lang="ts" setup>
 import { useOverlayVisibility } from "@hooks/useOverlayState.js";
-import { onWatcherCleanup, ref, watch } from "vue";
+import useAppStore from "@store/app.js";
+import { webviewWindow } from "@tauri-apps/api";
+import { SIDEBAR_RAIL_WIDTH, SIDEBAR_WIDTH } from "@utils/app/TGSidebar.js";
+import { storeToRefs } from "pinia";
+import { computed, onWatcherCleanup, ref, watch } from "vue";
 
+/**
+ * 基础悬浮窗属性
+ * @since Beta v0.14.2
+ */
 type TolProps = {
   /** 背景 blur */
   blurVal?: string;
   /** 点击外部关闭 */
   outerClose?: boolean;
+  /**
+   * 浮窗左侧偏移
+   * @remarks 传 `auto` 时在主窗口按侧栏当前宽度偏移，其他窗口不偏移
+   */
+  leftOffset?: string;
   /** 浮窗顶部偏移 */
   topOffset?: string;
   /** zIndex */
@@ -38,9 +51,26 @@ type TolEmits = {
 
 const props = withDefaults(defineProps<TolProps>(), {
   blurVal: "20px",
+  leftOffset: "0px",
   outerClose: true,
   topOffset: "0px",
   zIndex: 100,
+});
+
+/** 主窗口标签，仅主窗口渲染侧边栏 */
+const MAIN_WINDOW_LABEL = "TeyvatGuide";
+
+const isMainWindow = webviewWindow.getCurrentWebviewWindow().label === MAIN_WINDOW_LABEL;
+const { sidebar } = storeToRefs(useAppStore());
+
+/**
+ * 实际生效的左侧偏移，`auto` 时主窗口按侧栏当前宽度取值
+ * @since Beta v0.14.2
+ */
+const resolvedLeftOffset = computed<string>(() => {
+  if (props.leftOffset !== "auto") return props.leftOffset;
+  if (!isMainWindow) return "0px";
+  return `${sidebar.value.collapse ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH}px`;
 });
 
 const emits = defineEmits<TolEmits>();
@@ -148,10 +178,10 @@ function handleAfterLeave(): void {
   position: fixed;
   z-index: v-bind(zIndex); /* stylelint-disable-line value-keyword-case */
   top: v-bind(topOffset); /* stylelint-disable-line value-keyword-case */
-  left: 0;
+  left: v-bind(resolvedLeftOffset); /* stylelint-disable-line value-keyword-case */
   display: flex;
   overflow: hidden;
-  width: 100%;
+  width: calc(100% - v-bind(resolvedLeftOffset)); /* stylelint-disable-line value-keyword-case */
   height: calc(100% - v-bind(topOffset)); /* stylelint-disable-line value-keyword-case */
   align-items: center;
   justify-content: center;

@@ -3,7 +3,42 @@
   <v-app-bar>
     <template #prepend>
       <div v-if="topicInfo" :class="sidebar.collapse ? 'wide' : 'thin'" class="post-topic-top">
-        <TMiImg :ori="true" :src="topicInfo.topic.cover" alt="cover" />
+        <div class="post-topic-cover">
+          <TMiImg :ori="true" :src="topicInfo.topic.cover" alt="cover" />
+          <v-menu v-if="topicTopPosts.length > 0" location="bottom start" offset="4">
+            <template #activator="{ props: menuProps }">
+              <button
+                v-bind="menuProps"
+                aria-label="话题置顶"
+                class="post-topic-pinned-trigger"
+                title="话题置顶"
+                type="button"
+              >
+                <v-icon
+                  aria-hidden="true"
+                  class="post-topic-pinned-icon"
+                  icon="mdi-pin"
+                  size="12"
+                />
+              </button>
+            </template>
+            <v-list aria-label="话题置顶" class="post-topic-pinned-menu" density="compact">
+              <v-list-item
+                v-for="post in topicTopPosts"
+                :key="post.post_id"
+                @click="createPost({ postId: post.post_id, title: post.subject })"
+              >
+                <template #title>
+                  <TpTitle
+                    :single-line="true"
+                    :text="post.subject || '无标题帖子'"
+                    :title="post.subject || '无标题帖子'"
+                  />
+                </template>
+              </v-list-item>
+            </v-list>
+          </v-menu>
+        </div>
         <div class="post-topic-info">
           <span class="post-topic-title">{{ topicInfo.topic.name }}</span>
           <span :title="topicInfo.topic.desc" class="post-topic-desc">
@@ -207,6 +242,7 @@ import TPostCard from "@comp/app/t-postcard.vue";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import type { TpImage } from "@comp/viewPost/tp-image.vue";
+import TpTitle from "@comp/viewPost/tp-title.vue";
 import VpMasonryFlow from "@comp/viewPost/vp-masonry-flow.vue";
 import VpOverlayImage from "@comp/viewPost/vp-overlay-image.vue";
 import VpOverlaySearch from "@comp/viewPost/vp-overlay-search.vue";
@@ -224,7 +260,7 @@ import { createPost } from "@utils/app/TGWindow.js";
 import { parseBrowsingId, resolveBrowsingOption } from "@utils/bbs/browsing.js";
 import type { MasonryItem } from "@utils/bbs/forumRankMasonry.js";
 import { POST_COVER_MAX_HEIGHT, getPostCoverRatio } from "@utils/bbs/postCover.js";
-import { getPostImageOriginalUrl } from "@utils/bbs/postImage.js";
+import { getPostImageDisplayFormat, getPostImageDisplayUrl } from "@utils/bbs/postImage.js";
 import { postLayout } from "@utils/bbs/postLayout.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
@@ -281,6 +317,7 @@ let hasPendingRouteChange = false;
 let appliedRoute = "";
 const postRaw = shallowRef<PostMiniData>({ isLast: false, lastId: "" });
 const topicInfo = shallowRef<TGApp.BBS.Topic.InfoRes>();
+const topicTopPosts = computed(() => topicInfo.value?.top_posts ?? []);
 const posts = shallowRef<Array<TGApp.BBS.Post.FullData>>([]);
 const postFlowItems = computed<Array<MasonryItem>>(() =>
   posts.value.map((post) => ({ id: post.post.post_id, ratio: getPostCoverRatio(post) })),
@@ -610,9 +647,9 @@ function handleUserClick(user: TGApp.BBS.Post.User, gid: number): void {
 }
 
 function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
-  const url = getPostImageOriginalUrl(cover.url);
+  const url = getPostImageDisplayUrl(cover.url);
   previewCover.value = { ...cover, url: url?.href ?? cover.url };
-  previewFormat.value = url?.pathname.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? "png";
+  previewFormat.value = getPostImageDisplayFormat(url?.href ?? cover.url);
   showUser.value = false;
   showImage.value = true;
 }
@@ -637,12 +674,6 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   margin-left: 12px;
   gap: 4px;
 
-  img {
-    height: 100%;
-    flex-shrink: 0;
-    aspect-ratio: 1;
-  }
-
   &.wide {
     max-width: 600px;
     transition: max-width 0.5s ease-in-out;
@@ -655,6 +686,22 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
 
 .dark .post-topic-top {
   @include github-styles.github-card("dark");
+}
+
+.post-topic-cover {
+  position: relative;
+  display: grid;
+  width: 48px;
+  height: 100%;
+  flex-shrink: 0;
+  background: var(--common-shadow-1);
+  place-items: center;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
 }
 
 .post-topic-info {
@@ -685,6 +732,65 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   text-overflow: ellipsis;
   white-space: nowrap;
   word-break: break-all;
+}
+
+.post-topic-pinned-icon {
+  transform: rotate(45deg);
+}
+
+.post-topic-pinned-trigger {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 0 4px;
+  background: var(--tgc-btn-1);
+  color: var(--btn-text);
+  cursor: pointer;
+  place-items: center;
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, var(--tgc-btn-1) 84%, white);
+
+    .post-topic-pinned-icon {
+      transform: rotate(45deg) scale(1.1);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: -2px;
+  }
+}
+
+.post-topic-pinned-menu {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  max-height: 360px;
+  overflow-y: auto;
+  padding-block: 4px;
+
+  .v-menu > .v-overlay__content > & {
+    @include github-styles.github-card-shadow;
+
+    border: 1px solid var(--common-shadow-2);
+
+    html.dark & {
+      @include github-styles.github-card-shadow("dark");
+    }
+  }
+
+  :deep(.v-list-item-title) {
+    overflow: hidden;
+    font-family: var(--font-title);
+    font-size: 14px;
+    font-weight: normal;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .post-topic-id {

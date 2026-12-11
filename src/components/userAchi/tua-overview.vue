@@ -4,6 +4,7 @@
     <TopOverlay
       v-model="visible"
       class="overview-overlay"
+      leftOffset="auto"
       panelWidth="800px"
       panelMaxHeight="min(720px, calc(100dvh - 32px))"
       contentMaxHeight="none"

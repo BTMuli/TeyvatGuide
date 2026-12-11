@@ -114,31 +114,26 @@
         </div>
         <div class="uc-sort">
           <v-btn
-            :prepend-icon="getSortIcon(isLevelUp)"
-            :title.attr="getSortDesc(isLevelUp)"
+            v-for="sort in sortButtons"
+            :key="sort.key"
+            :title.attr="getSortDesc(sort.key)"
             class="uc-top-btn"
             variant="elevated"
-            @click="isLevelUp = toggleSort(isLevelUp)"
+            @click="cycleSort(sort.key)"
           >
-            等级
-          </v-btn>
-          <v-btn
-            :prepend-icon="getSortIcon(isFetterUp)"
-            :title.attr="getSortDesc(isFetterUp)"
-            class="uc-top-btn"
-            variant="elevated"
-            @click="isFetterUp = toggleSort(isFetterUp)"
-          >
-            好感
-          </v-btn>
-          <v-btn
-            :prepend-icon="getSortIcon(isConstUp)"
-            :title.attr="getSortDesc(isConstUp)"
-            class="uc-top-btn"
-            variant="elevated"
-            @click="isConstUp = toggleSort(isConstUp)"
-          >
-            命座
+            <template #prepend>
+              <span class="uc-sort-icon">
+                <v-icon :icon="getSortIcon(sort.key)" />
+                <span
+                  v-if="getSortPriority(sort.key) > 0"
+                  aria-hidden="true"
+                  class="uc-sort-priority"
+                >
+                  {{ getSortPriority(sort.key) }}
+                </span>
+              </span>
+            </template>
+            {{ sort.label }}
           </v-btn>
         </div>
       </div>
@@ -170,7 +165,7 @@
           <span v-else>{{ item.cnt }}</span>
         </span>
       </div>
-      <TuaSelectVals :isConstUp :isFetterUp :isLevelUp :isSelected :selectOpts />
+      <TuaSelectVals :is-selected="isSelected" :select-opts="selectOpts" :sort-items="sortItems" />
     </div>
     <div class="uc-divider" />
     <div
@@ -241,7 +236,7 @@ import TSUserRecord from "@Sqlm/userRecord.js";
 import useUserStore from "@store/user.js";
 import { getVersion } from "@tauri-apps/api/app";
 import { getRfAc } from "@utils/account/acUtils.js";
-import { getZhElement } from "@utils/common/toolFunc.js";
+import { getElementOrder, getZhElement } from "@utils/common/toolFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import {
   maskUid,
@@ -330,10 +325,17 @@ const showBatchTarget = ref<boolean>(false);
 const uidCur = ref<string>();
 const cardLayout = ref<AvatarCardLayoutEnum>(readCardLayout());
 
-// 排序
-const isLevelUp = ref<boolean | null>(null);
-const isFetterUp = ref<boolean | null>(null);
-const isConstUp = ref<boolean | null>(null);
+// 排序：按触发顺序生效，点击依次为降序、升序、移除
+type SortKey = "level" | "fetter" | "constellation";
+type SortItem = { key: SortKey; asc: boolean };
+type SortButton = { key: SortKey; label: string };
+
+const sortItems = ref<Array<SortItem>>([]);
+const sortButtons: ReadonlyArray<SortButton> = [
+  { key: "level", label: "等级" },
+  { key: "fetter", label: "好感" },
+  { key: "constellation", label: "命座" },
+];
 const selectOpts = ref<UavSelectModel>({
   costume: [],
   fetter: [],
@@ -431,13 +433,10 @@ watch(
   () => account.value,
   async () => await loadUid(),
 );
-watch(
-  () => [isLevelUp.value, isFetterUp.value, isConstUp.value],
-  () => {
-    selectedList.value = getOrderedList(selectedList.value);
-    clampRenderedRoles();
-  },
-);
+watch(sortItems, () => {
+  selectedList.value = getOrderedList(selectedList.value);
+  clampRenderedRoles();
+});
 watch(cardLayout, (value) => {
   localStorage.setItem(CARD_LAYOUT_KEY, value);
   updateCardColumnGap();
@@ -447,37 +446,39 @@ watch(
   () => updateCardColumnGap(),
 );
 
-function toggleSort(value: boolean | null): boolean | null {
-  switch (value) {
-    case true:
-      return false;
-    case false:
-      return null;
-    case null:
-      return true;
-  }
+function getSortIndex(key: SortKey): number {
+  return sortItems.value.findIndex((item) => item.key === key);
 }
 
-function getSortIcon(value: boolean | null): string {
-  switch (value) {
-    case true:
-      return "mdi-arrow-up";
-    case false:
-      return "mdi-arrow-down";
-    default:
-      return "mdi-sort";
-  }
+function getSortPriority(key: SortKey): number {
+  return getSortIndex(key) + 1;
 }
 
-function getSortDesc(value: boolean | null): string {
-  switch (value) {
-    case true:
-      return "升序";
-    case false:
-      return "降序";
-    default:
-      return "默认排序";
+function getSortIcon(key: SortKey): string {
+  const index = getSortIndex(key);
+  if (index === -1) return "mdi-sort";
+  return sortItems.value[index].asc ? "mdi-arrow-up" : "mdi-arrow-down";
+}
+
+function getSortDesc(key: SortKey): string {
+  const index = getSortIndex(key);
+  if (index === -1) return "未参与排序";
+  return `${sortItems.value[index].asc ? "升序" : "降序"} · 第${index + 1}优先`;
+}
+
+function cycleSort(key: SortKey): void {
+  const item = sortItems.value.find((entry) => entry.key === key);
+  if (!item) {
+    sortItems.value = [...sortItems.value, { key, asc: false }];
+    return;
   }
+  if (item.asc) {
+    sortItems.value = sortItems.value.filter((entry) => entry.key !== key);
+    return;
+  }
+  sortItems.value = sortItems.value.map((entry) =>
+    entry.key === key ? { key, asc: true } : entry,
+  );
 }
 
 type CardGridMetrics = { columns: number; colWidth: number; gap: number };
@@ -603,9 +604,7 @@ async function waitForCardImages(root: HTMLElement): Promise<void> {
 }
 
 function resetList(): void {
-  isLevelUp.value = null;
-  isFetterUp.value = null;
-  isConstUp.value = null;
+  sortItems.value = [];
   selectOpts.value = {
     costume: [],
     fetter: [],
@@ -838,35 +837,44 @@ async function saveBatchToPlan(target: BatchTarget): Promise<void> {
   }
 }
 
+/**
+ * 按当前排序状态生成角色列表副本，排序键按触发顺序生效，未启用时依次按等级降序、
+ * 星级降序、元素固定顺序和上线时间降序排列
+ * @since Beta v0.14.2
+ * @param data - 角色列表
+ * @returns 排序后的角色列表
+ */
 function getOrderedList(
   data: Array<TGApp.Sqlite.Character.TableTrans>,
 ): Array<TGApp.Sqlite.Character.TableTrans> {
   return [...data].sort((a, b) => {
-    if (a.avatar.actived_constellation_num !== b.avatar.actived_constellation_num) {
-      if (isConstUp.value === true) {
-        return a.avatar.actived_constellation_num - b.avatar.actived_constellation_num;
-      } else if (isConstUp.value === false) {
-        return b.avatar.actived_constellation_num - a.avatar.actived_constellation_num;
-      }
-    }
-    if (a.avatar.fetter !== b.avatar.fetter) {
-      if (isFetterUp.value === true) {
-        return a.avatar.fetter - b.avatar.fetter;
-      } else if (isFetterUp.value === false) {
-        return b.avatar.fetter - a.avatar.fetter;
-      }
-    }
-    if (a.avatar.level !== b.avatar.level) {
-      if (isLevelUp.value === true) {
-        return a.avatar.level - b.avatar.level;
-      } else if (isLevelUp.value === false) {
-        return b.avatar.level - a.avatar.level;
-      }
+    for (const item of sortItems.value) {
+      const diff = compareSortValue(a, b, item.key);
+      if (diff !== 0) return item.asc ? diff : -diff;
     }
     if (a.avatar.rarity !== b.avatar.rarity) return b.avatar.rarity - a.avatar.rarity;
-    if (a.avatar.element === b.avatar.element) return a.cid - b.cid;
-    return a.avatar.element.localeCompare(b.avatar.element);
+    const elementOrder = getElementOrder(a.avatar.element) - getElementOrder(b.avatar.element);
+    if (elementOrder !== 0) return elementOrder;
+    const releaseA = appCharacterMap.get(a.cid)?.release ?? "";
+    const releaseB = appCharacterMap.get(b.cid)?.release ?? "";
+    if (releaseA !== releaseB) return releaseB.localeCompare(releaseA);
+    return b.cid - a.cid;
   });
+}
+
+function compareSortValue(
+  a: TGApp.Sqlite.Character.TableTrans,
+  b: TGApp.Sqlite.Character.TableTrans,
+  key: SortKey,
+): number {
+  switch (key) {
+    case "level":
+      return a.avatar.level - b.avatar.level;
+    case "fetter":
+      return a.avatar.fetter - b.avatar.fetter;
+    case "constellation":
+      return a.avatar.actived_constellation_num - b.avatar.actived_constellation_num;
+  }
 }
 
 function getOverview(data: Array<TGApp.Sqlite.Character.TableTrans>): Array<OverviewItem> {
@@ -876,7 +884,7 @@ function getOverview(data: Array<TGApp.Sqlite.Character.TableTrans>): Array<Over
   }
   return [...counts.entries()]
     .map(([element, cnt]) => ({ element, cnt, label: `${getZhElement(element)}元素` }))
-    .sort((a, b) => b.cnt - a.cnt);
+    .sort((a, b) => getElementOrder(a.element) - getElementOrder(b.element));
 }
 
 async function hideAllOverlay(): Promise<void> {
@@ -1252,6 +1260,28 @@ function handleSwitch(next: boolean): void {
   align-items: center;
   justify-content: center;
   column-gap: 8px;
+}
+
+.uc-sort-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.uc-sort-priority {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 12px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--tgc-od-orange);
+  color: var(--tgc-dark-8);
+  font-family: var(--font-text);
+  font-size: 9px;
+  line-height: 12px;
+  text-align: center;
 }
 
 .uc-box {

@@ -8,6 +8,7 @@
     panelWidth="800px"
     shareCaption="真境剧诗统计"
     :titleId
+    leftOffset="auto"
     topOffset="112px"
   >
     <template #header>

@@ -1,6 +1,6 @@
 /**
  * 幽境危战模块
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -138,6 +138,57 @@ function isChallengeBlings(value: unknown): value is TGApp.Game.Challenge.Challe
   );
 }
 
+/**
+ * 兼容历史幽境危战记录中的数字字段。
+ * @since Beta v0.14.2
+ * @param value - 已解析的挑战数据
+ * @returns 兼容当前结构的挑战数据副本
+ */
+function normalizeLegacyChallengeValues(value: unknown): unknown {
+  if (!isRecord(value) || !Array.isArray(value.challenge)) return value;
+  return {
+    ...value,
+    challenge: value.challenge.map((item) => {
+      if (!isRecord(item)) return item;
+      const bestAvatar = Array.isArray(item.best_avatar)
+        ? item.best_avatar.map((avatar) => {
+            if (
+              !isRecord(avatar) ||
+              typeof avatar.dps !== "number" ||
+              !Number.isFinite(avatar.dps)
+            ) {
+              return avatar;
+            }
+            return { ...avatar, dps: String(avatar.dps) };
+          })
+        : item.best_avatar;
+      const monster = isRecord(item.monster) ? item.monster : undefined;
+      const tags =
+        monster && Array.isArray(monster.tags)
+          ? monster.tags.map((tag) => {
+              if (!isRecord(tag) || typeof tag.type !== "number" || !Number.isFinite(tag.type)) {
+                return tag;
+              }
+              return { ...tag, type: String(tag.type) };
+            })
+          : monster?.tags;
+      return {
+        ...item,
+        best_avatar: bestAvatar,
+        ...(monster === undefined || tags === undefined ? {} : { monster: { ...monster, tags } }),
+      };
+    }),
+  };
+}
+
+/**
+ * 解析并兼容挑战 JSON 字段。
+ * @since Beta v0.14.2
+ * @param value - 数据库中的 JSON 字符串
+ * @param field - JSON 字段名
+ * @param validator - 解析后的结构校验器
+ * @returns 校验结果
+ */
 function parseJsonField<T>(
   value: unknown,
   field: ChallengeJsonField,
@@ -148,7 +199,7 @@ function parseJsonField<T>(
   if (typeof value !== "string") return { field, ok: false, reason: "not-string" };
   if (value.trim() === "") return { field, ok: false, reason: "empty" };
   try {
-    const parsed: unknown = JSON.parse(value);
+    const parsed: unknown = normalizeLegacyChallengeValues(JSON.parse(value));
     if (!validator(parsed)) return { field, ok: false, reason: "invalid-structure" };
     return { ok: true, value: parsed };
   } catch {
@@ -237,8 +288,16 @@ function stringifyJson(value: unknown, field: ChallengeJsonField): string {
   return serialized;
 }
 
+/**
+ * 解析挑战备份中的一条记录。
+ * @since Beta v0.14.2
+ * @param value - 备份记录
+ * @returns 解析后的挑战记录
+ */
 function parseBackupChallenge(value: unknown): TGApp.Sqlite.Challenge.TableTrans {
   if (!isRecord(value)) throw new Error("challenge backup item must be an object");
+  const single = normalizeLegacyChallengeValues(value.single);
+  const mp = normalizeLegacyChallengeValues(value.mp);
   if (
     typeof value.uid === "string" &&
     typeof value.id === "number" &&
@@ -246,8 +305,8 @@ function parseBackupChallenge(value: unknown): TGApp.Sqlite.Challenge.TableTrans
     typeof value.endTime === "string" &&
     typeof value.name === "string" &&
     typeof value.updated === "string" &&
-    isChallenge(value.single) &&
-    isChallenge(value.mp) &&
+    isChallenge(single) &&
+    isChallenge(mp) &&
     isChallengeBlings(value.blings)
   ) {
     return {
@@ -256,8 +315,8 @@ function parseBackupChallenge(value: unknown): TGApp.Sqlite.Challenge.TableTrans
       startTime: value.startTime,
       endTime: value.endTime,
       name: value.name,
-      single: value.single,
-      mp: value.mp,
+      single,
+      mp,
       blings: value.blings,
       updated: value.updated,
     };

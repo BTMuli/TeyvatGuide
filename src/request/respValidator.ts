@@ -34,7 +34,7 @@ const PostDraftDetailValidate =
   ajv.compile<TGApp.BBS.PostDraft.Api.DetailResp["data"]>(PostDraftDetailJson);
 const PostDraftSaveValidate =
   ajv.compile<TGApp.BBS.PostDraft.Api.SaveResp["data"]>(PostDraftSaveJson);
-const PostDraftDeleteValidate = ajv.compile<unknown>({});
+const AnyDataValidate = ajv.compile<unknown>({});
 
 /**
  * 校验米游社响应外壳；非零错误码响应仅校验外壳，成功响应额外校验数据骨架。
@@ -151,7 +151,19 @@ function isPostDraftSaveResp(value: unknown): value is TGApp.BBS.PostDraft.Api.S
  * @returns 是否符合草稿删除响应结构
  */
 function isPostDraftDeleteResp(value: unknown): value is TGApp.BBS.PostDraft.DeleteResp {
-  return checkBbsResp(value, PostDraftDeleteValidate, "deleteDraft");
+  return checkBbsResp(value, AnyDataValidate, "deleteDraft");
+}
+
+/**
+ * 校验帖子转发上报响应；成功数据不参与处理。
+ * @since Beta v0.14.2
+ * @param value - 接口返回的原始数据
+ * @returns 是否具有上报结果所需的响应字段
+ */
+function isPostShareResp(
+  value: unknown,
+): value is Pick<TGApp.BBS.Response.Base, "retcode" | "message"> {
+  return checkBbsResp(value, AnyDataValidate, "sharePost");
 }
 
 export {
@@ -164,5 +176,6 @@ export {
   isPostDraftSaveResp,
   isPostDynamicResp,
   isPostFullResp,
+  isPostShareResp,
   isPostUpvoteResp,
 };

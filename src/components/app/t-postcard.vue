@@ -35,7 +35,7 @@
         <v-icon size="10">mdi-folder-multiple-image</v-icon>
         <span>{{ imgCnt }}</span>
       </div>
-      <div v-if="!(selectMode && !listMode)" class="tpc-info-id" @click.stop="shareCard()">
+      <div v-if="!(selectMode && !listMode)" class="tpc-info-id">
         <span>{{ props.post.post.post_id }}</span>
         <template v-if="isDevEnv">
           <span data-html2canvas-ignore>[{{ props.post.post.view_type }}]</span>
@@ -54,7 +54,7 @@
         :class="{ 'tpc-title-empty': isUntitled }"
         :title="card.title"
         class="tpc-title"
-        @click.stop="shareCard()"
+        @click="toPost()"
       >
         <TpTitle :singleLine="listMode || isUntitled" :text="card.title" />
       </div>
@@ -113,38 +113,46 @@
             </div>
           </Teleport>
         </div>
-        <div v-if="card.data !== null" class="tpc-data">
-          <div :title="`浏览数：${fmtUtil.num(card.data.view)}`" class="tpc-info-item">
-            <v-icon size="12">mdi-eye</v-icon>
-            <span>{{ fmtUtil.num(card.data.view) }}</span>
-          </div>
-          <div
-            :class="{ collected: props.post.self_operation?.is_collected }"
-            :title="`收藏数：${fmtUtil.num(card.data.mark)}`"
-            class="tpc-info-item"
-          >
-            <v-icon size="12">mdi-star</v-icon>
-            <span>{{ fmtUtil.num(card.data.mark) }}</span>
-          </div>
-          <div :title="`回复数：${fmtUtil.num(card.data.reply)}`" class="tpc-info-item">
-            <v-icon size="12">mdi-comment</v-icon>
-            <span>{{ fmtUtil.num(card.data.reply) }}</span>
-          </div>
-          <TpPostLike
-            :count="card.data.like"
+        <div v-if="card.data !== null || !props.selectMode" class="tpc-data">
+          <template v-if="card.data !== null">
+            <div :title="`浏览数：${fmtUtil.num(card.data.view)}`" class="tpc-info-item">
+              <v-icon size="12">mdi-eye</v-icon>
+              <span>{{ fmtUtil.num(card.data.view) }}</span>
+            </div>
+            <div
+              :class="{ collected: props.post.self_operation?.is_collected }"
+              :title="`收藏数：${fmtUtil.num(card.data.mark)}`"
+              class="tpc-info-item"
+            >
+              <v-icon size="12">mdi-star</v-icon>
+              <span>{{ fmtUtil.num(card.data.mark) }}</span>
+            </div>
+            <div :title="`回复数：${fmtUtil.num(card.data.reply)}`" class="tpc-info-item">
+              <v-icon size="12">mdi-comment</v-icon>
+              <span>{{ fmtUtil.num(card.data.reply) }}</span>
+            </div>
+            <TpPostLike
+              :count="card.data.like"
+              :disabled="props.selectMode"
+              :gameId="props.post.post.game_id"
+              :iconSize="12"
+              :postId="props.post.post.post_id"
+              :upvoteStats="props.post.stat?.post_upvote_stat"
+              :upvoteType="props.post.self_operation?.upvote_type"
+              class="tpc-info-item"
+              icon="mdi-thumb-up"
+            />
+          </template>
+          <TpPostShare
+            :count="card.data?.forward"
             :disabled="props.selectMode"
-            :gameId="props.post.post.game_id"
             :iconSize="12"
+            :loading="sharing"
             :postId="props.post.post.post_id"
-            :upvoteStats="props.post.stat?.post_upvote_stat"
-            :upvoteType="props.post.self_operation?.upvote_type"
             class="tpc-info-item"
-            icon="mdi-thumb-up"
+            icon="mdi-share-variant"
+            @share="shareCard"
           />
-          <div :title="`转发数：${fmtUtil.num(card.data.forward)}`" class="tpc-info-item">
-            <v-icon size="12">mdi-share-variant</v-icon>
-            <span>{{ fmtUtil.num(card.data.forward) }}</span>
-          </div>
         </div>
         <div class="tpc-data">
           <div :title="`创建时间: ${card.meta.create_time}`" class="tpc-info-item">
@@ -169,6 +177,7 @@ import TMiImg from "@comp/app/t-mi-img.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import TpAvatar from "@comp/viewPost/tp-avatar.vue";
 import TpPostLike from "@comp/viewPost/tp-post-like.vue";
+import TpPostShare from "@comp/viewPost/tp-post-share.vue";
 import TpTitle from "@comp/viewPost/tp-title.vue";
 import TpcTag from "@comp/viewPost/tpc-tag.vue";
 import useBBSStore from "@store/bbs.js";
@@ -176,6 +185,7 @@ import { emit } from "@tauri-apps/api/event";
 import { createPost } from "@utils/app/TGWindow.js";
 import { str2Color } from "@utils/display/colorFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
+import { reportPostShare } from "@utils/share/reportPostShare.js";
 import TGShare from "@utils/share/TGShare.js";
 import { storeToRefs } from "pinia";
 import {
@@ -235,6 +245,7 @@ const { forumList } = storeToRefs(useBBSStore());
 
 const props = withDefaults(defineProps<TPostCardProps>(), { selectMode: false, listMode: false });
 const emits = defineEmits<TPostCardEmits>();
+const sharing = ref<boolean>(false);
 
 const isSelected = ref<boolean>(false);
 const card = shallowRef<RenderCard>();
@@ -547,7 +558,7 @@ function getPostCard(item: TGApp.BBS.Post.FullData): RenderCard {
 }
 
 async function shareCard(): Promise<void> {
-  if (props.selectMode) return;
+  if (props.selectMode || sharing.value) return;
   if (!card.value) return;
   const shareDom = document.querySelector<HTMLDivElement>(`#post-card-${card.value.postId}`);
   if (shareDom === null) {
@@ -555,16 +566,24 @@ async function shareCard(): Promise<void> {
     return;
   }
   const fileName = `PostCard_${card.value.postId}`;
-  await TGShare.modern(fileName, shareDom, 2.5, false, {
-    backdropBlurScale: 0.75,
-    onCloneNode: (cloned) => {
-      if (!(cloned instanceof HTMLElement)) return;
-      const titleEl = cloned.querySelector<HTMLElement>(".tpc-title");
-      if (titleEl === null) return;
-      titleEl.style.width = "100%";
-      titleEl.style.boxSizing = "border-box";
-    },
-  });
+  sharing.value = true;
+  void reportPostShare(props.post.post.post_id);
+  try {
+    await nextTick();
+    await TGShare.modern(fileName, shareDom, 2.5, false, {
+      backdropBlurScale: 0.75,
+      onCloneNode: (cloned) => {
+        if (!(cloned instanceof HTMLElement)) return;
+        cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
+        const titleEl = cloned.querySelector<HTMLElement>(".tpc-title");
+        if (titleEl === null) return;
+        titleEl.style.width = "100%";
+        titleEl.style.boxSizing = "border-box";
+      },
+    });
+  } finally {
+    sharing.value = false;
+  }
 }
 
 async function toTopic(topic: TGApp.BBS.Post.Topic): Promise<void> {

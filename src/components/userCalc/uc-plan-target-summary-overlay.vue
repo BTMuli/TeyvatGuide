@@ -5,6 +5,7 @@
     v-model="visible"
     :shareCaption="shareCaption"
     titleId="cultivation-target-summary-title"
+    leftOffset="auto"
     topOffset="132px"
   >
     <template #left>

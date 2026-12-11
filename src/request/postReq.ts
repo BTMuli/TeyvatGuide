@@ -1,9 +1,14 @@
 /**
  * 帖子相关的请求
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 import bbsEnum from "@enum/bbs.js";
-import { isCollectionPostsResp, isPostDynamicResp, isPostFullResp } from "@req/respValidator.js";
+import {
+  isCollectionPostsResp,
+  isPostDynamicResp,
+  isPostFullResp,
+  isPostShareResp,
+} from "@req/respValidator.js";
 import { getCookieTokenCookie } from "@utils/account/accountCookie.js";
 import {
   getReplyContentFromSendNodes,
@@ -468,10 +473,41 @@ async function userFavouritePost(
   return resp.data;
 }
 
+/**
+ * 上报一次帖子转发。
+ * @since Beta v0.14.2
+ * @param postId - 帖子 ID
+ * @param cookie - 可用的 App 会话 Cookie；游客不传
+ * @returns 上报接口的业务响应
+ * @remarks APK IShareService.sharePost 的请求体仅包含 post_id。
+ */
+async function sharePost(
+  postId: string,
+  cookie?: TGApp.App.Account.SignCookie,
+): Promise<Pick<TGApp.BBS.Response.Base, "retcode" | "message">> {
+  assertPositiveId(postId, "post_id");
+  const body = { post_id: postId };
+  const resp = await TGHttps.post(
+    "https://bbs-api.miyoushe.com/post/api/sharePost",
+    {
+      body,
+      headers: {
+        ...getRequestHeader(cookie ?? {}, "POST", body, "K2", true),
+        "Content-Type": "application/json",
+        "x-rpc-client_type": "2",
+      },
+      timeout: 10000,
+    },
+    isPostShareResp,
+  );
+  return resp.data;
+}
+
 const postReq = {
   collection: getPostFullInCollection,
   dynamic: getPostDynamicData,
   post: getPostFull,
+  share: sharePost,
   topic: getTopicPostList,
   reply: {
     main: getPostReplies,

@@ -90,7 +90,7 @@ declare namespace TGApp.BBS.Topic {
     /** 相关话题 */
     related_topics: Array<unknown>;
     /** 置顶帖 */
-    top_posts: Array<unknown>;
+    top_posts: Array<{ post_id: string; subject: string }> | null;
     /** 话题信息 */
     topic: Info;
   };

@@ -1,6 +1,6 @@
 <!-- 名片详情浮窗 -->
 <template>
-  <TOverlay v-if="props.data" v-model="visible" :top-offset>
+  <TOverlay v-if="props.data" v-model="visible" leftOffset="auto" :top-offset>
     <div class="ton-container">
       <slot name="left"></slot>
       <div :class="{ 'has-achievements': props.achievementSeries }" class="ton-box">

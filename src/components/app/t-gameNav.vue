@@ -76,6 +76,9 @@ import ToLivecode from "./to-livecode.vue";
 type TGameNavProps = { gid: number; mini?: boolean };
 
 const props = withDefaults(defineProps<TGameNavProps>(), { gid: 2, mini: false });
+const emits = defineEmits<{
+  "home-loaded": [gid: number, data: TGApp.BBS.Navigator.HomeData];
+}>();
 
 const { isLogin } = storeToRefs(useAppStore());
 
@@ -99,15 +102,18 @@ watch(
 );
 
 async function loadNav(): Promise<void> {
-  if (props.gid <= 0) return;
+  const gid = props.gid;
+  if (gid <= 0) return;
   try {
-    const resp = await apiHubReq.home(props.gid);
+    const resp = await apiHubReq.home(gid);
+    if (gid !== props.gid) return;
     if (resp.retcode !== 0) {
       showSnackbar.error(`加载导航失败：[${resp.retcode}] ${resp.message}`);
       await TGLogger.Warn(`[TGameNav][loadNav] 加载导航失败：${resp.retcode} ${resp.message}`);
       return;
     }
     nav.value = resp.data.navigator;
+    emits("home-loaded", gid, resp.data);
     if (loadCode.value) loadCode.value = false;
   } catch (e) {
     const errMsg = TGHttps.getErrMsg(e);

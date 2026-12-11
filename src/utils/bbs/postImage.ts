@@ -18,8 +18,43 @@ export function getPostImageOriginalUrl(source: string): URL | undefined {
 }
 
 /**
- * 按布局尺寸请求米游社图片缩略图，保留原图格式和比例。
- * @since Beta v0.13.2
+ * 获取图片的显示格式，优先读取显式转码参数。
+ * @since Beta v0.14.2
+ * @param source - 图片地址
+ * @returns 图片显示格式
+ */
+export function getPostImageDisplayFormat(source: string): string {
+  if (!URL.canParse(source)) return "png";
+  const url = new URL(source);
+  const converted = url.searchParams.get("x-oss-process")?.match(/\/format,([a-z0-9]+)/i)?.[1];
+  return (
+    converted?.toLowerCase() ?? url.pathname.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? "png"
+  );
+}
+
+/**
+ * 获取全尺寸显示地址，显式转码米游社静态图片，兼容后缀伪装为 PNG 的 HEIC。
+ * @since Beta v0.14.2
+ * @param source - 图片原地址
+ * @returns 可显示的全尺寸图片地址；GIF 保留动画，其他来源不转码
+ */
+export function getPostImageDisplayUrl(source: string): URL | undefined {
+  const url = getPostImageOriginalUrl(source);
+  if (!url) return undefined;
+  if (url.hostname !== "upload-bbs.miyoushe.com" && url.hostname !== "upload-bbs.mihoyo.com") {
+    return url;
+  }
+  const format = getPostImageDisplayFormat(url.href);
+  if (format === "gif") return url;
+  const outputFormat =
+    format === "jpeg" ? "jpg" : ["jpg", "png", "webp"].includes(format) ? format : "png";
+  url.searchParams.set("x-oss-process", `image/format,${outputFormat}`);
+  return url;
+}
+
+/**
+ * 按布局尺寸请求可显示的米游社图片缩略图，保留比例与 GIF 动画。
+ * @since Beta v0.14.2
  * @param source - 帖子的图片地址
  * @param size - 布局中的目标宽度或高度
  * @param quality - 有损图片的目标质量
@@ -33,7 +68,7 @@ export function getPostImageThumbnailUrl(
   dimension: "width" | "height" = "width",
 ): string {
   if (!Number.isFinite(size) || size <= 0) return source;
-  const url = getPostImageOriginalUrl(source);
+  const url = getPostImageDisplayUrl(source);
   if (
     !url ||
     (url.hostname !== "upload-bbs.miyoushe.com" && url.hostname !== "upload-bbs.mihoyo.com")
@@ -42,11 +77,16 @@ export function getPostImageThumbnailUrl(
   }
   const fitSize = Math.min(16384, Math.ceil(size));
   const axis = dimension === "height" ? "h" : "w";
+  const format = getPostImageDisplayFormat(url.href);
+  const formatStep = format === "gif" ? "" : `/format,${format}`;
   const qualityStep =
-    /\.(?:jpe?g|webp)$/i.test(url.pathname) && quality >= 1 && quality < 100
+    ["jpg", "jpeg", "webp"].includes(format) && quality >= 1 && quality < 100
       ? `/quality,Q_${Math.round(quality)}`
       : "";
-  url.searchParams.set("x-oss-process", `image/resize,${axis}_${fitSize}${qualityStep}`);
+  url.searchParams.set(
+    "x-oss-process",
+    `image/resize,${axis}_${fitSize}${formatStep}${qualityStep}`,
+  );
   return url.href;
 }
 

@@ -7,6 +7,7 @@
     closeAriaLabel="关闭卡牌详情"
     panelMaxHeight="calc(100dvh - var(--v-layout-top, 0px) - 32px)"
     panelWidth="min(600px, calc(100vw - 24px))"
+    leftOffset="auto"
     topOffset="var(--v-layout-top, 0px)"
   >
     <template #header>

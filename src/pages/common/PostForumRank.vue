@@ -184,7 +184,7 @@ import useUserStore from "@store/user.js";
 import { getImageRankOptions, getRankCoverRatio } from "@utils/bbs/forumRank.js";
 import { getRankMasonryTimings } from "@utils/bbs/forumRankMasonry.js";
 import type { MasonryItem } from "@utils/bbs/forumRankMasonry.js";
-import { getPostImageOriginalUrl } from "@utils/bbs/postImage.js";
+import { getPostImageDisplayFormat, getPostImageDisplayUrl } from "@utils/bbs/postImage.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
@@ -490,10 +490,10 @@ function showAuthor(uid: string): void {
 }
 
 function showCoverPreview(cover: TGApp.BBS.Forum.ImageRankCover): void {
-  const url = getPostImageOriginalUrl(cover.url);
+  const url = getPostImageDisplayUrl(cover.url);
   if (!url) return;
   previewCover.value = { ...cover, url: url.href };
-  previewFormat.value = url.pathname.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? "png";
+  previewFormat.value = getPostImageDisplayFormat(url.href);
   showUser.value = false;
   showImage.value = true;
 }

@@ -61,12 +61,11 @@
     <div class="rank-post-body">
       <h2>
         <button
-          :aria-label="'生成分享图：' + title"
-          :disabled="sharing"
+          :aria-label="'打开帖子：' + title"
           :title
           class="rank-post-title"
           type="button"
-          @click="shareCard"
+          @click="openPost"
         >
           {{ title }}
         </button>
@@ -78,8 +77,8 @@
         position="left"
         @click="openAuthor"
       />
-      <div v-if="metrics.length || dates.length" class="rank-post-footer">
-        <ul v-if="metrics.length" aria-label="帖子数据" class="rank-post-metrics" role="list">
+      <div class="rank-post-footer">
+        <ul aria-label="帖子数据" class="rank-post-metrics" role="list">
           <li
             v-for="metric in metrics"
             :key="metric.label"
@@ -100,6 +99,16 @@
               </span>
             </template>
           </li>
+          <li>
+            <TpPostShare
+              :count="post.stat?.forward_num"
+              :iconSize="14"
+              :loading="sharing"
+              :postId="post.post.post_id"
+              icon="mdi-share-variant-outline"
+              @share="shareCard"
+            />
+          </li>
         </ul>
         <div v-if="dates.length" class="rank-post-times">
           <span v-for="date in dates" :key="date.label" :title="date.label + ' ' + date.full">
@@ -115,12 +124,18 @@
 <script lang="ts" setup>
 import TpAvatar from "@comp/viewPost/tp-avatar.vue";
 import TpPostLike from "@comp/viewPost/tp-post-like.vue";
+import TpPostShare from "@comp/viewPost/tp-post-share.vue";
 import useAppStore from "@store/app.js";
 import { createPost } from "@utils/app/TGWindow.js";
 import { getImageRankOption, getRankCover, getRankCoverRatio } from "@utils/bbs/forumRank.js";
-import { getPostImageOriginalUrl, getPostImageThumbnailUrl } from "@utils/bbs/postImage.js";
+import {
+  getPostImageDisplayUrl,
+  getPostImageOriginalUrl,
+  getPostImageThumbnailUrl,
+} from "@utils/bbs/postImage.js";
 import { str2Color } from "@utils/display/colorFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
+import { reportPostShare } from "@utils/share/reportPostShare.js";
 import TGShare from "@utils/share/TGShare.js";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
@@ -158,7 +173,7 @@ const coverSource = computed<string>(
 );
 const coverUrl = computed<string>(() => {
   if (coverUsesOriginal.value) {
-    const original = getPostImageOriginalUrl(coverSource.value);
+    const original = getPostImageDisplayUrl(coverSource.value);
     if (original) return original.href;
   }
   return getPostImageThumbnailUrl(coverSource.value, coverWidth, appStore.imageQualityPercent);
@@ -176,7 +191,6 @@ const metrics = computed<Array<{ label: string; icon: string; value: number }>>(
     { label: "收藏", icon: "mdi-star-outline", value: stat.bookmark_num },
     { label: "回复", icon: "mdi-comment-outline", value: stat.reply_num },
     { label: "点赞", icon: "mdi-thumb-up-outline", value: stat.like_num },
-    { label: "转发", icon: "mdi-share-variant-outline", value: stat.forward_num },
   ];
 });
 const dates = computed<Array<{ label: string; icon: string; full: string; short: string }>>(() => {
@@ -256,6 +270,7 @@ async function shareCard(): Promise<void> {
   shareDate.value = fmtUtil.dateTime(Date.now()).slice(0, 10);
   coverUsesOriginal.value = true;
   sharing.value = true;
+  void reportPostShare(post.post.post_id);
   try {
     await nextTick();
     await waitCoverImage();
@@ -263,6 +278,7 @@ async function shareCard(): Promise<void> {
       backdropBlurScale: 0.7,
       onCloneNode: (cloned) => {
         if (!(cloned instanceof HTMLElement)) return;
+        cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
         const stamp = cloned.querySelector<HTMLElement>(".rank-post-share-stamp");
         if (stamp !== null) stamp.style.opacity = "1";
       },
