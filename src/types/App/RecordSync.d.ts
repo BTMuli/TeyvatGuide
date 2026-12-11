@@ -3,6 +3,78 @@
  * @since Beta v0.14.2
  */
 declare namespace TGApp.App.RecordSync {
+  /** WebDAV 手动同步的操作方向。 @since Beta v0.14.2 */
+  type SyncOperation = "publish" | "pull";
+
+  /** WebDAV 同步向导的步骤编号。 @since Beta v0.14.2 */
+  type SyncStep = 1 | 2 | 3;
+
+  /** WebDAV 同步向导当前进行中的操作。 @since Beta v0.14.2 */
+  type SyncBusyOperation =
+    | SyncOperation
+    | "save"
+    | "forget"
+    | "check"
+    | "adopt"
+    | "test"
+    | "continue"
+    | "browse"
+    | "scan"
+    | "summaries";
+
+  /** 只读 WebDAV 目录列表。 @since Beta v0.14.2 */
+  type SyncDirectoryListing = { directories: Array<string> };
+
+  /** WebDAV 目录扫描的可用操作与已验证的当前快照。 @since Beta v0.14.2 */
+  type SyncDirectoryScan = {
+    kind: "empty" | "ready" | "history" | "foreign" | "invalid" | "unverified";
+    snapshotId: string | null;
+    historyIds: Array<string>;
+    canPublish: boolean;
+    canPull: boolean;
+    message: string;
+  };
+
+  /** WebDAV 地址与目录合成后的目标。 @since Beta v0.14.2 */
+  type ComposedEndpoint = {
+    address: string;
+    protocol: "http:" | "https:";
+  };
+
+  /** WebDAV 地址与账号。 @since Beta v0.14.2 */
+  type SyncEndpoint = { address: string; username: string };
+
+  /** WebDAV 地址、账号和协议。 @since Beta v0.14.2 */
+  type SyncSettings = SyncEndpoint & { protocol: "http:" | "https:" };
+
+  /** 传递给同步命令的连接信息。 @since Beta v0.14.2 */
+  type SyncConnection = SyncEndpoint & {
+    password: string | null;
+    useProxy: boolean;
+    unsafeHttp: boolean;
+    credentialSession?: string;
+  };
+
+  /** 同步命令参数，其他字段由原调用方保持各命令的类型。 @since Beta v0.14.2 */
+  type SyncConnectionArgs = { connection: SyncConnection } & Record<string, unknown>;
+
+  /** 发布记录后的快照确认结果。 @since Beta v0.14.2 */
+  type PublishOutcome = {
+    snapshotId: string;
+    unchanged?: true;
+    historicalVerified: true;
+    currentConfirmed: boolean;
+    currentIssue: "conflict" | "auth" | "unknown" | null;
+  };
+
+  /** 只包含系统凭据状态和凭据绑定信息，不包含密码。 @since Beta v0.14.2 */
+  type SyncCredentialStatus = {
+    available: boolean;
+    maxPasswordBytes: number;
+    hasSaved: boolean;
+    saved: SyncEndpoint | null;
+  };
+
   /**
    * 已校验快照中各类记录的数量。
    * @since Beta v0.14.2
