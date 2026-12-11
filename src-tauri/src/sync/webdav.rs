@@ -381,7 +381,7 @@ fn create_webdav(
 
 /// 只读测试目标目录：创建短期客户端并检查目录的 PROPFIND 响应。
 ///
-/// 405/501 沿用发布预检的兼容边界；其他状态映射为脱敏错误。
+/// 仅完整的 Depth 0 目录列表响应可视为连接成功；其他状态映射为脱敏错误。
 ///
 /// @since Beta v0.14.2
 pub(crate) async fn test_connection(
@@ -392,7 +392,11 @@ pub(crate) async fn test_connection(
   unsafe_http: bool,
 ) -> SyncResult<()> {
   let webdav = create_webdav(address, username, password, use_proxy, unsafe_http)?;
-  webdav.check_directory().await
+  timeout(OPERATION_TIMEOUT, webdav.list_depth(false))
+    .await
+    .map_err(|_| TIMEOUT)?
+    .map_err(directory_listing_error_static)
+    .map(|_| ())
 }
 
 /// 只返回目标目录的直接子目录名称；列表不完整时不会伪造空结果。
@@ -471,14 +475,19 @@ impl Webdav {
     }
   }
 
-  /// 读取并严格解析目标目录及其直接子项；该请求只读且不会跟随服务器 href。
+  /// 读取并严格解析目标目录及其可选的直接子项；该请求只读且不会跟随服务器 href。
+  ///
+  /// `include_children` 仅控制固定的 Depth 0/1 请求，避免把网络请求深度暴露为自由输入。
   /// @since Beta v0.14.2
-  async fn list_depth_one(&self) -> Result<DirectoryListing, DirectoryListingError> {
+  async fn list_depth(
+    &self,
+    include_children: bool,
+  ) -> Result<DirectoryListing, DirectoryListingError> {
     let method = Method::from_bytes(b"PROPFIND").map_err(|_| DirectoryListingError::Invalid)?;
     let response = self
       .request(method, "")
       .map_err(DirectoryListingError::Fixed)?
-      .header("depth", "1")
+      .header("depth", if include_children { "1" } else { "0" })
       .header(CONTENT_TYPE, "application/xml; charset=utf-8")
       .body(r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>"#)
       .send()
@@ -509,6 +518,12 @@ impl Webdav {
       status if status.is_redirection() => Err(DirectoryListingError::Fixed(REDIRECT)),
       _ => Err(DirectoryListingError::Fixed(status_error(status))),
     }
+  }
+
+  /// 读取并严格解析目标目录及其直接子项；该请求只读且不会跟随服务器 href。
+  /// @since Beta v0.14.2
+  async fn list_depth_one(&self) -> Result<DirectoryListing, DirectoryListingError> {
+    self.list_depth(true).await
   }
 
   /// 读取一个文件；404 与其他错误明确区分，响应大小受到限制。

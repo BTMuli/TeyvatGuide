@@ -150,6 +150,7 @@ struct ServerState {
   objects: HashMap<String, Object>,
   next_revision: u64,
   directory_status: Option<u16>,
+  directory_body: Option<Vec<u8>>,
   disconnect_current_get: bool,
   get_status_override: Option<(String, u16)>,
   requests: Vec<(String, String)>,
@@ -282,7 +283,11 @@ fn handle_connection(mut stream: TcpStream, state: &Arc<Mutex<ServerState>>) {
     } else if method == "PROPFIND" {
       state.saw_authenticated_directory_probe |=
         has_test_auth && headers.get("depth").is_some_and(|value| value == "0");
-      (state.directory_status.unwrap_or(405), b"private-response-user-secret".to_vec(), None)
+      let status =
+        state.directory_status.unwrap_or(if state.directory_body.is_some() { 207 } else { 405 });
+      let output =
+        state.directory_body.clone().unwrap_or_else(|| b"private-response-user-secret".to_vec());
+      (status, output, None)
     } else if method == "GET" {
       if name == CURRENT_FILE && state.disconnect_current_get {
         return;
@@ -1306,12 +1311,20 @@ fn errors_are_redacted_and_redirects_are_not_followed() {
   assert_eq!(server.state.lock().unwrap().request_count, 1);
 }
 
+/// 合成一个只包含目标根集合的完整 WebDAV 目录响应。
+///
+/// @since Beta v0.14.2
+fn valid_directory_listing() -> Vec<u8> {
+  br#"<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#.to_vec()
+}
+
 /// 只读连接测试区分成功、未允许的 HTTP 和认证失败，且不写入远程对象。
 ///
 /// @since Beta v0.14.2
 #[test]
 fn connection_test_is_read_only_and_reports_auth_errors() {
   let server = FakeServer::new();
+  server.state.lock().unwrap().directory_body = Some(valid_directory_listing());
   let address = server.url();
   assert!(run(test_connection(&address, "user".into(), "secret".into(), false, true)).is_ok());
   assert_eq!(
@@ -1325,7 +1338,74 @@ fn connection_test_is_read_only_and_reports_auth_errors() {
   );
   let state = server.state.lock().unwrap();
   assert_eq!(state.request_count, 2);
+  assert!(state.saw_authenticated_directory_probe);
   assert!(state.requests.iter().all(|(method, _)| method == "PROPFIND"));
+  assert!(state.objects.is_empty());
+}
+
+/// 连接测试不能将 405/501 或错误目录列表当作成功，且只发送 Depth 0 的 PROPFIND。
+///
+/// @since Beta v0.14.2
+#[test]
+fn connection_test_requires_a_valid_root_collection_listing() {
+  for status in [405, 501] {
+    let server = FakeServer::new();
+    server.state.lock().unwrap().directory_status = Some(status);
+    let error =
+      run(test_connection(&server.url(), "user".into(), "wrong-password".into(), false, true))
+        .unwrap_err();
+    assert_eq!(error, DIRECTORY_UNSUPPORTED);
+    let state = server.state.lock().unwrap();
+    assert_eq!(state.request_count, 1);
+    assert!(state.requests.iter().all(|(method, _)| method == "PROPFIND"));
+    assert!(!state.saw_authenticated_directory_probe);
+    assert!(state.objects.is_empty());
+  }
+
+  for body in [
+    br#"<d:response xmlns:d="DAV:"><d:href>/dav/</d:href></d:response>"#.to_vec(),
+    br#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#.to_vec(),
+    br#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/other/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#.to_vec(),
+    vec![b'x'; MAX_DIRECTORY_RESPONSE_BYTES + 1],
+  ] {
+    let server = FakeServer::new();
+    server.state.lock().unwrap().directory_body = Some(body);
+    assert_eq!(
+      run(test_connection(&server.url(), "user".into(), "secret".into(), false, true)).unwrap_err(),
+      DIRECTORY_UNSUPPORTED
+    );
+    let state = server.state.lock().unwrap();
+    assert_eq!(state.request_count, 1);
+    assert!(state.saw_authenticated_directory_probe);
+    assert!(state.requests.iter().all(|(method, _)| method == "PROPFIND"));
+    assert!(state.objects.is_empty());
+  }
+}
+
+/// 连接测试把认证、目录不存在和重定向响应映射为固定错误。
+///
+/// @since Beta v0.14.2
+#[test]
+fn connection_test_maps_directory_status_errors_without_writes() {
+  for (status, expected) in [
+    (401, AUTH),
+    (403, AUTH),
+    (404, DIRECTORY_NOT_FOUND),
+    (410, DIRECTORY_NOT_FOUND),
+    (302, REDIRECT),
+  ] {
+    let server = FakeServer::new();
+    server.state.lock().unwrap().directory_status = Some(status);
+    assert_eq!(
+      run(test_connection(&server.url(), "user".into(), "secret".into(), false, true)).unwrap_err(),
+      expected
+    );
+    let state = server.state.lock().unwrap();
+    assert_eq!(state.request_count, 1);
+    assert!(state.saw_authenticated_directory_probe);
+    assert!(state.requests.iter().all(|(method, _)| method == "PROPFIND"));
+    assert!(state.objects.is_empty());
+  }
 }
 
 /// 即使响应不声明 Content-Length，也要按实际流量检查上限。
