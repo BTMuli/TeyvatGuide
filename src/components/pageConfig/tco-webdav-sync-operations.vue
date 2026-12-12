@@ -271,6 +271,13 @@ const {
   }
 }
 
+.sync-transfer-actions {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .sync-unavailable {
   margin: 0;
   color: var(--box-text-4);
