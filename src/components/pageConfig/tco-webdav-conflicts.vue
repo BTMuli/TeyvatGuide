@@ -423,11 +423,11 @@ function decisionLabel(record: TGApp.App.RecordSync.ConflictDisplayRecord): stri
     line-height: 20px;
 
     &:focus-visible {
-      outline: none;
       border-color: transparent;
       background: var(--tgc-btn-1);
       box-shadow: none;
       color: var(--btn-text);
+      outline: none;
     }
 
     option {
@@ -444,22 +444,22 @@ function decisionLabel(record: TGApp.App.RecordSync.ConflictDisplayRecord): stri
 
 .sync-conflict-scope-actions {
   display: flex;
+  overflow: hidden;
   min-width: 0;
   flex: 0 1 auto;
   align-items: stretch;
   border: 1px solid var(--common-shadow-2);
   border-radius: 4px;
   background: var(--box-bg-1);
-  overflow: hidden;
 
   button {
     min-width: 0;
     min-height: 32px;
     padding: 6px 8px;
     border: 0;
-    border-inline-start: 1px solid var(--common-shadow-1);
     border-radius: 0;
     background: transparent;
+    border-inline-start: 1px solid var(--common-shadow-1);
     color: var(--box-text-2);
     cursor: pointer;
     font-size: 12px;
@@ -598,8 +598,8 @@ function decisionLabel(record: TGApp.App.RecordSync.ConflictDisplayRecord): stri
 
 .sync-conflict-group-button {
   display: flex;
-  min-width: 0;
   width: 100%;
+  min-width: 0;
   align-items: baseline;
   justify-content: space-between;
   padding: 6px 8px;
@@ -612,8 +612,8 @@ function decisionLabel(record: TGApp.App.RecordSync.ConflictDisplayRecord): stri
   text-align: start;
 
   strong {
-    min-width: 0;
     overflow: hidden;
+    min-width: 0;
     font-size: 12px;
     font-weight: 600;
     line-height: 16px;

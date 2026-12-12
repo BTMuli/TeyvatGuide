@@ -125,13 +125,13 @@ const {
     text-align: end;
   }
 
-  th:first-child {
-    text-align: start;
-  }
-
   thead th {
     color: var(--box-text-4);
     font-weight: normal;
+  }
+
+  th:first-child {
+    text-align: start;
   }
 }
 

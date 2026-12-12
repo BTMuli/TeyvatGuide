@@ -278,6 +278,7 @@ const {
   display: flex;
   flex-direction: column;
   gap: 16px;
+
   --sync-success: color-mix(in srgb, var(--tgc-od-green) 65%, var(--app-page-content));
   --sync-warning: color-mix(in srgb, var(--tgc-od-orange) 65%, var(--app-page-content));
   --sync-error: color-mix(in srgb, var(--tgc-od-red) 75%, var(--app-page-content));

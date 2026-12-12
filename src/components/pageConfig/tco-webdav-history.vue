@@ -401,8 +401,8 @@ function pullManual(): void {
 .tco-webdav-history-manual-link {
   min-height: 32px;
   padding: 4px 8px;
-  border-radius: 4px;
   border: 1px solid var(--common-shadow-2);
+  border-radius: 4px;
   background: var(--box-bg-1);
   color: var(--box-text-2);
   font-size: 12px;
@@ -433,6 +433,7 @@ function pullManual(): void {
 
 .tco-webdav-history-list {
   display: flex;
+  overflow: hidden auto;
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
@@ -441,36 +442,6 @@ function pullManual(): void {
   margin: 0;
   gap: 12px;
   list-style: none;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.tco-webdav-history-card {
-  display: flex;
-  min-width: 0;
-  flex: 0 0 auto;
-  align-items: flex-start;
-  padding: 12px;
-  border: 1px solid var(--common-shadow-2);
-  border-radius: 8px;
-  background: var(--box-bg-1);
-  gap: 12px;
-
-  &:hover {
-    background: var(--box-bg-2);
-
-    .tco-webdav-history-copy,
-    .tco-webdav-history-pull,
-    .tco-webdav-history-current,
-    .tco-webdav-history-data-item {
-      background: var(--box-bg-1);
-    }
-
-    .tco-webdav-history-copy:hover:not(:disabled),
-    .tco-webdav-history-pull:hover:not(:disabled) {
-      background: var(--box-bg-3);
-    }
-  }
 }
 
 .tco-webdav-history-icon {
@@ -582,37 +553,6 @@ function pullManual(): void {
   background: var(--box-bg-2);
 }
 
-.tco-webdav-history-manual {
-  display: flex;
-  min-width: 0;
-  flex-shrink: 0;
-  flex-direction: column;
-  gap: 4px;
-
-  padding: 12px;
-  border: 1px solid var(--common-shadow-2);
-  border-radius: 8px;
-  background: var(--box-bg-1);
-
-  &:hover {
-    background: var(--box-bg-2);
-
-    .tco-webdav-history-manual-submit {
-      background: var(--box-bg-1);
-    }
-
-    .tco-webdav-history-manual-submit:hover:not(:disabled) {
-      background: var(--box-bg-3);
-    }
-  }
-
-  label {
-    color: var(--box-text-4);
-    font-size: 12px;
-    line-height: 16px;
-  }
-}
-
 .tco-webdav-history-manual-controls {
   display: flex;
   min-width: 0;
@@ -621,18 +561,18 @@ function pullManual(): void {
 }
 
 .tco-webdav-history-input {
-  box-sizing: border-box;
   min-width: 0;
   height: 36px;
+  box-sizing: border-box;
   flex: 1;
   padding: 8px;
   border: 1px solid var(--common-shadow-2);
   border-radius: 4px;
-  outline: 0;
   background: var(--app-page-bg);
   color: var(--box-text-2);
   font: inherit;
   font-size: 12px;
+  outline: 0;
 
   &:focus-visible {
     border-color: var(--tgc-od-orange);
@@ -654,6 +594,64 @@ function pullManual(): void {
 
   &:hover:not(:disabled) {
     background: var(--box-bg-3);
+  }
+}
+
+.tco-webdav-history-card {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  gap: 12px;
+
+  &:hover {
+    background: var(--box-bg-2);
+
+    .tco-webdav-history-copy,
+    .tco-webdav-history-pull,
+    .tco-webdav-history-current,
+    .tco-webdav-history-data-item {
+      background: var(--box-bg-1);
+    }
+
+    .tco-webdav-history-copy:hover:not(:disabled),
+    .tco-webdav-history-pull:hover:not(:disabled) {
+      background: var(--box-bg-3);
+    }
+  }
+}
+
+.tco-webdav-history-manual {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 12px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  gap: 4px;
+
+  &:hover {
+    background: var(--box-bg-2);
+
+    .tco-webdav-history-manual-submit {
+      background: var(--box-bg-1);
+    }
+
+    .tco-webdav-history-manual-submit:hover:not(:disabled) {
+      background: var(--box-bg-3);
+    }
+  }
+
+  label {
+    color: var(--box-text-4);
+    font-size: 12px;
+    line-height: 16px;
   }
 }
 </style>

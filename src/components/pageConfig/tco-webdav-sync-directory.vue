@@ -66,10 +66,6 @@ const {
   gap: 16px;
 }
 
-.sync-directory-step > .sync-fields {
-  flex-shrink: 0;
-}
-
 .sync-fields {
   display: grid;
   align-items: start;
@@ -82,6 +78,10 @@ const {
     line-height: 20px;
     padding-block-start: 10px;
   }
+}
+
+.sync-directory-step > .sync-fields {
+  flex-shrink: 0;
 }
 
 .sync-directory-input {

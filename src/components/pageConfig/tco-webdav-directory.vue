@@ -231,10 +231,6 @@ function refreshDirectory(): void {
   color: var(--box-text-2);
   cursor: pointer;
 
-  &:hover:not(:disabled) {
-    background: var(--box-bg-2);
-  }
-
   &:focus-visible {
     outline: 2px solid var(--tgc-od-orange);
     outline-offset: 0;
@@ -243,6 +239,10 @@ function refreshDirectory(): void {
   &:disabled {
     cursor: default;
     opacity: 0.6;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--box-bg-2);
   }
 }
 
