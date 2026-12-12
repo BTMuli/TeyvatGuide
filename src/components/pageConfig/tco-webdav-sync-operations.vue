@@ -42,9 +42,12 @@
 
     <div class="sync-transfers">
       <section class="sync-transfer">
-        <v-icon aria-hidden="true" icon="mdi-cloud-download-outline" size="28" />
-        <h3>拉取远程记录</h3>
-        <p>补入本机缺失的记录，冲突保留本机版本。</p>
+        <div class="sync-transfer-heading">
+          <v-icon aria-hidden="true" icon="mdi-cloud-download-outline" size="28" />
+          <h3>拉取远程记录</h3>
+        </div>
+        <p v-if="directoryScan?.canPull">补入本机缺失的记录，冲突保留本机版本。</p>
+        <p v-else class="sync-unavailable">没有可拉取的当前快照</p>
         <div class="sync-transfer-actions">
           <v-btn
             :disabled="!canPullLatestRecords"
@@ -64,12 +67,14 @@
             自定义拉取
           </v-btn>
         </div>
-        <span v-if="!directoryScan?.canPull" class="sync-unavailable">没有可拉取的当前快照</span>
       </section>
       <section class="sync-transfer">
-        <v-icon aria-hidden="true" icon="mdi-cloud-upload-outline" size="28" />
-        <h3>上传本机记录</h3>
-        <p>将本机祈愿与高难记录保存为远程快照。</p>
+        <div class="sync-transfer-heading">
+          <v-icon aria-hidden="true" icon="mdi-cloud-upload-outline" size="28" />
+          <h3>上传本机记录</h3>
+        </div>
+        <p v-if="directoryScan?.publishExpectation">将本机祈愿与高难记录保存为远程快照。</p>
+        <p v-else class="sync-unavailable">当前目录暂不能安全上传</p>
         <v-btn
           :disabled="!canPublishRecords"
           :loading="busyOperation === 'publish'"
@@ -79,9 +84,6 @@
         >
           上传记录
         </v-btn>
-        <span v-if="!directoryScan?.publishExpectation" class="sync-unavailable">
-          当前目录暂不能安全上传
-        </span>
       </section>
     </div>
 
@@ -218,29 +220,21 @@ const {
 }
 
 .sync-transfers {
-  display: grid;
+  display: flex;
   flex: 1;
   gap: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .sync-transfer {
-  display: grid;
+  display: flex;
   min-width: 0;
-  align-content: start;
-  align-items: start;
+  flex: 1;
+  flex-direction: column;
   padding: 16px;
   border-radius: 8px;
   background: var(--box-bg-1);
   color: var(--box-text-2);
-  gap: 8px 12px;
-  grid-template-columns: 28px minmax(0, 1fr);
-  grid-template-rows: auto minmax(40px, 1fr) auto;
-
-  > .v-icon {
-    color: var(--box-text-4);
-    grid-row: 1 / 3;
-  }
+  gap: 8px;
 
   h3,
   p {
@@ -255,15 +249,13 @@ const {
   }
 
   p {
-    min-height: 40px;
     font-size: 12px;
-    grid-column: 2;
     line-height: 20px;
+    padding-inline-start: 40px;
   }
 
-  > .v-btn,
-  > span {
-    grid-column: 1 / -1;
+  > .v-btn {
+    margin-block-start: auto;
   }
 
   :deep(.v-btn--variant-flat) {
@@ -271,18 +263,25 @@ const {
   }
 }
 
+.sync-transfer-heading {
+  display: flex;
+  align-items: center;
+  color: var(--box-text-4);
+  gap: 12px;
+}
+
 .sync-transfer-actions {
-  display: grid;
+  display: flex;
   gap: 8px;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: auto;
+
+  > .v-btn {
+    flex: 1;
+  }
 }
 
 .sync-unavailable {
-  margin: 0;
   color: var(--box-text-4);
-  font-size: 12px;
-  line-height: 20px;
 }
 
 .sync-result {
@@ -299,11 +298,7 @@ const {
 
 @media (width <= 600px) {
   .sync-transfers {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sync-transfer p {
-    min-height: 0;
+    flex-direction: column;
   }
 }
 </style>
