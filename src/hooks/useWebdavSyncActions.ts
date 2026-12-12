@@ -38,6 +38,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     browseError,
     confirmedAddress,
     historyId,
+    setView,
     historyView,
     resultView,
     historyPage,
@@ -82,21 +83,15 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
   /**
    * 清理当前发布/拉取结果。
    * @since Beta v0.14.2
-   * @param operation - 保留的操作结果类型
    */
-  function resetResult(operation?: SyncOperation): void {
-    if (operation !== "pull") {
-      publishText.value = "";
-      publication.value = null;
-      confirmationPending.value = false;
-    }
-    if (operation !== "publish") {
-      resultView.value = false;
-      conflictView.value = false;
-      conflictDecisions.value = {};
-      pullStats.value = null;
-      pullError.value = "";
-    }
+  function resetResult(): void {
+    publishText.value = "";
+    publication.value = null;
+    confirmationPending.value = false;
+    conflictDecisions.value = {};
+    pullStats.value = null;
+    pullError.value = "";
+    if (resultView.value) setView("operations");
   }
 
   /**
@@ -197,7 +192,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     if (!state.canContinue.value) return;
     if (!(await verifyConnection("continue")) || !state.canContinue.value) return;
     if (!pendingCredentialSave.value) {
-      step.value = 2;
+      setView("directory");
       const saved = credentialStatus.value?.saved;
       if (
         getDirectoryConnection(directory.value) === null &&
@@ -221,7 +216,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
             if (getDirectoryConnection(candidate) === null) throw new Error("legacy-path");
             directory.value = candidate;
           } catch {
-            step.value = 1;
+            setView("connection");
             showSnackbar.warn("旧版保存的地址无法安全转换，请重新输入密码后继续。");
             return;
           }
@@ -238,7 +233,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       const saved = await saveCredential(connection, panelAtStart, endpointAtStart);
       if (saved && isCurrentEndpoint(panelAtStart, endpointAtStart)) {
         tryPersistEndpoint();
-        step.value = 2;
+        setView("directory");
       }
     } finally {
       busyOperation.value = null;
@@ -252,9 +247,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    */
   function goBackStep(): void {
     if (state.busy.value) return;
-    resultView.value = false;
-    historyView.value = false;
-    step.value = step.value === 3 ? 2 : 1;
+    setView(step.value === 3 ? "directory" : "connection");
   }
 
   /**
@@ -262,14 +255,12 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    * @since Beta v0.14.2
    */
   function invalidateDirectoryScan(): void {
-    resultView.value = false;
-    historyView.value = false;
     historyPage.value = 1;
     historySummaryCache.value = {};
     historyMetadataError.value = "";
     directoryScan.value = null;
     confirmedAddress.value = "";
-    if (step.value === 3) step.value = 2;
+    if (step.value === 3) setView("directory");
   }
 
   /**
@@ -317,8 +308,20 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    * @since Beta v0.14.2
    */
   function openConflictView(): void {
-    if (state.busy.value) return;
-    conflictView.value = true;
+    if (state.busy.value || !resultView.value) return;
+    setView("conflicts");
+  }
+
+  /** 从历史快照页返回同步操作页。 @since Beta v0.14.2 */
+  function closeHistoryView(): void {
+    if (state.busy.value || !historyView.value) return;
+    setView("operations");
+  }
+
+  /** 从操作页打开最近一次拉取结果。 @since Beta v0.14.2 */
+  function showResultView(): void {
+    if (state.busy.value || step.value !== 3 || pullStats.value === null) return;
+    setView("result");
   }
 
   /**
@@ -326,9 +329,8 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    * @since Beta v0.14.2
    */
   function returnFromResult(): void {
-    if (state.busy.value) return;
-    if (conflictView.value) conflictView.value = false;
-    else resultView.value = false;
+    if (state.busy.value || !resultView.value) return;
+    setView(conflictView.value ? "result" : "operations");
   }
 
   /**
@@ -372,8 +374,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    */
   async function openHistoryView(): Promise<void> {
     if (state.busy.value || !canUseConnection.value) return;
-    resultView.value = false;
-    historyView.value = true;
+    setView("history");
     historyPage.value = 1;
     await loadHistorySummaries();
   }
@@ -453,7 +454,6 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     if (state.busy.value || snapshotId.trim() === "") return;
     historyId.value = snapshotId.trim();
     await sync("pull", "history");
-    if (pullStats.value !== null) historyView.value = false;
   }
 
   /**
@@ -479,7 +479,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       directoryScan.value = result;
       confirmedAddress.value = connection.address;
       tryPersistEndpoint();
-      step.value = 3;
+      setView("operations");
     } catch (error) {
       if (isCurrentEndpoint(panelAtStart, endpointAtStart))
         showSnackbar.error(
@@ -606,7 +606,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         cancelLabel: "取消",
       });
       if (!confirmed || !isCurrent()) return;
-      persistEndpoint();
+      tryPersistEndpoint();
       await TGSqlite.getDB();
       if (!isCurrent()) return;
       const result = await invokeWithCredentialSession<TGApp.App.RecordSync.ImportStats>(
@@ -620,12 +620,11 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       if (isCurrent()) {
         pullError.value = "";
         pullStats.value = result;
-        conflictView.value = false;
-        resultView.value = true;
+        setView("result");
       }
     } catch (error) {
       if (!isCurrent()) return;
-      resetResult("pull");
+      resetResult();
       const failure = describeWebdavFailure(error, "采用失败，请检查 WebDAV 配置、网络和数据。");
       pullError.value = failure.includes("请重新拉取")
         ? failure
@@ -652,7 +651,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     }
     const connection = getSyncConnection();
     if (!connection) {
-      resetResult(operation);
+      resetResult();
       return;
     }
 
@@ -677,7 +676,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         if (!confirmed || !isCurrent()) return;
       }
 
-      resetResult(operation);
+      resetResult();
       tryPersistEndpoint();
       await TGSqlite.getDB();
       if (!isCurrent()) return;
@@ -722,8 +721,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         );
         if (isCurrent()) {
           pullStats.value = stats;
-          historyView.value = false;
-          resultView.value = true;
+          setView("result");
         }
       }
     } catch (error) {
@@ -765,6 +763,8 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     invalidateDirectoryScan,
     browseDirectory,
     openConflictView,
+    closeHistoryView,
+    showResultView,
     returnFromResult,
     refreshRemoteDirectory,
     openHistoryView,

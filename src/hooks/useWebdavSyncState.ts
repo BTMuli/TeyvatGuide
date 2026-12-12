@@ -23,6 +23,9 @@ export type SyncOperation = TGApp.App.RecordSync.SyncOperation;
 /** 同步向导的步骤编号。 @since Beta v0.14.2 */
 export type SyncStep = TGApp.App.RecordSync.SyncStep;
 
+/** 同步向导当前唯一的视图状态。 @since Beta v0.14.2 */
+type SyncView = "connection" | "directory" | "operations" | "history" | "result" | "conflicts";
+
 /** 同步向导当前进行中的操作。 @since Beta v0.14.2 */
 export type SyncBusyOperation = TGApp.App.RecordSync.SyncBusyOperation;
 
@@ -97,15 +100,22 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   const browseError = ref<string>("");
   const confirmedAddress = ref<string>("");
   const historyId = ref<string>("");
-  const historyView = ref<boolean>(false);
-  const resultView = ref<boolean>(false);
+  const viewState = ref<SyncView>("connection");
+  const historyView = computed<boolean>(() => viewState.value === "history");
+  const resultView = computed<boolean>(
+    () => viewState.value === "result" || viewState.value === "conflicts",
+  );
   const historyPage = ref<number>(1);
   const historyMetadataError = ref<string>("");
   const historySummaryCache = shallowRef<Record<string, TGApp.App.RecordSync.SnapshotSummary>>({});
   const pullSource = ref<"latest" | "history">("latest");
   const connectionTestState = ref<"idle" | "success" | "error">("idle");
   const unsafeHttp = ref<boolean>(false);
-  const step = ref<SyncStep>(1);
+  const step = computed<SyncStep>(() => {
+    if (viewState.value === "connection") return 1;
+    if (viewState.value === "directory") return 2;
+    return 3;
+  });
   const busyOperation = ref<SyncBusyOperation | null>(null);
   const credentialStatus = shallowRef<SyncCredentialStatus | null | undefined>(undefined);
   const credentialSession = ref<string | null>(null);
@@ -116,13 +126,18 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   const pullError = ref<string>("");
   const pullStats = shallowRef<TGApp.App.RecordSync.ImportStats | null>(null);
   const selectedAdoptionTypes = ref<Array<TGApp.App.RecordSync.ConflictChallengeTable>>([]);
-  const conflictView = ref<boolean>(false);
+  const conflictView = computed<boolean>(() => viewState.value === "conflicts");
   const conflictDecisions = ref<Record<string, TGApp.App.RecordSync.ConflictDecision>>({});
   const panelVersion = ref<number>(0);
   const endpointVersion = ref<number>(0);
   const credentialSessionVersion = ref<number>(0);
   const historyVersion = ref<number>(0);
   const latestStatusRequest = ref<number>(0);
+
+  /** 切换向导视图，所有步骤和结果视图均由此状态派生。 @since Beta v0.14.2 */
+  function setView(next: SyncView): void {
+    viewState.value = next;
+  }
 
   const scanTitle = computed<string>(() => {
     switch (directoryScan.value?.kind) {
@@ -515,6 +530,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     scanTone,
     scanIcon,
     historyId,
+    setView,
     historyView,
     resultView,
     historyPage,

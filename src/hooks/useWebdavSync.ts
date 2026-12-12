@@ -66,7 +66,7 @@ function registerWatchers(context: WebdavSyncContext): void {
     pullStats,
     selectedAdoptionTypes,
     conflictDecisions,
-    step,
+    setView,
     pendingCredentialSave,
     directoryListing,
     browseError,
@@ -105,7 +105,7 @@ function registerWatchers(context: WebdavSyncContext): void {
         panelVersion.value += 1;
       });
       if (isVisible) {
-        step.value = 1;
+        setView("connection");
         void refreshCredentialStatus();
         return;
       }
@@ -164,7 +164,7 @@ function registerWatchers(context: WebdavSyncContext): void {
     historyId,
     () => {
       historyVersion.value += 1;
-      resetResult("pull");
+      resetResult();
     },
     { flush: "sync" },
   );

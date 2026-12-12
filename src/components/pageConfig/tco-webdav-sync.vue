@@ -58,7 +58,7 @@
               size="32"
               type="button"
               variant="tonal"
-              @click="historyView = false"
+              @click="closeHistoryView"
             />
             <h3>历史快照</h3>
             <v-btn
@@ -194,7 +194,7 @@
           :disabled="busy"
           type="button"
           variant="text"
-          @click="resultView = true"
+          @click="showResultView"
         >
           查看拉取结果
         </v-btn>
@@ -263,6 +263,8 @@ const {
   goBackStep,
   goToDirectoryStep,
   confirmDirectory,
+  closeHistoryView,
+  showResultView,
   checkPublish,
   copySnapshotId,
   adoptConflicts,
