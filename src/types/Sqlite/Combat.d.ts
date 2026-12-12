@@ -52,13 +52,19 @@ declare namespace TGApp.Sqlite.Combat {
   };
 
   /**
+   * 本机剧诗轮次助益；普通卡片沿用上游必填描述，助益保留存储层扩展字段。
+   * @since Beta v0.14.2
+   */
+  type RoundBuff = Buff | Exclude<TGApp.Game.Combat.RoundBuff, TGApp.Game.Combat.Buff>;
+
+  /**
    * 本机剧诗单幕；历史记录可能缺少完成日期和月谕字段。
    * @since Beta v0.14.2
    */
   type Round = {
     avatars: Array<TGApp.Game.Combat.Avatar>;
     choice_cards: Array<Card>;
-    buffs: Array<Buff | Card>;
+    buffs: Array<RoundBuff>;
     is_get_medal: boolean;
     round_id: number;
     finish_time: string;
