@@ -1,6 +1,6 @@
 /**
  * 幻想真境剧诗类型定义
- * @since Beta v0.14.2
+ * @since Beta v0.9.9
  */
 
 declare namespace TGApp.Game.Combat {
@@ -111,7 +111,7 @@ declare namespace TGApp.Game.Combat {
 
   /**
    * 角色简要信息
-   * @since Beta v0.14.2
+   * @since Beta v0.6.3
    */
   type AvatarMini = {
     /** 角色 ID */
@@ -157,7 +157,7 @@ declare namespace TGApp.Game.Combat {
 
   /**
    * 卡片
-   * @since Beta v0.14.2
+   * @since Beta v0.6.3
    */
   type Card = {
     /** 图标 */
@@ -174,7 +174,7 @@ declare namespace TGApp.Game.Combat {
 
   /**
    * 状态
-   * @since Beta v0.14.2
+   * @since Beta v0.9.9
    */
   type Stat = {
     /** 难度等级 */
