@@ -39,7 +39,6 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     pendingCredentialSave,
     directoryListing,
     directoryScan,
-    browsePath,
     browseError,
     confirmedAddress,
     historyId,
@@ -283,7 +282,6 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     }
     // 列目录失败时仍允许手动检查，但不能把上一个目录当作本次选择。
     directory.value = path;
-    browsePath.value = path.trim().replace(/^\/+|\/+$/g, "");
     const panelAtStart = panelVersion.value;
     const endpointAtStart = endpointVersion.value;
     busyOperation.value = "browse";

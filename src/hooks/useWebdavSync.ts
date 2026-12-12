@@ -143,6 +143,8 @@ function registerWatchers(context: WebdavSyncContext): void {
     context.directory,
     () => {
       endpointVersion.value += 1;
+      directoryListing.value = null;
+      browseError.value = "";
       resetResult();
       invalidateDirectoryScan();
       // 编辑目录时保留当前向导中的手输密码。

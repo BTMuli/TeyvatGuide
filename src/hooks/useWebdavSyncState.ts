@@ -96,7 +96,6 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   const pendingCredentialSave = ref<boolean>(false);
   const directoryListing = shallowRef<SyncDirectoryListing | null>(null);
   const directoryScan = shallowRef<SyncDirectoryScan | null>(null);
-  const browsePath = ref<string>("");
   const browseError = ref<string>("");
   const confirmedAddress = ref<string>("");
   const historyId = ref<string>("");
@@ -528,7 +527,6 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     pendingCredentialSave,
     directoryListing,
     directoryScan,
-    browsePath,
     browseError,
     confirmedAddress,
     scanTitle,

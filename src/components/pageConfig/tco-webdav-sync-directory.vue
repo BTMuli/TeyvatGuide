@@ -31,7 +31,7 @@
       class="sync-directory-browser"
       :busy
       :loading="busyOperation === 'browse'"
-      :path="browsePath"
+      :path="directory.trim()"
       :directories="directoryListing?.directories ?? null"
       :error="browseError"
       @browse="browseDirectory"
@@ -50,7 +50,6 @@ const {
   busy,
   directoryError,
   busyOperation,
-  browsePath,
   directoryListing,
   browseError,
   browseDirectory,
