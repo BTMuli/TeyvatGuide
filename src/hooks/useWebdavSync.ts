@@ -63,6 +63,7 @@ function registerWatchers(context: WebdavSyncContext): void {
     password,
     unsafeHttp,
     connectionTestState,
+    pullError,
     pullStats,
     selectedAdoptionTypes,
     conflictDecisions,
@@ -164,7 +165,9 @@ function registerWatchers(context: WebdavSyncContext): void {
     historyId,
     () => {
       historyVersion.value += 1;
-      resetResult();
+      // 编辑历史 ID 只使拉取结果失效，保留待核对的上传快照。
+      pullStats.value = null;
+      pullError.value = "";
     },
     { flush: "sync" },
   );
