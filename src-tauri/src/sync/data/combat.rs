@@ -3,7 +3,8 @@
 
 use super::MAX_ARRAY;
 use super::value::{
-  array, digits, marked_game_text, number, numbers, object, optional_field, safe_image, safe_text,
+  array, digits, integer_number, marked_game_text, number, numbers, object, optional_field,
+  safe_image, safe_text,
 };
 use chrono::{DateTime, Datelike, Utc};
 use serde_json::Value;
@@ -38,14 +39,13 @@ pub(super) fn combat_stat(value: &Value) -> bool {
   ) else {
     return false;
   };
-  let difficulty_valid = number(&o["difficulty_id"], 5);
-  let tarot_valid = match o["difficulty_id"].as_i64() {
+  let difficulty = integer_number(&o["difficulty_id"], 5);
+  let tarot_valid = match difficulty {
     Some(5) => o.get("tarot_finished_cnt").is_some_and(|value| number(value, 1_000_000)),
     Some(0..=4) => optional_field(o.get("tarot_finished_cnt"), |value| number(value, 1_000_000)),
     _ => false,
   };
-  difficulty_valid
-    && numbers(o, &["max_round_id", "heraldry", "medal_num"], 1_000_000)
+  numbers(o, &["max_round_id", "heraldry", "medal_num"], 1_000_000)
     && tarot_valid
     && OPTIONAL_COMBAT_STATS.iter().all(|key| optional_field(o.get(*key), |v| number(v, 1_000_000)))
     && array(&o["get_medal_round_list"], |v| number(v, 1))
@@ -270,7 +270,7 @@ pub(super) fn combat_detail(value: &Value) -> bool {
   ) else {
     return false;
   };
-  let difficulty = o["detail_stat"].get("difficulty_id").and_then(Value::as_i64);
+  let difficulty = o["detail_stat"].get("difficulty_id").and_then(|value| integer_number(value, 5));
   array(&o["rounds_data"], |round| combat_round_for_difficulty(round, difficulty))
     && combat_stat(&o["detail_stat"])
     && o["lineup_link"].as_str() == Some("")

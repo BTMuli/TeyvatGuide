@@ -102,6 +102,22 @@ fn compatible_challenge_period_shift(
     && start_shift == other_end - end
 }
 
+/// 两行都来自已校验的快照，不再执行本机数据库旧值迁移。
+/// @since Beta v0.14.2
+pub(super) fn same_snapshot_row(
+  table: &Table,
+  left: &Map<String, Value>,
+  right: &Map<String, Value>,
+) -> bool {
+  let shifted = table.name == "HardChallenge" && compatible_challenge_period_shift(left, right);
+  let mut cache = BTreeMap::new();
+  table.columns.iter().all(|column| {
+    column.name == "updated"
+      || (shifted && matches!(column.name, "startTime" | "endTime"))
+      || same_projected_field(table, column, &left[column.name], &right[column.name], &mut cache)
+  })
+}
+
 /// 同一比较结果用于判定和解释冲突；只有无业务差异的危战才忽略期次时钟平移。
 /// @since Beta v0.14.2
 pub(super) fn business_differences(

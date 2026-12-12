@@ -29,8 +29,15 @@ pub(super) fn object<'a>(
 /// 检查数字为指定范围内的安全整数。
 /// @since Beta v0.14.2
 pub(super) fn number(value: &Value, max: i64) -> bool {
+  integer_number(value, max).is_some()
+}
+
+/// 读取按客户端数字语义校验的非负整数，兼容整数的浮点表示。
+/// @since Beta v0.14.2
+pub(super) fn integer_number(value: &Value, max: i64) -> Option<i64> {
   let max = max.min(MAX_SAFE_INTEGER) as f64;
-  value.as_f64().is_some_and(|n| n.fract() == 0.0 && (0.0..=max).contains(&n))
+  let n = value.as_f64()?;
+  (n.fract() == 0.0 && (0.0..=max).contains(&n)).then_some(n as i64)
 }
 
 /// 检查非空 ASCII 十进制标识符，不进行数值转换。

@@ -1379,6 +1379,87 @@ fn challenge_period_wall_clock_shift_is_identical_without_rewriting() {
   });
 }
 
+/// 发布去重与拉取比较共用数字、旧空值、外链和危战期次等价规则，真实键或成绩变化仍不等价。
+/// @since Beta v0.14.2
+#[test]
+fn fingerprints_follow_business_equivalence_without_merging_keys_or_scores() {
+  let mut numeric = challenge_period("2026-01-02 07:00:00", "2026-01-16 07:00:00");
+  let mut numeric_single = parse_nested(&numeric["single"]).unwrap();
+  numeric_single["best"]["second"] = json!(12.0);
+  numeric["single"] = json!(numeric_single.to_string());
+  let base = challenge_period("2026-01-02 07:00:00", "2026-01-16 07:00:00");
+  let shifted = challenge_period("2026-01-01 15:00:00", "2026-01-15 15:00:00");
+  let base_fingerprint =
+    validate_snapshot_fingerprint(&snapshot(vec![], vec![], vec![], vec![base])).unwrap();
+  assert!(base_fingerprint.matches(
+    &validate_snapshot_fingerprint(&snapshot(vec![], vec![], vec![], vec![numeric])).unwrap()
+  ));
+  assert!(base_fingerprint.matches(
+    &validate_snapshot_fingerprint(&snapshot(vec![], vec![], vec![], vec![shifted])).unwrap()
+  ));
+
+  let mut score_changed = challenge_period("2026-01-01 15:00:00", "2026-01-15 15:00:00");
+  let mut changed_single = parse_nested(&score_changed["single"]).unwrap();
+  changed_single["best"]["second"] = json!(13);
+  score_changed["single"] = json!(changed_single.to_string());
+  assert!(!base_fingerprint.matches(
+    &validate_snapshot_fingerprint(&snapshot(vec![], vec![], vec![], vec![score_changed])).unwrap()
+  ));
+
+  let mut different_key = challenge_period("2026-01-01 15:00:00", "2026-01-15 15:00:00");
+  different_key["id"] = json!(43);
+  assert!(!base_fingerprint.matches(
+    &validate_snapshot_fingerprint(&snapshot(vec![], vec![], vec![], vec![different_key])).unwrap()
+  ));
+
+  let wishes = vec![gacha("100", "123456789", "无锋剑"), gacha("200", "123456789", "无锋剑")];
+  let mut reordered = wishes.clone();
+  reordered.reverse();
+  reordered[0]["updated"] = json!("2026-02-01 12:00:00");
+  assert!(
+    validate_snapshot_fingerprint(&snapshot(wishes, vec![], vec![], vec![])).unwrap().matches(
+      &validate_snapshot_fingerprint(&snapshot(reordered, vec![], vec![], vec![])).unwrap()
+    )
+  );
+
+  let missing_name = snapshot(vec![gacha("100", "123456789", "")], vec![], vec![], vec![]);
+  let legacy_name = snapshot(vec![gacha("100", "123456789", "undefined")], vec![], vec![], vec![]);
+  assert!(
+    validate_snapshot_fingerprint(&missing_name)
+      .unwrap()
+      .matches(&validate_snapshot_fingerprint(&legacy_name).unwrap())
+  );
+
+  let mut empty_skip = abyss("123456789", 1);
+  empty_skip["skippedFloor"] = json!("");
+  let null_skip = snapshot(vec![], vec![abyss("123456789", 1)], vec![], vec![]);
+  let empty_skip = snapshot(vec![], vec![empty_skip], vec![], vec![]);
+  assert!(
+    validate_snapshot_fingerprint(&null_skip)
+      .unwrap()
+      .matches(&validate_snapshot_fingerprint(&empty_skip).unwrap())
+  );
+
+  let mut external = combat("123456789", 1);
+  let mut external_detail = parse_nested(&external["detail"]).unwrap();
+  external_detail["lineup_link"] = json!("https://example.invalid/private");
+  external["detail"] = json!(external_detail.to_string());
+  normalize_export_record(&TABLES[2], external.as_object_mut().unwrap()).unwrap();
+  assert!(
+    validate_snapshot_fingerprint(&snapshot(vec![], vec![], vec![external], vec![]))
+      .unwrap()
+      .matches(
+        &validate_snapshot_fingerprint(&snapshot(
+          vec![],
+          vec![],
+          vec![combat("123456789", 1)],
+          vec![],
+        ))
+        .unwrap()
+      )
+  );
+}
+
 /// 不同长度、不可信的平移和真实战绩差异仍报冲突。
 /// @since Beta v0.14.2
 #[test]
@@ -3553,6 +3634,12 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   tarot_stat["difficulty_id"] = json!(5);
   tarot_stat.as_object_mut().unwrap().remove("tarot_finished_cnt");
   assert!(!combat_stat(&tarot_stat));
+  let mut integer_float_stat = stat();
+  integer_float_stat["difficulty_id"] = json!(1.0);
+  assert!(combat_stat(&integer_float_stat));
+  let mut integer_float_detail = parse_nested(&combat("123456789", 2)["detail"]).unwrap();
+  integer_float_detail["detail_stat"]["difficulty_id"] = json!(1.0);
+  assert!(combat_detail(&integer_float_detail));
   let mut missing_tarot_round = combat("123456789", 2);
   let mut detail = parse_nested(&missing_tarot_round["detail"]).unwrap();
   detail["detail_stat"]["difficulty_id"] = json!(5);
