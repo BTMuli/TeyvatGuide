@@ -241,17 +241,21 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   const serverAddressError = computed<string>(() => {
     const value = serverAddress.value.trim();
     if (value === "") return "";
-    return parseBaseAddress(value) === null ? "请输入不含账号、查询或片段的 HTTP(S) 地址。" : "";
+    return parseBaseAddress(serverAddress.value) === null
+      ? "请输入不含账号、查询或片段的 HTTP(S) 地址。"
+      : "";
   });
   const usernameError = computed<string>(() => {
     const value = username.value.trim();
     if (value === "") return "";
-    return isValidUsername(value) ? "" : "用户名不能包含冒号或控制字符。";
+    return isValidUsername(value)
+      ? ""
+      : "用户名不能包含冒号或控制字符，且不超过 1024 个 UTF-8 字节。";
   });
   const directoryError = computed<string>(() => {
     const value = directory.value.trim();
     if (value === "") return "";
-    return parseDirectory(value) === null ? "目录不能包含 ..、空段、查询或片段。" : "";
+    return parseDirectory(directory.value) === null ? "请检查目录中的空段、特殊字符或编码。" : "";
   });
   const canUseEndpoint = computed<boolean>(
     () =>

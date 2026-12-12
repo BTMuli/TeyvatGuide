@@ -5,7 +5,7 @@
 
 import showSnackbar from "@comp/func/snackbar.js";
 import { invoke } from "@tauri-apps/api/core";
-import { describeWebdavFailure } from "@utils/sync/webdav.js";
+import { describeWebdavFailure, webdavErrorCode } from "@utils/sync/webdav.js";
 import { onBeforeUnmount } from "vue";
 
 import type { SyncConnection, SyncConnectionArgs, WebdavSyncState } from "./useWebdavSyncState.js";
@@ -116,8 +116,7 @@ export function createWebdavSyncCredentials(state: WebdavSyncState) {
       });
     } catch (error) {
       if (
-        typeof error === "string" &&
-        error.startsWith("WEBDAV_CREDENTIAL_SESSION") &&
+        webdavErrorCode(error) === "WEBDAV_CREDENTIAL_SESSION" &&
         isCurrentEndpoint(panelAtStart, endpointAtStart)
       ) {
         closeCredentialSession();

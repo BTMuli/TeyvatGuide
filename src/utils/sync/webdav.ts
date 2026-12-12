@@ -3,6 +3,20 @@
  * @since Beta v0.14.2
  */
 
+const utf8 = new TextEncoder();
+
+/** 路径段必须能原样往返 URL 编码，规则与 WebDAV 目录解析一致。 @since Beta v0.14.2 */
+function validPathSegment(segment: string): boolean {
+  return (
+    segment !== "" &&
+    segment !== "." &&
+    segment !== ".." &&
+    !/[/\\;]/.test(segment) &&
+    !/%[0-9a-f]{2}/i.test(segment) &&
+    !/[\p{Cc}\p{Cs}]/u.test(segment)
+  );
+}
+
 /**
  * 校验 WebDAV 地址，拒绝账号、查询、片段和非 HTTP(S) 协议。
  * @since Beta v0.14.2
@@ -11,7 +25,18 @@
  */
 export function parseBaseAddress(value: string): URL | null {
   const text = value.trim();
-  if (text === "" || text.length > 4096 || text.includes("?") || text.includes("#")) return null;
+  const authority = /^https?:\/\/([^/]+)/i.exec(text)?.[1];
+  if (
+    !authority ||
+    authority.includes("@") ||
+    text.includes("\\") ||
+    text.includes("?") ||
+    text.includes("#") ||
+    hasControlChars(value) ||
+    /\p{Cs}/u.test(text) ||
+    utf8.encode(text).length > 4096
+  )
+    return null;
   try {
     const url = new URL(text);
     if (
@@ -20,7 +45,8 @@ export function parseBaseAddress(value: string): URL | null {
       url.username !== "" ||
       url.password !== "" ||
       url.search !== "" ||
-      url.hash !== ""
+      url.hash !== "" ||
+      !validBasePath(text)
     ) {
       return null;
     }
@@ -38,22 +64,15 @@ export function parseBaseAddress(value: string): URL | null {
  */
 export function parseDirectory(value: string): Array<string> | null {
   const text = value.trim();
+  if (hasControlChars(value)) return null;
   if (text === "") return [];
-  if (
-    text.length > 2048 ||
-    text.includes("\\") ||
-    text.includes("?") ||
-    text.includes("#") ||
-    hasControlChars(text)
-  ) {
+  if (text.length > 2048 || text.includes("\\") || text.includes("?") || text.includes("#")) {
     return null;
   }
   const trimmed = text.replace(/^\/+|\/+$/g, "");
   if (trimmed === "") return [];
   const segments = trimmed.split("/");
-  return segments.some((segment) => segment === "" || segment === "." || segment === "..")
-    ? null
-    : segments;
+  return segments.every(validPathSegment) ? segments : null;
 }
 
 /**
@@ -78,7 +97,11 @@ export function hasControlChars(value: string): boolean {
  */
 export function isValidUsername(value: string): boolean {
   return (
-    value.length > 0 && value.length <= 1024 && !value.includes(":") && !hasControlChars(value)
+    value.length > 0 &&
+    utf8.encode(value).length <= 1024 &&
+    !value.includes(":") &&
+    !hasControlChars(value) &&
+    !/\p{Cs}/u.test(value)
   );
 }
 
@@ -95,11 +118,9 @@ export function isAddressInScope(root: string, target: string): boolean {
   if (rootUrl === null || targetUrl === null) return false;
   if (root === target) return true;
   if (rootUrl.origin !== targetUrl.origin) return false;
-  const rootSegments = credentialScopeSegments(root);
-  const targetSegments = credentialScopeSegments(target);
+  const rootSegments = rootUrl.pathname.split("/").filter(Boolean);
+  const targetSegments = targetUrl.pathname.split("/").filter(Boolean);
   return (
-    rootSegments !== null &&
-    targetSegments !== null &&
     rootSegments.length <= targetSegments.length &&
     rootSegments.every((segment, index) => segment === targetSegments[index])
   );
@@ -117,7 +138,7 @@ export function composeWebdavEndpoint(
   path: string,
 ): { address: string; protocol: "http:" | "https:" } | null {
   const baseText = address.trim();
-  const base = parseBaseAddress(baseText);
+  const base = parseBaseAddress(address);
   if (base === null) return null;
   const segments = parseDirectory(path);
   if (segments === null) return null;
@@ -132,6 +153,17 @@ export function composeWebdavEndpoint(
 }
 
 /**
+ * 仅解析同步命令约定的错误码，避免依赖消息文案或匹配相似前缀。
+ * @since Beta v0.14.2
+ * @param error - 命令错误
+ * @returns 已识别的错误码，其他错误返回 null
+ */
+export function webdavErrorCode(error: unknown): string | null {
+  if (typeof error !== "string") return null;
+  return /^((?:WEBDAV|SYNC)_[A-Z0-9_]+)：/.exec(error)?.[1] ?? null;
+}
+
+/**
  * 将同步命令错误转换为用户可读的消息。
  * @since Beta v0.14.2
  * @param error - 命令错误
@@ -142,41 +174,29 @@ export function describeWebdavFailure(
   error: unknown,
   fallback = "同步失败，请检查 WebDAV 配置、网络和数据后重试。",
 ): string {
-  if (typeof error === "string" && (error.startsWith("WEBDAV_") || error.startsWith("SYNC_"))) {
-    const separator = error.indexOf("：");
-    return separator >= 0 ? error.slice(separator + 1) : fallback;
-  }
-  return fallback;
+  const code = webdavErrorCode(error);
+  if (code === null || typeof error !== "string") return fallback;
+  return error.slice(code.length + 1) || fallback;
 }
 
 /**
- * 解析凭据地址的安全路径段。
+ * 在 URL 规范化前检查原始路径，避免越级段或多重编码改变凭据适用范围。
  * @since Beta v0.14.2
- * @param address - 待解析的 WebDAV 地址
- * @returns 安全路径段；地址包含歧义路径时返回 null
+ * @param address - 包含协议和主机名的原始地址
+ * @returns 路径是否由安全的独立路径段组成
  */
-function credentialScopeSegments(address: string): Array<string> | null {
-  if (address.includes("\\")) return null;
-  const rest = address.slice(address.indexOf("://") + 3);
-  const index = rest.indexOf("/");
-  const path = index < 0 ? "/" : rest.slice(index);
-  if (path.includes("//")) return null;
-  const stripped = path.replace(/^\/|\/$/g, "");
-  if (stripped === "") return [];
+function validBasePath(address: string): boolean {
+  const start = address.indexOf("/", address.indexOf("://") + 3);
+  if (start < 0) return true;
+  const path = address.slice(start);
+  if (path === "/") return true;
   try {
-    const segments = stripped.split("/").map((segment) => decodeURIComponent(segment));
-    return segments.some(
-      (segment) =>
-        segment === "" ||
-        segment === "." ||
-        segment === ".." ||
-        /[/\\;]/.test(segment) ||
-        /%[0-9a-f]{2}/i.test(segment) ||
-        hasControlChars(segment),
-    )
-      ? null
-      : new URL(address).pathname.replace(/^\/|\/$/g, "").split("/");
+    return path
+      .slice(1)
+      .replace(/\/$/, "")
+      .split("/")
+      .every((raw) => validPathSegment(decodeURIComponent(raw)));
   } catch {
-    return null;
+    return false;
   }
 }

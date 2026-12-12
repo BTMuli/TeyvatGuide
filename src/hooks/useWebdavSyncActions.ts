@@ -6,7 +6,12 @@
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import TGSqlite from "@Sql/index.js";
-import { describeWebdavFailure, isAddressInScope, parseBaseAddress } from "@utils/sync/webdav.js";
+import {
+  describeWebdavFailure,
+  isAddressInScope,
+  parseBaseAddress,
+  webdavErrorCode,
+} from "@utils/sync/webdav.js";
 
 import { createWebdavSyncCredentials } from "./useWebdavSyncCredentials.js";
 import type {
@@ -643,9 +648,13 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       if (!isCurrent()) return;
       resetResult();
       const failure = describeWebdavFailure(error, "采用失败，请检查 WebDAV 配置、网络和数据。");
-      pullError.value = failure.includes("请重新拉取")
-        ? failure
-        : `${failure} 请重新拉取后再选择并确认采用。`;
+      const code = webdavErrorCode(error);
+      pullError.value =
+        code === "SYNC_CONFLICT_STALE" ||
+        code === "SYNC_SNAPSHOT_CHANGED" ||
+        code === "SYNC_INVALID"
+          ? failure
+          : `${failure} 请重新拉取后再选择并确认采用。`;
     } finally {
       busyOperation.value = null;
     }
@@ -744,8 +753,16 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       }
     } catch (error) {
       if (!isCurrent()) return;
-      if (operation === "publish") publishText.value = describeWebdavFailure(error);
-      else pullError.value = describeWebdavFailure(error);
+      if (operation === "publish") {
+        if (webdavErrorCode(error) === "WEBDAV_DIRECTORY_CHANGED") {
+          invalidateDirectoryScan();
+          showSnackbar.error(describeWebdavFailure(error));
+          return;
+        }
+        publishText.value = describeWebdavFailure(error);
+      } else {
+        pullError.value = describeWebdavFailure(error);
+      }
     } finally {
       busyOperation.value = null;
     }
