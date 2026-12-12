@@ -28,7 +28,7 @@
           "type": "object",
           "properties": {
             "best": {
-              "type": "object",
+              "type": ["object", "null"],
               "properties": {
                 "difficulty": { "type": "number" },
                 "second": { "type": "number" },
@@ -39,13 +39,13 @@
             "challenge": { "type": "array" },
             "has_data": { "type": "boolean" }
           },
-          "required": ["best", "challenge", "has_data"]
+          "required": ["challenge", "has_data"]
         },
         "mp": {
           "type": "object",
           "properties": {
             "best": {
-              "type": "object",
+              "type": ["object", "null"],
               "properties": {
                 "difficulty": { "type": "number" },
                 "second": { "type": "number" },
@@ -56,7 +56,7 @@
             "challenge": { "type": "array" },
             "has_data": { "type": "boolean" }
           },
-          "required": ["best", "challenge", "has_data"]
+          "required": ["challenge", "has_data"]
         },
         "blings": { "type": "array" }
       },

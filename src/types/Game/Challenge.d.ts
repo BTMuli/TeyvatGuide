@@ -1,6 +1,6 @@
 /**
  * 幽境危战
- * @since Beta v0.11.4
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.Game.Challenge {
@@ -135,11 +135,14 @@ declare namespace TGApp.Game.Challenge {
 
   /**
    * 挑战数据
-   * @since Beta v0.11.4
+   * @since Beta v0.14.2
    */
   type Challenge = {
-    /** 最佳数据 */
-    best: ChallengeBest | null;
+    /**
+     * 最佳数据
+     * @remarks 无数据时可能为 null 或缺失
+     */
+    best?: ChallengeBest | null;
     /** 挑战列表 */
     challenge: Array<ChallengeData>;
     /** 是否有数据 */

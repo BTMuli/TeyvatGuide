@@ -18,8 +18,10 @@ Stylelint, and project instructions before editing; treat them as authoritative 
 
 ```vue
 <template>
-  <ResultPanel :userName :normalizedQuery @retry-request="handleRetryRequest" />
-  <input ref="searchInput" v-model="query" />
+  <div class="search-panel">
+    <ResultPanel :userName :normalizedQuery @retry-request="handleRetryRequest" />
+    <input ref="searchInput" v-model="query" />
+  </div>
 </template>
 
 <script lang="ts" setup>
@@ -44,7 +46,8 @@ onMounted(() => searchInput.value?.focus());
 
 <style lang="scss" scoped>
 .search-panel {
-  display: grid;
+  display: flex;
+  flex-direction: column;
 }
 </style>
 ```
