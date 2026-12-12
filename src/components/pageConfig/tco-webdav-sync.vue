@@ -40,12 +40,14 @@
         :summaries="historySummaries"
         :metadataLoading="busyOperation === 'summaries'"
         :metadataError="historyMetadataError"
+        :loadingCountsId
         :page="historyPage"
         :total="directoryScan?.historyIds.length ?? 0"
         :pageSize="historyPageSize"
         @pull="pullHistorySnapshot"
         @page="changeHistoryPage"
-        @retry="loadHistorySummaries(true)"
+        @retry="loadHistorySummaries()"
+        @counts="loadHistorySummaries"
       >
         <template #heading>
           <div class="sync-history-heading">
@@ -75,6 +77,9 @@
           </div>
         </template>
         <template #feedback>
+          <p v-if="!directoryScan?.historyListed" class="sync-result" role="status">
+            无法列出完整历史，可输入快照 ID 拉取。
+          </p>
           <p v-if="pullError" class="sync-result" role="status">{{ pullError }}</p>
         </template>
       </TcoWebdavHistory>
@@ -241,6 +246,7 @@ const {
   pullSource,
   historySummaries,
   historyMetadataError,
+  loadingCountsId,
   historyPage,
   historyPageSize,
   canUseConnection,

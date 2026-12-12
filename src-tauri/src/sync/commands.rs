@@ -394,6 +394,7 @@ async fn snapshot_summaries<R: Runtime>(
   window: WebviewWindow<R>,
   mut connection: Connection,
   snapshot_ids: Vec<String>,
+  include_counts: bool,
 ) -> Result<Vec<SnapshotSummary>, String> {
   if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口读取历史快照概要".into());
@@ -406,6 +407,7 @@ async fn snapshot_summaries<R: Runtime>(
     connection.use_proxy,
     connection.unsafe_http,
     snapshot_ids,
+    include_counts,
   )
   .await
 }

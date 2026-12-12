@@ -106,6 +106,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     () => viewState.value === "result" || viewState.value === "conflicts",
   );
   const historyPage = ref<number>(1);
+  const loadingCountsId = ref<string | null>(null);
   const historyMetadataError = ref<string>("");
   const historySummaryCache = shallowRef<Record<string, TGApp.App.RecordSync.SnapshotSummary>>({});
   const pullSource = ref<"latest" | "history">("latest");
@@ -534,6 +535,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     historyView,
     resultView,
     historyPage,
+    loadingCountsId,
     historyMetadataError,
     historySummaryCache,
     historyPageIds,

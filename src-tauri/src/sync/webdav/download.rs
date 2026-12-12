@@ -3,8 +3,7 @@
 
 use super::super::data::{validate_snapshot_counts, validate_snapshot_for_directory};
 use super::snapshot::{
-  manifest_filename, parse_metadata, parse_snapshot_id, verified_snapshot,
-  verified_snapshot_resource, verify_history_manifest,
+  manifest_filename, parse_metadata, parse_snapshot_id, verified_snapshot, verify_history_manifest,
 };
 use super::transport::{Webdav, create_webdav};
 use super::{
@@ -30,13 +29,16 @@ async fn read_current_metadata(
 
 /// 按指定 ID 优先读取独立清单；仅清单 404 时检查匹配的 current，并保留缺失语义。
 /// @since Beta v0.14.2
-async fn read_snapshot_metadata(webdav: &Webdav, id: Option<Uuid>) -> SyncResult<SnapshotMetadata> {
+async fn read_snapshot_metadata(
+  webdav: &Webdav,
+  id: Option<Uuid>,
+) -> SyncResult<(SnapshotMetadata, Option<String>)> {
   match id {
     Some(id) => match webdav.get(&manifest_filename(id), MAX_METADATA_BYTES).await? {
-      Some(resource) => parse_metadata(&resource.bytes, Some(id)),
-      None => read_current_metadata(webdav, Some(id)).await?.ok_or(HISTORY_NOT_FOUND),
+      Some(resource) => Ok((parse_metadata(&resource.bytes, Some(id))?, resource.last_modified)),
+      None => Ok((read_current_metadata(webdav, Some(id)).await?.ok_or(HISTORY_NOT_FOUND)?, None)),
     },
-    None => read_current_metadata(webdav, None).await?.ok_or(NOT_FOUND),
+    None => Ok((read_current_metadata(webdav, None).await?.ok_or(NOT_FOUND)?, None)),
   }
 }
 
@@ -44,7 +46,7 @@ async fn read_snapshot_metadata(webdav: &Webdav, id: Option<Uuid>) -> SyncResult
 ///
 /// @since Beta v0.14.2
 async fn download_inner(webdav: Webdav, id: Option<Uuid>) -> SyncResult<DownloadedSnapshot> {
-  let metadata = read_snapshot_metadata(&webdav, id).await?;
+  let (metadata, _) = read_snapshot_metadata(&webdav, id).await?;
   let snapshot = verified_snapshot(&webdav, &metadata).await?;
   Ok(DownloadedSnapshot {
     snapshot,
@@ -74,22 +76,27 @@ pub(crate) async fn download_snapshot_with_source(
     .map_err(str::to_string)
 }
 
-/// 读取单个历史 ID 的清单与数据对象，并在同一次校验后生成概要。
+/// 列表只读清单。用户请求统计时才读取快照并校验摘要和四表结构。
 /// @since Beta v0.14.2
 async fn snapshot_summary_inner(
   webdav: &Webdav,
   snapshot_id: &str,
   id: Uuid,
+  include_counts: bool,
 ) -> Result<SnapshotSummary, String> {
-  let metadata = read_snapshot_metadata(webdav, Some(id)).await.map_err(str::to_owned)?;
-  let resource = verified_snapshot_resource(webdav, &metadata).await.map_err(str::to_owned)?;
-  let snapshot = String::from_utf8(resource.bytes).map_err(|_| INTEGRITY.to_owned())?;
-  let counts = validate_snapshot_counts(&snapshot)?;
+  let (metadata, modified_at) =
+    read_snapshot_metadata(webdav, Some(id)).await.map_err(str::to_owned)?;
+  let counts = if include_counts {
+    let snapshot = verified_snapshot(webdav, &metadata).await?;
+    Some(validate_snapshot_counts(&snapshot)?)
+  } else {
+    None
+  };
   Ok(SnapshotSummary {
     snapshot_id: snapshot_id.to_owned(),
-    modified_at: resource.last_modified,
+    modified_at,
     byte_length: Some(metadata.byte_length),
-    counts: Some(counts),
+    counts,
     error: None,
   })
 }
@@ -117,10 +124,11 @@ fn is_snapshot_summary_fatal_error(error: &str) -> bool {
 async fn snapshot_summaries_inner(
   webdav: &Webdav,
   snapshot_ids: &[(String, Uuid)],
+  include_counts: bool,
 ) -> Result<Vec<SnapshotSummary>, String> {
   let mut summaries = Vec::with_capacity(snapshot_ids.len());
   for (snapshot_id, id) in snapshot_ids {
-    let summary = match snapshot_summary_inner(webdav, snapshot_id, *id).await {
+    let summary = match snapshot_summary_inner(webdav, snapshot_id, *id, include_counts).await {
       Ok(summary) => summary,
       Err(error) if is_snapshot_summary_fatal_error(&error) => return Err(error),
       Err(error) => failed_snapshot_summary(snapshot_id, error),
@@ -130,7 +138,7 @@ async fn snapshot_summaries_inner(
   Ok(summaries)
 }
 
-/// 只读返回指定历史快照的服务器修改时间、字节数和四表记录数量。
+/// 只读查询最多四份清单，完整统计每次限一份快照。
 /// @since Beta v0.14.2
 pub(crate) async fn snapshot_summaries(
   address: &str,
@@ -139,8 +147,12 @@ pub(crate) async fn snapshot_summaries(
   use_proxy: bool,
   unsafe_http: bool,
   snapshot_ids: Vec<String>,
+  include_counts: bool,
 ) -> Result<Vec<SnapshotSummary>, String> {
-  if snapshot_ids.is_empty() || snapshot_ids.len() > 4 {
+  if snapshot_ids.is_empty()
+    || snapshot_ids.len() > 4
+    || (include_counts && snapshot_ids.len() != 1)
+  {
     return Err(INVALID_SNAPSHOT_IDS.to_owned());
   }
   let parsed_ids = snapshot_ids
@@ -153,7 +165,7 @@ pub(crate) async fn snapshot_summaries(
     .map_err(str::to_owned)?;
   let webdav =
     create_webdav(address, username, password, use_proxy, unsafe_http).map_err(str::to_owned)?;
-  timeout(OPERATION_TIMEOUT, snapshot_summaries_inner(&webdav, &parsed_ids))
+  timeout(OPERATION_TIMEOUT, snapshot_summaries_inner(&webdav, &parsed_ids, include_counts))
     .await
     .map_err(|_| TIMEOUT.to_owned())?
 }

@@ -36,6 +36,7 @@ declare namespace TGApp.App.RecordSync {
     kind: "empty" | "retry" | "ready" | "history" | "foreign" | "invalid" | "unverified";
     snapshotId: string | null;
     historyIds: Array<string>;
+    historyListed: boolean;
     publishExpectation: PublishExpectation | null;
     canPull: boolean;
     message: string;
@@ -94,7 +95,7 @@ declare namespace TGApp.App.RecordSync {
   };
 
   /**
-   * 只读历史快照概要；时间取自服务器文件修改时间，失败项不返回推测数据。
+   * 只读历史快照概要；时间取自独立清单，只有按需校验快照后才返回记录数量。
    * @since Beta v0.14.2
    */
   type SnapshotSummary = {

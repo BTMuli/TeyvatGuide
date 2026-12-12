@@ -182,7 +182,7 @@ impl Webdav {
       .map_err(DirectoryListingError::Fixed)?
       .header("depth", if include_children { "1" } else { "0" })
       .header(CONTENT_TYPE, "application/xml; charset=utf-8")
-      .body(r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>"#)
+      .body(r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getlastmodified/></d:prop></d:propfind>"#)
       .send()
       .await
       .map_err(|error| DirectoryListingError::Fixed(network_error(error)))?;
@@ -282,7 +282,12 @@ fn network_error(error: reqwest::Error) -> &'static str {
 /// 将响应的 HTTP 修改时间规范化为 RFC3339；缺失或无效时不臆测时间。
 /// @since Beta v0.14.2
 fn normalized_last_modified(headers: &HeaderMap) -> Option<String> {
-  let value = headers.get(LAST_MODIFIED)?.to_str().ok()?;
+  normalize_modified_time(headers.get(LAST_MODIFIED)?.to_str().ok()?)
+}
+
+/// 将目录属性和 HTTP 响应时间统一为可排序的 UTC 秒级时间。
+/// @since Beta v0.14.2
+pub(super) fn normalize_modified_time(value: &str) -> Option<String> {
   DateTime::parse_from_rfc2822(value)
     .or_else(|_| DateTime::parse_from_rfc3339(value))
     .ok()

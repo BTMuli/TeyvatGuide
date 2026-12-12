@@ -83,6 +83,7 @@ pub(crate) struct DirectoryScan {
   pub(crate) kind: DirectoryScanKind,
   pub(crate) snapshot_id: Option<String>,
   pub(crate) history_ids: Vec<String>,
+  pub(crate) history_listed: bool,
   pub(crate) publish_expectation: Option<PublishExpectation>,
   pub(crate) can_pull: bool,
   pub(crate) message: String,

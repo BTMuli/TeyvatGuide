@@ -1320,6 +1320,78 @@ fn resume_requires_identical_content_and_only_creates_missing_objects() {
   }
 }
 
+/// 列表仅获取小清单，用户主动查看统计才读取数据并验证完整性。
+/// @since Beta v0.14.2
+#[test]
+fn history_overview_never_downloads_payload_and_counts_verify_it() {
+  let server = FakeServer::new();
+  refresh_listing(&server);
+  let published = publish_record(&server, PublishExpectation::Empty, "1").unwrap();
+  let id = published.snapshot_id;
+  let query = |counts| {
+    run(snapshot_summaries(
+      &server.url(),
+      "user".into(),
+      "secret".into(),
+      false,
+      true,
+      vec![id.clone()],
+      counts,
+    ))
+    .unwrap()
+    .remove(0)
+  };
+  refresh_listing(&server);
+  let summary = query(false);
+  assert!(summary.counts.is_none() && summary.byte_length.is_some() && summary.error.is_none());
+  assert_eq!(
+    server.state.lock().unwrap().requests,
+    vec![("GET".into(), format!("/dav/teyvatguide-sync-{id}.manifest.json"))]
+  );
+  assert_eq!(query(true).counts.unwrap().gacha_records, 1);
+  server
+    .state
+    .lock()
+    .unwrap()
+    .objects
+    .get_mut(&format!("teyvatguide-sync-{id}.json"))
+    .unwrap()
+    .bytes
+    .clear();
+  assert_eq!(query(true).error.as_deref(), Some(INTEGRITY));
+  assert!(server.state.lock().unwrap().requests.iter().all(|(method, _)| method == "GET"));
+}
+
+/// 历史分页必须在切页前按服务器时间排序，未知时间排在最后，当前快照置顶。
+/// @since Beta v0.14.2
+#[test]
+fn history_order_pins_current_and_uses_manifest_times() {
+  let server = FakeServer::new();
+  refresh_listing(&server);
+  let current = publish_record(&server, PublishExpectation::Empty, "1").unwrap().snapshot_id;
+  let mut xml = String::from_utf8(valid_directory_listing()).unwrap();
+  let ids = [
+    "00000000-0000-4000-8000-000000000001",
+    "00000000-0000-4000-8000-000000000002",
+    "00000000-0000-4000-8000-000000000003",
+  ];
+  for (id, date) in [
+    (current.as_str(), ""),
+    (ids[0], "unknown"),
+    (ids[1], "Mon, 01 Jan 2024 00:00:00 GMT"),
+    (ids[2], "Wed, 01 Jan 2025 00:00:00 GMT"),
+  ] {
+    xml = xml.replace("</d:multistatus>", &format!("<d:response><d:href>/dav/teyvatguide-sync-{id}.manifest.json</d:href><d:propstat><d:prop><d:resourcetype/><d:getlastmodified>{date}</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"));
+  }
+  server.state.lock().unwrap().directory_body = Some(xml.into_bytes());
+  let result = scan(&server);
+  assert!(result.history_listed);
+  assert_eq!(result.history_ids, [current.as_str(), ids[2], ids[1], ids[0]]);
+  server.state.lock().unwrap().directory_body = Some(b"invalid".to_vec());
+  let unavailable = scan(&server);
+  assert!(!unavailable.history_listed && unavailable.can_pull);
+}
+
 /// 扫描后新增、替换、删除或同 ID 不同摘要均在任何写入前拒绝。
 /// @since Beta v0.14.2
 #[test]

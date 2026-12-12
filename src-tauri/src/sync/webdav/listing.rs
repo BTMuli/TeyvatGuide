@@ -12,7 +12,7 @@ use quick_xml::{
   reader::NsReader,
 };
 use std::{
-  collections::{BTreeMap, HashSet},
+  collections::BTreeMap,
   io::{BufRead, Cursor},
 };
 use url::Url;
@@ -30,6 +30,7 @@ pub(super) struct DirectoryEntry {
   pub(super) name: String,
   pub(super) collection: bool,
   pub(super) selectable: bool,
+  modified_at: Option<String>,
 }
 
 /// 一个直接响应的最小 DAV 事实集合。
@@ -37,12 +38,14 @@ pub(super) struct DirectoryEntry {
 struct ParsedDirectoryResponse {
   href: String,
   collection: bool,
+  modified_at: Option<String>,
 }
 
 /// 一个成功 propstat 里的资源类型属性。
 /// @since Beta v0.14.2
 struct ParsedPropstat {
   collection: bool,
+  modified_at: Option<String>,
 }
 
 /// 解析 WebDAV 多状态响应；只接受 DAV 命名空间和可证明的直接子项。
@@ -123,8 +126,9 @@ pub(super) fn parse_directory_listing(base: &Url, body: &[u8]) -> Result<Directo
         self_seen = true;
       }
       ListingTarget::Child { name, selectable } => {
-        if let Some(previous) = entries.insert(name, (response.collection, selectable))
-          && previous != (response.collection, selectable)
+        if let Some(previous) =
+          entries.insert(name, (response.collection, selectable, response.modified_at))
+          && (previous.0, previous.1) != (response.collection, selectable)
         {
           return Err(());
         }
@@ -136,7 +140,12 @@ pub(super) fn parse_directory_listing(base: &Url, body: &[u8]) -> Result<Directo
   }
   let entries = entries
     .into_iter()
-    .map(|(name, (collection, selectable))| DirectoryEntry { name, collection, selectable })
+    .map(|(name, (collection, selectable, modified_at))| DirectoryEntry {
+      name,
+      collection,
+      selectable,
+      modified_at,
+    })
     .collect::<Vec<_>>();
   let directories = entries
     .iter()
@@ -182,7 +191,11 @@ fn parse_directory_response<R: BufRead>(
         }
         let href = href.ok_or(())?;
         let propstat = propstat.ok_or(())?;
-        return Ok(ParsedDirectoryResponse { href, collection: propstat.collection });
+        return Ok(ParsedDirectoryResponse {
+          href,
+          collection: propstat.collection,
+          modified_at: propstat.modified_at,
+        });
       }
       Event::Text(text) if text.as_ref().trim().is_empty() => {}
       Event::Comment(_) => {}
@@ -223,11 +236,7 @@ fn parse_propstat<R: BufRead>(
         }
         let status = status.ok_or(())?;
         let resource_type = prop.ok_or(())?;
-        return Ok(if is_success_status(&status) {
-          resource_type.map(|collection| ParsedPropstat { collection })
-        } else {
-          None
-        });
+        return Ok(if is_success_status(&status) { resource_type } else { None });
       }
       Event::Text(text) if text.as_ref().trim().is_empty() => {}
       Event::Comment(_) => {}
@@ -237,13 +246,14 @@ fn parse_propstat<R: BufRead>(
   }
 }
 
-/// 读取 DAV 属性，只关心 resourcetype/collection，其余 DAV 属性安全跳过。
+/// 读取 DAV 属性，要求资源类型，修改时间仅用于排序，其余属性跳过。
 /// @since Beta v0.14.2
 fn parse_prop<R: BufRead>(
   reader: &mut NsReader<R>,
   _start: BytesStart<'static>,
   buffer: &mut Vec<u8>,
-) -> Result<Option<bool>, ()> {
+) -> Result<Option<ParsedPropstat>, ()> {
+  let mut modified_at = None;
   let mut resource_type_seen = false;
   let mut collection = false;
   loop {
@@ -258,6 +268,9 @@ fn parse_prop<R: BufRead>(
           }
           resource_type_seen = true;
           collection = parse_resource_type(reader, start.into_owned(), buffer)?;
+        } else if local == Some("getlastmodified") {
+          let raw = read_text_element(reader, "getlastmodified", start.into_owned(), buffer)?;
+          modified_at = super::transport::normalize_modified_time(&raw);
         } else {
           skip_dav_element(reader, start.into_owned(), buffer)?;
         }
@@ -277,7 +290,7 @@ fn parse_prop<R: BufRead>(
         if dav_element_name(reader, end.name())? != "prop" {
           return Err(());
         }
-        return Ok(resource_type_seen.then_some(collection));
+        return Ok(resource_type_seen.then_some(ParsedPropstat { collection, modified_at }));
       }
       Event::Text(text) if text.as_ref().trim().is_empty() => {}
       Event::Comment(_) => {}
@@ -593,21 +606,24 @@ fn encode_directory_name(name: &str) -> String {
   encoded
 }
 
-/// 从直接子项中识别安全 UUIDv4 历史清单候选，并稳定排序去重。
+/// 目录解析已按文件名去重。优先显示当前快照，其余按清单修改时间倒序，同时间按 ID 排序。
 /// @since Beta v0.14.2
-pub(super) fn recognized_history_ids(entries: &[DirectoryEntry]) -> Vec<String> {
-  let mut ids = HashSet::new();
-  for entry in entries {
-    if entry.collection {
-      continue;
-    }
-    if let Some(id) = history_id_from_name(&entry.name) {
-      ids.insert(id);
-    }
-  }
-  let mut ids = ids.into_iter().collect::<Vec<_>>();
-  ids.sort_unstable();
-  ids
+pub(super) fn recognized_history_ids(
+  entries: &[DirectoryEntry],
+  current: Option<&str>,
+) -> Vec<String> {
+  let mut ids: Vec<_> = entries
+    .iter()
+    .filter(|entry| !entry.collection && entry.selectable)
+    .filter_map(|entry| Some((history_id_from_name(&entry.name)?, entry.modified_at.as_deref())))
+    .collect();
+  ids.sort_unstable_by(|(a, ta), (b, tb)| {
+    (Some(a.as_str()) != current)
+      .cmp(&(Some(b.as_str()) != current))
+      .then_with(|| tb.cmp(ta))
+      .then_with(|| a.cmp(b))
+  });
+  ids.into_iter().map(|(id, _)| id).collect()
 }
 
 /// 仅识别固定前后缀和标准小写 UUIDv4 的历史清单名称。

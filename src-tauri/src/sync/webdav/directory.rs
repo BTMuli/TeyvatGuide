@@ -138,14 +138,23 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
     Err(DirectoryListingError::Fixed(_)) if current_invalid || current_metadata.is_some() => None,
     Err(DirectoryListingError::Fixed(error)) => return Err(error),
   };
-  let history_ids =
-    listing.as_ref().map(|listing| recognized_history_ids(&listing.entries)).unwrap_or_default();
+  let history_listed = listing.is_some();
+  let history_ids = listing
+    .as_ref()
+    .map(|listing| {
+      recognized_history_ids(
+        &listing.entries,
+        current_metadata.as_ref().map(|meta| meta.snapshot_id.as_str()),
+      )
+    })
+    .unwrap_or_default();
 
   if current_invalid {
     return Ok(DirectoryScan {
       kind: DirectoryScanKind::Invalid,
       snapshot_id: current_snapshot_id,
       history_ids,
+      history_listed,
       publish_expectation: None,
       can_pull: false,
       message: CURRENT_INVALID_MESSAGE.to_owned(),
@@ -175,6 +184,7 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
       kind: DirectoryScanKind::Ready,
       snapshot_id: Some(metadata.snapshot_id.clone()),
       history_ids,
+      history_listed,
       publish_expectation: can_publish.then(|| PublishExpectation::Existing {
         snapshot_id: metadata.snapshot_id,
         sha256: metadata.sha256,
@@ -198,6 +208,7 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
       kind,
       snapshot_id: None,
       history_ids,
+      history_listed,
       publish_expectation: Some(expectation),
       can_pull: false,
       message: message.to_owned(),
@@ -210,6 +221,7 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
         kind: if history_only { DirectoryScanKind::History } else { DirectoryScanKind::Foreign },
         snapshot_id: None,
         history_ids,
+        history_listed,
         publish_expectation: None,
         can_pull: false,
         message: if history_only {
@@ -223,6 +235,7 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
       kind: DirectoryScanKind::Unverified,
       snapshot_id: None,
       history_ids,
+      history_listed,
       publish_expectation: None,
       can_pull: false,
       message: "无法证明目录列表完整，不能判断为空或安全上传。".to_owned(),

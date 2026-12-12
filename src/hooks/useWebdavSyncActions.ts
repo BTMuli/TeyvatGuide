@@ -42,6 +42,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     historyView,
     resultView,
     historyPage,
+    loadingCountsId,
     historyMetadataError,
     historySummaryCache,
     historyPageIds,
@@ -365,7 +366,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       busyOperation.value = null;
     }
     if (refreshed && historyView.value && isCurrentEndpoint(panelAtStart, endpointAtStart))
-      await loadHistorySummaries(true);
+      await loadHistorySummaries();
   }
 
   /**
@@ -398,13 +399,15 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
   /**
    * 按批次载入当前历史页的快照概要。
    * @since Beta v0.14.2
-   * @param refresh - 是否忽略缓存强制刷新
+   * @param countsId - 仅在用户查看指定快照的统计时读取完整记录
    */
-  async function loadHistorySummaries(refresh: boolean = false): Promise<void> {
+  async function loadHistorySummaries(countsId?: string): Promise<void> {
     if (!visible.value || state.busy.value || !historyView.value) return;
-    const snapshotIds = historyPageIds.value.filter(
-      (id) => refresh || historySummaryCache.value[id] === undefined,
-    );
+    const snapshotIds = historyPageIds.value.filter((id) => {
+      if (countsId !== undefined) return id === countsId;
+      const cached = historySummaryCache.value[id];
+      return cached === undefined || cached.error !== null;
+    });
     historyMetadataError.value = "";
     if (snapshotIds.length === 0) return;
     const connection = getSyncConnection();
@@ -413,6 +416,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     const endpointAtStart = endpointVersion.value;
     const pageAtStart = historyPage.value;
     busyOperation.value = "summaries";
+    loadingCountsId.value = countsId ?? null;
     try {
       for (
         let offset = 0;
@@ -423,6 +427,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
           Array<TGApp.App.RecordSync.SnapshotSummary>
         >("plugin:record-sync|snapshot_summaries", {
           connection,
+          includeCounts: countsId !== undefined,
           snapshotIds: snapshotIds.slice(offset, offset + state.syncHistorySummaryBatchSize),
         });
         if (
@@ -431,6 +436,10 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
           historyPage.value !== pageAtStart
         )
           return;
+        if (countsId !== undefined && summaries[0]?.error) {
+          showSnackbar.error(describeWebdavFailure(summaries[0].error, "无法读取快照统计。"));
+          return;
+        }
         historySummaryCache.value = {
           ...historySummaryCache.value,
           ...Object.fromEntries(summaries.map((summary) => [summary.snapshotId, summary])),
@@ -438,9 +447,17 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       }
     } catch (error) {
       if (isCurrentEndpoint(panelAtStart, endpointAtStart)) {
-        historyMetadataError.value = describeWebdavFailure(error, "无法读取历史快照概要，请重试。");
+        if (countsId !== undefined) {
+          showSnackbar.error(describeWebdavFailure(error, "无法读取快照统计。"));
+        } else {
+          historyMetadataError.value = describeWebdavFailure(
+            error,
+            "无法读取历史快照概要，请重试。",
+          );
+        }
       }
     } finally {
+      loadingCountsId.value = null;
       busyOperation.value = null;
     }
   }
@@ -693,6 +710,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
           directoryScan.value = {
             kind: outcome.currentConfirmed ? "ready" : "history",
             snapshotId: outcome.currentConfirmed ? outcome.snapshotId : null,
+            historyListed: directoryScan.value?.historyListed ?? false,
             historyIds: outcome.unchanged
               ? (directoryScan.value?.historyIds ?? [])
               : [

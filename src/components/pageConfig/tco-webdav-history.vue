@@ -181,7 +181,15 @@
                   <strong>{{ row.summary.counts.hardChallenge }}</strong>
                 </span>
               </template>
-              <span v-else>数量未知</span>
+              <button
+                v-else
+                :disabled="props.busy"
+                class="tg-text-button"
+                type="button"
+                @click="emits('counts', row.snapshotId)"
+              >
+                {{ props.loadingCountsId === row.snapshotId ? "读取中…" : "查看统计" }}
+              </button>
               <span class="tco-webdav-history-data-item">
                 <span>大小</span>
                 <strong>{{ formatByteLength(row.summary.byteLength) }}</strong>
@@ -210,6 +218,7 @@ type TcoWebdavHistoryProps = {
   loadingId: string | null;
   summaries: Array<TGApp.App.RecordSync.SnapshotSummary>;
   metadataLoading: boolean;
+  loadingCountsId: string | null;
   metadataError: string;
   page: number;
   total: number;
@@ -224,6 +233,7 @@ type TcoWebdavHistoryEmits = {
   pull: [snapshotId: string];
   page: [page: number];
   retry: [];
+  counts: [snapshotId: string];
 };
 
 /**
