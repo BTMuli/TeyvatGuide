@@ -1,7 +1,7 @@
 //! WebDAV 下载、发布核对和历史快照概要。
 //! @since Beta v0.14.2
 
-use super::super::data::validate_snapshot_counts;
+use super::super::data::{validate_snapshot_counts, validate_snapshot_for_directory};
 use super::snapshot::{
   manifest_filename, parse_metadata, parse_snapshot_id, verified_snapshot,
   verified_snapshot_resource, verify_history_manifest,
@@ -167,6 +167,7 @@ pub(crate) async fn check_publish(
   use_proxy: bool,
   unsafe_http: bool,
   snapshot_id: String,
+  sha256: String,
 ) -> Result<PublishCheck, String> {
   let id = parse_snapshot_id(&snapshot_id).ok_or(INVALID_SNAPSHOT_ID)?;
   let webdav =
@@ -176,7 +177,13 @@ pub(crate) async fn check_publish(
       return Ok(PublishCheck { current_confirmed: false });
     };
     verify_history_manifest(&webdav, &current).await?;
-    verified_snapshot(&webdav, &current).await?;
+    if current.sha256 != sha256 {
+      return Err(INTEGRITY);
+    }
+    let snapshot = verified_snapshot(&webdav, &current).await?;
+    if !validate_snapshot_for_directory(&snapshot) {
+      return Err(INTEGRITY);
+    }
     Ok(PublishCheck { current_confirmed: true })
   })
   .await

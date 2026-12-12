@@ -82,9 +82,23 @@ pub(crate) struct DirectoryScan {
   pub(crate) kind: DirectoryScanKind,
   pub(crate) snapshot_id: Option<String>,
   pub(crate) history_ids: Vec<String>,
-  pub(crate) can_publish: bool,
+  pub(crate) publish_expectation: Option<PublishExpectation>,
   pub(crate) can_pull: bool,
   pub(crate) message: String,
+}
+
+/// 发布必须基于用户已检查的空目录，或同一份已验证的 current。
+/// @since Beta v0.14.2
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(
+  tag = "kind",
+  rename_all = "camelCase",
+  rename_all_fields = "camelCase",
+  deny_unknown_fields
+)]
+pub(crate) enum PublishExpectation {
+  Empty,
+  Existing { snapshot_id: String, sha256: String },
 }
 
 /// 目录扫描的固定状态，不让前端根据自由文本推断权限。
@@ -106,6 +120,7 @@ pub(crate) enum DirectoryScanKind {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PublishOutcome {
   pub(crate) snapshot_id: String,
+  pub(crate) sha256: String,
   historical_verified: bool,
   pub(crate) current_confirmed: bool,
   current_issue: Option<CurrentIssue>,

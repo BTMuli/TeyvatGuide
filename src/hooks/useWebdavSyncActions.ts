@@ -51,7 +51,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     busyOperation,
     credentialStatus,
     publishText,
-    publishedId,
+    publication,
     confirmationPending,
     pullError,
     pullStats,
@@ -87,7 +87,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
   function resetResult(operation?: SyncOperation): void {
     if (operation !== "pull") {
       publishText.value = "";
-      publishedId.value = "";
+      publication.value = null;
       confirmationPending.value = false;
     }
     if (operation !== "publish") {
@@ -496,7 +496,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    * @param outcome - 后端发布结果
    */
   function showPublishOutcome(outcome: PublishOutcome): void {
-    publishedId.value = outcome.snapshotId;
+    publication.value = outcome;
     confirmationPending.value = !outcome.currentConfirmed;
     if (outcome.unchanged) {
       publishText.value = "本机记录与最新快照一致，无需重复上传。";
@@ -522,19 +522,20 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    */
   async function checkPublish(): Promise<void> {
     if (!visible.value || state.busy.value || waitingForSavedPassword.value) return;
-    const snapshotId = publishedId.value;
-    if (!snapshotId || !confirmationPending.value) return;
+    const published = publication.value;
+    if (!published || !confirmationPending.value) return;
+    const { snapshotId, sha256 } = published;
     const connection = getSyncConnection();
     if (!connection) return;
     const panelAtStart = panelVersion.value;
     const endpointAtStart = endpointVersion.value;
     const isCurrent = (): boolean =>
-      isCurrentEndpoint(panelAtStart, endpointAtStart) && publishedId.value === snapshotId;
+      isCurrentEndpoint(panelAtStart, endpointAtStart) && publication.value === published;
     busyOperation.value = "check";
     try {
       const { currentConfirmed } = await invokeWithCredentialSession<{ currentConfirmed: boolean }>(
         "plugin:record-sync|check_publish",
-        { connection, snapshotId },
+        { connection, snapshotId, sha256 },
       );
       if (!isCurrent()) return;
       confirmationPending.value = !currentConfirmed;
@@ -544,7 +545,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
           kind: "ready",
           snapshotId,
           canPull: true,
-          canPublish: false,
+          publishExpectation: null,
           message: "已确认是最新快照，可以拉取；再次上传前请重新检查目录。",
         };
       }
@@ -661,6 +662,8 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     const isCurrent = (): boolean =>
       isCurrentEndpoint(panelAtStart, endpointAtStart) &&
       (operation !== "pull" || historyVersion.value === historyAtStart);
+    const expectation = directoryScan.value?.publishExpectation;
+    if (operation === "publish" && !expectation) return;
     const snapshotId = operation === "pull" && source === "history" ? historyId.value.trim() : null;
     pullSource.value = source;
     busyOperation.value = operation;
@@ -683,7 +686,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
           "plugin:record-sync|publish",
           {
             connection,
-            expectedEmpty: directoryScan.value?.kind === "empty",
+            expectation,
           },
         );
         if (isCurrent()) {
@@ -699,7 +702,9 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
                     (id) => id !== outcome.snapshotId,
                   ),
                 ],
-            canPublish: outcome.currentConfirmed,
+            publishExpectation: outcome.currentConfirmed
+              ? { kind: "existing", snapshotId: outcome.snapshotId, sha256: outcome.sha256 }
+              : null,
             canPull: outcome.currentConfirmed,
             message: outcome.currentConfirmed
               ? "当前快照可用于跨设备同步。"

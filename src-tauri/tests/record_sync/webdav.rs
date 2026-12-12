@@ -470,6 +470,7 @@ fn assert_recoverable_publish(
     outcome,
     serde_json::json!({
       "snapshotId": id,
+      "sha256": digest(transport_fixture(payload).as_bytes()),
       "historicalVerified": true,
       "currentConfirmed": false,
       "currentIssue": issue
@@ -910,6 +911,7 @@ fn publish_ipc_preserves_id_on_success() {
     result,
     serde_json::json!({
       "snapshotId": id,
+      "sha256": digest(transport_fixture("new").as_bytes()),
       "historicalVerified": true,
       "currentConfirmed": true,
       "currentIssue": null
@@ -1191,14 +1193,90 @@ fn history_http_errors_do_not_fall_back_or_write() {
   assert!(server.state.lock().unwrap().requests.iter().all(|(method, _)| method == "GET"));
 }
 
+/// 从回环服务获取正式向导使用的发布前提。
+/// @since Beta v0.14.2
+fn scan(server: &FakeServer) -> DirectoryScan {
+  run(scan_directory(&server.url(), "user".into(), "secret".into(), false, true)).unwrap()
+}
+
+/// 用包含有效四表结构的快照调用生产发布入口，覆盖扫描绑定和去重。
+/// @since Beta v0.14.2
+fn publish_record(
+  server: &FakeServer,
+  expectation: PublishExpectation,
+  id: &str,
+) -> Result<PublishOutcome, String> {
+  use crate::sync::data::{PreparedSnapshot, validate_snapshot_fingerprint};
+  run(upload_snapshot_checked_prepared(
+    &server.url(),
+    "user".into(),
+    "secret".into(),
+    false,
+    true,
+    expectation,
+    async {
+      let snapshot = serde_json::json!({"version":3,"tables":{
+        "SpiralAbyss":[],"RoleCombat":[],"HardChallenge":[],"GachaRecords":[{
+          "id":id,"uid":"123456789","gachaType":"301","uigfType":"301",
+          "time":"2026-01-01 12:00:00","itemId":"10001","name":"测试",
+          "type":"角色","rank":"5","count":"1","updated":"2026-01-01 12:00:00"
+        }]
+      }})
+      .to_string();
+      let fingerprint = validate_snapshot_fingerprint(&snapshot)?;
+      Ok(PreparedSnapshot { snapshot, fingerprint })
+    },
+  ))
+}
+
+/// 扫描后新增、替换、删除或同 ID 不同摘要均在任何写入前拒绝。
+/// @since Beta v0.14.2
+#[test]
+fn publish_requires_the_scanned_snapshot_and_deduplicates_unchanged_records() {
+  let server = FakeServer::new();
+  server.state.lock().unwrap().directory_body = Some(valid_directory_listing());
+  let empty = scan(&server).publish_expectation.unwrap();
+  let a = publish_record(&server, empty.clone(), "1").unwrap();
+  let original = scan(&server).publish_expectation.unwrap();
+  let wire = serde_json::to_value(&original).unwrap();
+  assert_eq!(
+    wire,
+    serde_json::json!({"kind":"existing","snapshotId":a.snapshot_id,"sha256":a.sha256})
+  );
+  let reject = |expected| {
+    server.state.lock().unwrap().requests.clear();
+    assert_eq!(publish_record(&server, expected, "3").unwrap_err(), DIRECTORY_CHANGED);
+    assert!(server.state.lock().unwrap().requests.iter().all(|(method, _)| method != "PUT"));
+  };
+  reject(empty);
+  reject(PublishExpectation::Existing {
+    snapshot_id: a.snapshot_id.clone(),
+    sha256: "0".repeat(64),
+  });
+  let same = publish_record(&server, original.clone(), "1").unwrap();
+  assert_eq!(same.unchanged, Some(true));
+  assert_eq!(same.snapshot_id, a.snapshot_id);
+  assert!(server.state.lock().unwrap().requests.iter().all(|(method, _)| method != "PUT"));
+  let b = publish_record(&server, original.clone(), "2").unwrap();
+  assert!(b.current_confirmed);
+  reject(original.clone());
+  assert_eq!(scan(&server).snapshot_id, Some(b.snapshot_id));
+  server.state.lock().unwrap().objects.remove(CURRENT_FILE);
+  reject(original);
+}
+
 /// 核对只读取，比较正好匹配的 current、独立清单和快照内容，不返回任何记录。
 /// @since Beta v0.14.2
 #[test]
 fn check_publish_only_confirms_fully_verified_matching_current() {
   let server = FakeServer::new();
-  let before = upload(&server, "old").unwrap();
+  server.state.lock().unwrap().directory_body = Some(valid_directory_listing());
+  let before = publish_record(&server, PublishExpectation::Empty, "1").unwrap().snapshot_id;
   server.state.lock().unwrap().disconnect_pointer = Some(Disconnect::AfterCommit);
-  let published = serialized_publish(&server, "new").unwrap();
+  let published = serde_json::to_value(
+    publish_record(&server, scan(&server).publish_expectation.unwrap(), "2").unwrap(),
+  )
+  .unwrap();
   let id = published["snapshotId"].as_str().unwrap();
   assert_eq!(published["currentIssue"], "unknown");
   let revision = {
@@ -1214,6 +1292,7 @@ fn check_publish_only_confirms_fully_verified_matching_current() {
       false,
       unsafe_http,
       id.to_owned(),
+      published["sha256"].as_str().unwrap().to_owned(),
     ))
     .map(|status| serde_json::to_value(status).unwrap())
   };
@@ -1223,6 +1302,19 @@ fn check_publish_only_confirms_fully_verified_matching_current() {
   assert_eq!(check(&before, true).unwrap(), serde_json::json!({"currentConfirmed": false}));
   assert_eq!(check(id, true).unwrap(), serde_json::json!({"currentConfirmed": true}));
 
+  assert_eq!(
+    run(check_publish(
+      &server.url(),
+      "user".into(),
+      "secret".into(),
+      false,
+      true,
+      id.to_owned(),
+      "0".repeat(64)
+    ))
+    .unwrap_err(),
+    INTEGRITY
+  );
   let (payload, manifest) = {
     let mut state = server.state.lock().unwrap();
     let payload = state.objects.get_mut(&format!("teyvatguide-sync-{id}.json")).unwrap();

@@ -10,7 +10,7 @@ use super::data::{
   import_sync_snapshot_internal,
 };
 use super::webdav::{
-  DirectoryScan, PublishCheck, PublishOutcome, SnapshotSource, SnapshotSummary,
+  DirectoryScan, PublishCheck, PublishExpectation, PublishOutcome, SnapshotSource, SnapshotSummary,
   check_publish as check_remote_publish, download_snapshot_with_source,
   list_directories as list_remote_directories, scan_directory as scan_remote_directory,
   snapshot_summaries as summarize_remote_snapshots, test_connection as test_webdav_connection,
@@ -272,7 +272,7 @@ async fn publish<R: Runtime>(
   window: WebviewWindow<R>,
   db_instances: State<'_, DbInstances>,
   mut connection: Connection,
-  expected_empty: Option<bool>,
+  expectation: PublishExpectation,
 ) -> Result<PublishOutcome, String> {
   if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口上传记录".into());
@@ -284,7 +284,7 @@ async fn publish<R: Runtime>(
     password,
     connection.use_proxy,
     connection.unsafe_http,
-    expected_empty.unwrap_or(false),
+    expectation,
     export_sync_snapshot_prepared_internal(&db_instances),
   )
   .await
@@ -297,6 +297,7 @@ async fn check_publish<R: Runtime>(
   window: WebviewWindow<R>,
   mut connection: Connection,
   snapshot_id: String,
+  sha256: String,
 ) -> Result<PublishCheck, String> {
   if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口核对发布结果".into());
@@ -309,6 +310,7 @@ async fn check_publish<R: Runtime>(
     connection.use_proxy,
     connection.unsafe_http,
     snapshot_id,
+    sha256,
   )
   .await
 }

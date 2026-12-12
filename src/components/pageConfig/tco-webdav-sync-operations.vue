@@ -22,7 +22,7 @@
       <v-icon :icon="scanIcon" aria-hidden="true" size="24" />
       <div>
         <h3>{{ scanTitle }}</h3>
-        <p v-if="!directoryScan.canPublish || directoryScan.kind === 'empty'">
+        <p v-if="!directoryScan.publishExpectation || directoryScan.kind === 'empty'">
           {{ directoryScan.message }}
         </p>
       </div>
@@ -79,7 +79,7 @@
         >
           上传记录
         </v-btn>
-        <span v-if="!directoryScan?.canPublish" class="sync-unavailable">
+        <span v-if="!directoryScan?.publishExpectation" class="sync-unavailable">
           当前目录暂不能安全上传
         </span>
       </section>

@@ -8,7 +8,7 @@ use super::transport::{Webdav, create_webdav};
 use super::{
   CURRENT_FILE, CURRENT_INVALID_MESSAGE, CURRENT_READY, DIRECTORY_UNSUPPORTED, DirectoryScan,
   DirectoryScanKind, INTEGRITY, INVALID_METADATA, MAX_METADATA_BYTES, OPERATION_TIMEOUT,
-  RESPONSE_TOO_LARGE, SyncResult, TIMEOUT, VERSION_UNSUPPORTED,
+  PublishExpectation, RESPONSE_TOO_LARGE, SyncResult, TIMEOUT, VERSION_UNSUPPORTED,
 };
 use tokio::time::timeout;
 
@@ -146,7 +146,7 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
       kind: DirectoryScanKind::Invalid,
       snapshot_id: current_snapshot_id,
       history_ids,
-      can_publish: false,
+      publish_expectation: None,
       can_pull: false,
       message: CURRENT_INVALID_MESSAGE.to_owned(),
     });
@@ -173,9 +173,12 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
     };
     return Ok(DirectoryScan {
       kind: DirectoryScanKind::Ready,
-      snapshot_id: Some(metadata.snapshot_id),
+      snapshot_id: Some(metadata.snapshot_id.clone()),
       history_ids,
-      can_publish,
+      publish_expectation: can_publish.then(|| PublishExpectation::Existing {
+        snapshot_id: metadata.snapshot_id,
+        sha256: metadata.sha256,
+      }),
       can_pull: true,
       message,
     });
@@ -186,7 +189,7 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
       kind: DirectoryScanKind::Empty,
       snapshot_id: None,
       history_ids,
-      can_publish: true,
+      publish_expectation: Some(PublishExpectation::Empty),
       can_pull: false,
       message: "目录为空，可以首次上传。".to_owned(),
     }),
@@ -196,7 +199,7 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
         kind: if history_only { DirectoryScanKind::History } else { DirectoryScanKind::Foreign },
         snapshot_id: None,
         history_ids,
-        can_publish: false,
+        publish_expectation: None,
         can_pull: false,
         message: if history_only {
           "发现历史快照候选，但没有当前快照；可按历史 ID 恢复，不能自动上传。".to_owned()
@@ -209,7 +212,7 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
       kind: DirectoryScanKind::Unverified,
       snapshot_id: None,
       history_ids,
-      can_publish: false,
+      publish_expectation: None,
       can_pull: false,
       message: "无法证明目录列表完整，不能判断为空或安全上传。".to_owned(),
     }),

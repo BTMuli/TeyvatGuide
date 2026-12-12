@@ -1,10 +1,7 @@
 //! WebDAV 两阶段历史写入、条件发布和上传入口。
 //! @since Beta v0.14.2
 
-use super::super::data::{
-  BusinessFingerprint, PreparedSnapshot, validate_snapshot_fingerprint,
-  validate_snapshot_for_directory,
-};
+use super::super::data::{BusinessFingerprint, PreparedSnapshot, validate_snapshot_fingerprint};
 use super::directory::directory_listing_error_static;
 use super::snapshot::{
   digest, manifest_filename, parse_metadata, snapshot_filename, validate_payload_version,
@@ -14,7 +11,8 @@ use super::transport::{Webdav, create_webdav, probe_put_error, put_succeeded};
 use super::{
   CURRENT_FILE, CurrentIssue, DIRECTORY_CHANGED, INTEGRITY, INVALID_METADATA,
   MANIFEST_FORMAT_VERSION, MAX_METADATA_BYTES, MAX_SNAPSHOT_BYTES, OPERATION_TIMEOUT,
-  PublishOutcome, SnapshotMetadata, SyncResult, TIMEOUT, TOO_LARGE, UNSUPPORTED,
+  PublishExpectation, PublishOutcome, SnapshotMetadata, SyncResult, TIMEOUT, TOO_LARGE,
+  UNSUPPORTED,
 };
 use reqwest::{
   StatusCode,
@@ -44,7 +42,7 @@ enum SnapshotPayload {
 /// @since Beta v0.14.2
 enum PublishPlan {
   Unchanged(PublishOutcome),
-  Upload { previous_etag: Option<HeaderValue>, snapshot_id: String, pointer: Vec<u8> },
+  Upload { previous_etag: Option<HeaderValue>, metadata: SnapshotMetadata, pointer: Vec<u8> },
 }
 
 /// 用唯一小探针核验条件创建、条件更新和强 ETag；探针不含用户数据且不会删除。
@@ -107,25 +105,24 @@ async fn probe_conditions(webdav: &Webdav) -> SyncResult<()> {
 /// @since Beta v0.14.2
 async fn preflight_publish(
   webdav: &Webdav,
-  expected_empty: Option<bool>,
-  with_fingerprint: bool,
+  expectation: Option<&PublishExpectation>,
 ) -> SyncResult<PreflightPublish> {
   if let Some(resource) = webdav.get(CURRENT_FILE, MAX_METADATA_BYTES).await? {
-    if expected_empty == Some(true) {
+    if matches!(expectation, Some(PublishExpectation::Empty)) {
       return Err(DIRECTORY_CHANGED);
     }
     let metadata = parse_metadata(&resource.bytes, None)?;
+    if let Some(PublishExpectation::Existing { snapshot_id, sha256 }) = expectation
+      && (&metadata.snapshot_id != snapshot_id || &metadata.sha256 != sha256)
+    {
+      return Err(DIRECTORY_CHANGED);
+    }
     let etag = resource.etag.ok_or(UNSUPPORTED)?;
     // 保持失败关闭：已有快照损坏时不覆盖其指针，也不尝试修复。
     let snapshot = verified_snapshot(webdav, &metadata).await?;
-    let current_fingerprint = if expected_empty == Some(false) && with_fingerprint {
-      Some(validate_snapshot_fingerprint(&snapshot).map_err(|_| INTEGRITY)?)
-    } else {
-      if expected_empty == Some(false) && !validate_snapshot_for_directory(&snapshot) {
-        return Err(INTEGRITY);
-      }
-      None
-    };
+    let current_fingerprint = expectation
+      .map(|_| validate_snapshot_fingerprint(&snapshot).map_err(|_| INTEGRITY))
+      .transpose()?;
     verify_history_manifest(webdav, &metadata).await?;
     Ok(PreflightPublish {
       previous_etag: Some(etag),
@@ -133,10 +130,10 @@ async fn preflight_publish(
       current_fingerprint,
     })
   } else {
-    if expected_empty == Some(false) {
+    if matches!(expectation, Some(PublishExpectation::Existing { .. })) {
       return Err(DIRECTORY_CHANGED);
     }
-    if expected_empty == Some(true) {
+    if matches!(expectation, Some(PublishExpectation::Empty)) {
       let listing = webdav.list_depth_one().await.map_err(directory_listing_error_static)?;
       if !listing.entries.is_empty() {
         return Err(DIRECTORY_CHANGED);
@@ -173,7 +170,10 @@ async fn confirm_current_unchanged(
 
 /// 创建并读回不可变的数据和历史清单，不触碰 current；返回已校验的 ID 和指针内容。
 /// @since Beta v0.14.2
-async fn upload_history(webdav: &Webdav, snapshot: String) -> SyncResult<(String, Vec<u8>)> {
+async fn upload_history(
+  webdav: &Webdav,
+  snapshot: String,
+) -> SyncResult<(SnapshotMetadata, Vec<u8>)> {
   validate_payload_version(&snapshot)?;
   probe_conditions(webdav).await?;
 
@@ -194,7 +194,7 @@ async fn upload_history(webdav: &Webdav, snapshot: String) -> SyncResult<(String
   if stored_manifest.bytes != pointer {
     return Err(INTEGRITY);
   }
-  Ok((metadata.snapshot_id, pointer))
+  Ok((metadata, pointer))
 }
 
 /// 仅提交一次 current；除明确拒绝外，不能断言写入未发生。
@@ -244,7 +244,6 @@ pub(crate) async fn upload_snapshot(
     use_proxy,
     unsafe_http,
     None,
-    false,
     async { load_snapshot.await.map(SnapshotPayload::Plain) },
   )
   .await
@@ -258,7 +257,7 @@ pub(crate) async fn upload_snapshot_checked_prepared(
   password: String,
   use_proxy: bool,
   unsafe_http: bool,
-  expected_empty: bool,
+  expectation: PublishExpectation,
   load_snapshot: impl Future<Output = Result<PreparedSnapshot, String>>,
 ) -> Result<PublishOutcome, String> {
   upload_snapshot_inner_with_payload(
@@ -267,8 +266,7 @@ pub(crate) async fn upload_snapshot_checked_prepared(
     password,
     use_proxy,
     unsafe_http,
-    Some(expected_empty),
-    true,
+    Some(expectation),
     async { load_snapshot.await.map(SnapshotPayload::Prepared) },
   )
   .await
@@ -282,8 +280,7 @@ async fn upload_snapshot_inner_with_payload(
   password: String,
   use_proxy: bool,
   unsafe_http: bool,
-  expected_empty: Option<bool>,
-  deduplicate: bool,
+  expectation: Option<PublishExpectation>,
   load_snapshot: impl Future<Output = Result<SnapshotPayload, String>>,
 ) -> Result<PublishOutcome, String> {
   let webdav =
@@ -291,7 +288,7 @@ async fn upload_snapshot_inner_with_payload(
   let deadline = Instant::now() + OPERATION_TIMEOUT;
   let plan = timeout_at(deadline, async {
     let preflight =
-      preflight_publish(&webdav, expected_empty, deduplicate).await.map_err(str::to_string)?;
+      preflight_publish(&webdav, expectation.as_ref()).await.map_err(str::to_string)?;
     let payload = load_snapshot.await?;
     let (snapshot, local_fingerprint) = match payload {
       #[cfg(test)]
@@ -301,22 +298,18 @@ async fn upload_snapshot_inner_with_payload(
     if snapshot.len() > MAX_SNAPSHOT_BYTES {
       return Err(TOO_LARGE.to_string());
     }
-    if expected_empty == Some(true) {
-      preflight_publish(&webdav, Some(true), false).await.map_err(str::to_string)?;
+    if matches!(expectation, Some(PublishExpectation::Empty)) {
+      preflight_publish(&webdav, expectation.as_ref()).await.map_err(str::to_string)?;
     }
     if let (Some(local_fingerprint), Some(remote_fingerprint)) =
       (local_fingerprint.as_ref(), preflight.current_fingerprint.as_ref())
     {
       if local_fingerprint.matches(remote_fingerprint) {
         confirm_current_unchanged(&webdav, &preflight, deadline).await.map_err(str::to_string)?;
-        let snapshot_id = preflight
-          .current_metadata
-          .as_ref()
-          .ok_or_else(|| DIRECTORY_CHANGED.to_owned())?
-          .snapshot_id
-          .clone();
+        let metadata = preflight.current_metadata.ok_or_else(|| DIRECTORY_CHANGED.to_owned())?;
         return Ok(PublishPlan::Unchanged(PublishOutcome {
-          snapshot_id,
+          snapshot_id: metadata.snapshot_id,
+          sha256: metadata.sha256,
           historical_verified: true,
           current_confirmed: true,
           current_issue: None,
@@ -324,16 +317,14 @@ async fn upload_snapshot_inner_with_payload(
         }));
       }
     }
-    let (snapshot_id, pointer) = upload_history(&webdav, snapshot).await.map_err(str::to_string)?;
-    Ok(PublishPlan::Upload { previous_etag: preflight.previous_etag, snapshot_id, pointer })
+    let (metadata, pointer) = upload_history(&webdav, snapshot).await.map_err(str::to_string)?;
+    Ok(PublishPlan::Upload { previous_etag: preflight.previous_etag, metadata, pointer })
   })
   .await
   .map_err(|_| TIMEOUT.to_string())??;
-  let (previous_etag, snapshot_id, pointer) = match plan {
+  let (previous_etag, metadata, pointer) = match plan {
     PublishPlan::Unchanged(outcome) => return Ok(outcome),
-    PublishPlan::Upload { previous_etag, snapshot_id, pointer } => {
-      (previous_etag, snapshot_id, pointer)
-    }
+    PublishPlan::Upload { previous_etag, metadata, pointer } => (previous_etag, metadata, pointer),
   };
   // 在 current 提交前保留历史 ID；两阶段共享原操作截止时间，不续期。
   let current_issue = if Instant::now() >= deadline {
@@ -345,7 +336,8 @@ async fn upload_snapshot_inner_with_payload(
       .err()
   };
   Ok(PublishOutcome {
-    snapshot_id,
+    snapshot_id: metadata.snapshot_id,
+    sha256: metadata.sha256,
     historical_verified: true,
     current_confirmed: current_issue.is_none(),
     current_issue,

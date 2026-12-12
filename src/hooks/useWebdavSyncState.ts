@@ -110,7 +110,8 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   const credentialStatus = shallowRef<SyncCredentialStatus | null | undefined>(undefined);
   const credentialSession = ref<string | null>(null);
   const publishText = ref<string>("");
-  const publishedId = ref<string>("");
+  const publication = shallowRef<TGApp.App.RecordSync.PublishOutcome | null>(null);
+  const publishedId = computed<string>(() => publication.value?.snapshotId ?? "");
   const confirmationPending = ref<boolean>(false);
   const pullError = ref<string>("");
   const pullStats = shallowRef<TGApp.App.RecordSync.ImportStats | null>(null);
@@ -128,7 +129,9 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
       case "empty":
         return "开始首次同步";
       case "ready":
-        return directoryScan.value.canPublish ? "远程记录已就绪" : "远程记录可拉取，上传受限";
+        return directoryScan.value.publishExpectation
+          ? "远程记录已就绪"
+          : "远程记录可拉取，上传受限";
       case "history":
         return "可从历史快照恢复";
       case "foreign":
@@ -141,7 +144,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   });
   const scanTone = computed<string>(() => {
     if (directoryScan.value?.kind === "invalid") return "error";
-    if (directoryScan.value?.canPublish) return "success";
+    if (directoryScan.value?.publishExpectation) return "success";
     return "warning";
   });
   const scanIcon = computed<string>(() => {
@@ -395,7 +398,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
       step.value === 3 &&
       canUseConnection.value &&
       scanMatches.value &&
-      directoryScan.value?.canPublish === true,
+      !!directoryScan.value?.publishExpectation,
   );
   const canPullLatestRecords = computed<boolean>(
     () =>
@@ -441,7 +444,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
       return busyOperation.value === "scan"
         ? "正在只读检查目录与快照…"
         : "确认后检查目录，不会写入远程内容。";
-    return directoryScan.value?.canPublish === true
+    return directoryScan.value?.publishExpectation
       ? "上传前仍会重新检查远程快照。"
       : "可选择其他目录，或按已知历史 ID 恢复。";
   });
@@ -528,6 +531,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     credentialStatus,
     credentialSession,
     publishText,
+    publication,
     publishedId,
     confirmationPending,
     pullError,
