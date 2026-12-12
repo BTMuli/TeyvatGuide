@@ -1,6 +1,6 @@
 /**
  * 幻想真境剧诗模块
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  */
 
 import { path } from "@tauri-apps/api";
@@ -32,28 +32,38 @@ function transUserCombat(data: TGApp.Game.Combat.Combat): TGApp.Sqlite.Combat.Ta
 
 /**
  * 直接插入数据
- * @since Beta v0.6.3
+ * @since Beta v0.14.2
  * @param data - 剧诗数据
  * @param uid - 用户UID
  * @returns sql
  */
-function getInsertSql(data: TGApp.Sqlite.Combat.TableTrans, uid?: string): string {
-  const timeNow = fmtUtil.dateTime(new Date().getTime());
-  const hasData = data.hasData ? 1 : 0;
-  const hasDetailData = data.hasDetailData ? 1 : 0;
-  return `
-      INSERT INTO RoleCombat(uid, id, startTime, endTime, hasData, hasDetailData, stat, detail, updated)
-      VALUES ('${uid ?? data.uid}', ${data.id}, '${data.startTime}', '${data.endTime}', ${hasData}, ${hasDetailData},
-              '${JSON.stringify(data.stat)}', '${JSON.stringify(data.detail)}', '${timeNow}')
-      ON CONFLICT(uid,id) DO UPDATE
-          SET startTime     = '${data.startTime}',
-              endTime       = '${data.endTime}',
-              hasData       = ${hasData},
-              hasDetailData = ${hasDetailData},
-              stat          = '${JSON.stringify(data.stat)}',
-              detail        = '${JSON.stringify(data.detail)}',
-              updated       = '${timeNow}'
-  `;
+function getInsertSql(
+  data: TGApp.Sqlite.Combat.TableTrans,
+  uid?: string,
+): TGApp.App.Sqlite.SqlStatement {
+  return {
+    query: `INSERT INTO RoleCombat(uid, id, startTime, endTime, hasData, hasDetailData, stat, detail, updated)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT(uid, id) DO UPDATE SET
+              startTime = excluded.startTime,
+              endTime = excluded.endTime,
+              hasData = excluded.hasData,
+              hasDetailData = excluded.hasDetailData,
+              stat = excluded.stat,
+              detail = excluded.detail,
+              updated = excluded.updated;`,
+    values: [
+      uid ?? data.uid,
+      data.id,
+      data.startTime,
+      data.endTime,
+      data.hasData ? 1 : 0,
+      data.hasDetailData ? 1 : 0,
+      JSON.stringify(data.stat),
+      JSON.stringify(data.detail),
+      fmtUtil.dateTime(Date.now()),
+    ],
+  };
 }
 
 /**
@@ -106,14 +116,15 @@ async function getCombat(uid?: string): Promise<Array<TGApp.Sqlite.Combat.TableT
 
 /**
  * 保存剧诗数据
- * @since Beta v0.6.3
+ * @since Beta v0.14.2
  * @param uid - 游戏UID
- * @param data - 深渊数据
+ * @param data - 剧诗数据
  * @returns 无返回值
  */
 async function saveCombat(uid: string, data: TGApp.Game.Combat.Combat): Promise<void> {
   const db = await TGSqlite.getDB();
-  await db.execute(getInsertSql(transUserCombat(data), uid));
+  const statement = getInsertSql(transUserCombat(data), uid);
+  await db.execute(statement.query, statement.values);
 }
 
 /**
@@ -144,7 +155,7 @@ async function backupCombat(dir: string): Promise<void> {
 
 /**
  * 恢复剧诗数据
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  * @param dir - 备份文件目录
  * @returns 是否恢复成功
  */
@@ -156,7 +167,10 @@ async function restoreCombat(dir: string): Promise<boolean> {
       await appFs.readTextFile(filePath),
     );
     const db = await TGSqlite.getDB();
-    for (const abyss of data) await db.execute(getInsertSql(abyss));
+    for (const combat of data) {
+      const statement = getInsertSql(combat);
+      await db.execute(statement.query, statement.values);
+    }
     return true;
   } catch (e) {
     await TGLogger.Error(`[TSUserCombat][Restore] 恢复剧诗数据失败${filePath}`);
