@@ -105,15 +105,22 @@ function isChallengeData(value: unknown): boolean {
   );
 }
 
+/**
+ * 校验挑战数据结构，兼容无数据时缺失的 best 字段。
+ * @since Beta v0.14.2
+ * @param value - 待校验数据
+ * @returns 是否为挑战数据
+ */
 function isChallenge(value: unknown): value is TGApp.Game.Challenge.Challenge {
   if (!isRecord(value) || !Array.isArray(value.challenge)) return false;
   if (typeof value.has_data !== "boolean") return false;
-  if (value.best !== null) {
+  const best = value.best;
+  if (best !== null && best !== undefined) {
     if (
-      !isRecord(value.best) ||
-      typeof value.best.difficulty !== "number" ||
-      typeof value.best.second !== "number" ||
-      typeof value.best.icon !== "string"
+      !isRecord(best) ||
+      typeof best.difficulty !== "number" ||
+      typeof best.second !== "number" ||
+      typeof best.icon !== "string"
     ) {
       return false;
     }

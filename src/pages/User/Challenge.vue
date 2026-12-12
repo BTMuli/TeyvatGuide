@@ -265,9 +265,10 @@ watch(
 );
 
 function getTabRecord(item: TGApp.Sqlite.Challenge.TableTrans): TabRecordView | undefined {
-  const best = item.single.best ?? item.mp.best;
-  if (best === null) return undefined;
-  const mode = item.single.best !== null ? "单人" : "联机";
+  const singleBest = item.single.best;
+  const best = singleBest ?? item.mp.best;
+  if (!best) return undefined;
+  const mode = singleBest ? "单人" : "联机";
   return {
     second: best.second,
     src: `/icon/challenge/UI_LeyLineChallenge_Medal_${best.difficulty}.webp`,
