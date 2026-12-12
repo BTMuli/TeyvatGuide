@@ -354,18 +354,18 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         { connection },
       );
       if (!isCurrentEndpoint(panelAtStart, endpointAtStart)) return;
-      // 最新快照变化后，旧拉取结果不能再作为当前冲突的采用入口。
-      const source = pullStats.value?.source;
+      // 仅清理依赖当前快照的结果，保留按 ID 拉取的历史和待核对的上传。
+      const latestPull = pullSource.value === "latest" ? pullStats.value?.source : undefined;
+      const source = latestPull ?? (confirmationPending.value ? null : publication.value);
       const expected = result.publishExpectation;
       if (
-        pullSource.value === "latest" &&
         source &&
         (!result.canPull ||
           result.snapshotId !== source.snapshotId ||
           (expected?.kind === "existing" && expected.sha256 !== source.sha256))
       ) {
         resetResult();
-        showSnackbar.warn("远程快照已变化或不可用，请重新拉取后再处理冲突。");
+        if (latestPull) showSnackbar.warn("远程快照已变化或不可用，请重新拉取后再处理冲突。");
       }
       directoryScan.value = result;
       confirmedAddress.value = connection.address;
