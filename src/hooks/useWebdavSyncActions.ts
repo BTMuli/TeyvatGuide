@@ -391,6 +391,31 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
   }
 
   /**
+   * 最新拉取只验证当前快照。来源变化时保留拉取结果，刷新目录后再允许上传。
+   * @since Beta v0.14.2
+   * @param source - 本次拉取实际使用的快照
+   */
+  function applyLatestPull(source: TGApp.App.RecordSync.ImportStats["source"]): void {
+    reconcileSnapshotResult(source);
+    const scan = directoryScan.value;
+    if (!scan || (scan.snapshotId === source.snapshotId && scan.snapshotSha256 === source.sha256))
+      return;
+    historySummaryCache.value = {};
+    historyPage.value = 1;
+    directoryScan.value = {
+      kind: "ready",
+      snapshotId: source.snapshotId,
+      snapshotSha256: source.sha256,
+      historyVerified: false,
+      historyListed: false,
+      historyIds: [source.snapshotId, ...scan.historyIds.filter((id) => id !== source.snapshotId)],
+      publishExpectation: null,
+      canPull: true,
+      message: "已拉取新的当前快照，请刷新目录后再上传。",
+    };
+  }
+
+  /**
    * 只读刷新目录和当前快照，清空历史概要缓存，保留手动输入的快照 ID。
    * @since Beta v0.14.2
    */
@@ -814,7 +839,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         );
         if (isCurrent()) {
           pullStats.value = stats;
-          if (source === "latest") reconcileSnapshotResult(stats.source);
+          if (source === "latest") applyLatestPull(stats.source);
           setView("result");
         }
       }
