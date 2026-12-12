@@ -281,23 +281,20 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       browseError.value = "无法访问此目录；请检查路径，超出已保存地址范围时需返回连接设置。";
       return;
     }
+    // 列目录失败时仍允许手动检查，但不能把上一个目录当作本次选择。
+    directory.value = path;
+    browsePath.value = path.trim().replace(/^\/+|\/+$/g, "");
     const panelAtStart = panelVersion.value;
     const endpointAtStart = endpointVersion.value;
     busyOperation.value = "browse";
     browseError.value = "";
-    const normalizedPath = path.replace(/^\/+|\/+$/g, "");
-    browsePath.value = normalizedPath;
     directoryListing.value = null;
     try {
       const listing = await invokeWithCredentialSession<SyncDirectoryListing>(
         "plugin:record-sync|list_directories",
         { connection },
       );
-      if (isCurrentEndpoint(panelAtStart, endpointAtStart)) {
-        browsePath.value = normalizedPath;
-        directory.value = normalizedPath;
-        directoryListing.value = listing;
-      }
+      if (isCurrentEndpoint(panelAtStart, endpointAtStart)) directoryListing.value = listing;
     } catch (error) {
       if (isCurrentEndpoint(panelAtStart, endpointAtStart))
         browseError.value = describeWebdavFailure(
