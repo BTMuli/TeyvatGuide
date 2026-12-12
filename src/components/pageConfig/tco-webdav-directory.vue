@@ -15,7 +15,7 @@
         >
           <v-icon aria-hidden="true" icon="mdi-arrow-up" size="20" />
         </button>
-        <nav aria-label="当前浏览目录" class="webdav-directory-breadcrumbs">
+        <nav :key="normalizedPath" aria-label="当前浏览目录" class="webdav-directory-breadcrumbs">
           <ol>
             <li>
               <button
@@ -247,13 +247,18 @@ function refreshDirectory(): void {
 }
 
 .webdav-directory-breadcrumbs {
-  overflow: hidden;
+  display: flex;
+  overflow: auto hidden;
   min-width: 0;
   flex: 1;
 
+  // 仅将滚动起点放在当前目录，列表内仍按根目录到当前目录排列。
+  flex-direction: row-reverse;
+
   ol {
     display: flex;
-    flex-wrap: wrap;
+    min-width: 100%;
+    flex-shrink: 0;
     align-items: center;
     padding: 0;
     margin: 0;
