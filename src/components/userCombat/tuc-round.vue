@@ -38,7 +38,7 @@ import TucCardBox from "./tuc-card-box.vue";
  * @since Beta v0.14.2
  */
 type TucRoundProps = {
-  round: TGApp.Sqlite.Combat.StoredRound;
+  round: TGApp.Sqlite.Combat.Round;
   uid: string;
   id: number;
   anchorId?: string;

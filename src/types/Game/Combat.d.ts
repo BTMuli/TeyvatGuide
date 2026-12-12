@@ -117,7 +117,7 @@ declare namespace TGApp.Game.Combat {
     /** 角色 ID */
     avatar_id: number;
     /** 角色图标 */
-    avatar_icon?: string;
+    avatar_icon: string;
     /** 值 */
     value: string;
     /** 角色稀有度 */
@@ -165,9 +165,9 @@ declare namespace TGApp.Game.Combat {
     /** 名称 */
     name: string;
     /** 描述 */
-    desc?: string;
+    desc: string;
     /** 是否加强 */
-    is_enhanced?: boolean;
+    is_enhanced: boolean;
     /** ID */
     id: number;
   };
@@ -188,11 +188,11 @@ declare namespace TGApp.Game.Combat {
     /** 星章获取数 */
     medal_num: number;
     /** 硬币数 */
-    coin_num?: number;
+    coin_num: number;
     /** 角色声援数 */
-    avatar_bonus_num?: number;
+    avatar_bonus_num: number;
     /** 出借次数 */
-    rent_cnt?: number;
+    rent_cnt: number;
     /** 月谕圣牌完成数 */
     tarot_finished_cnt: number;
   };

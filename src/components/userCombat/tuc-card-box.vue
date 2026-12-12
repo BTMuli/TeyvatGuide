@@ -39,7 +39,7 @@
 <script lang="ts" setup>
 import TGameText from "@comp/app/t-game-text.vue";
 
-type TucCardBoxProps = { modelValue: Array<TGApp.Game.Combat.Card> };
+type TucCardBoxProps = { modelValue: Array<TGApp.Sqlite.Combat.Card> };
 
 const props = defineProps<TucCardBoxProps>();
 </script>

@@ -30,25 +30,25 @@ import { AppCharacterData } from "@/data/index.js";
  */
 type TucFightProps = {
   label: string;
-  data: TGApp.Game.Combat.AvatarMini | Array<TGApp.Game.Combat.AvatarMini> | null | undefined;
+  data: TGApp.Sqlite.Combat.FightAvatar | Array<TGApp.Sqlite.Combat.FightAvatar> | null | undefined;
 };
 
 const props = defineProps<TucFightProps>();
 
-function getBackground(item: TGApp.Game.Combat.AvatarMini): string {
+function getBackground(item: TGApp.Sqlite.Combat.FightAvatar): string {
   const rarity =
     item.rarity ?? AppCharacterData.find((character) => character.id === item.avatar_id)?.star;
   return `/icon/bg/${rarity ?? 0}-BGC.webp`;
 }
 
-function getBox(role: TGApp.Game.Combat.AvatarMini): TItemBoxData {
+function getBox(role: TGApp.Sqlite.Combat.FightAvatar): TItemBoxData {
   return {
     bg: getBackground(role),
     clickable: false,
     display: "inner",
     height: "60px",
     icon: `/WIKI/character/${role.avatar_id}.webp`,
-    innerText: role.value,
+    innerText: String(role.value),
     innerHeight: 20,
     innerBlur: "5px",
     lt: "",
@@ -57,7 +57,7 @@ function getBox(role: TGApp.Game.Combat.AvatarMini): TItemBoxData {
   };
 }
 
-function getBox2(item: TGApp.Game.Combat.AvatarMini): TItemBoxData {
+function getBox2(item: TGApp.Sqlite.Combat.FightAvatar): TItemBoxData {
   let findI = getWikiBrief(item.avatar_id);
   return {
     bg: getBackground(item),
