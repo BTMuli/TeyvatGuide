@@ -192,6 +192,9 @@ async fn import_transaction(
     check_projection_rows(table, &projection, rows)?;
     projections.push((table, rows, projection));
   }
+  // 每表至多保留一页候选，最后按轮次分配全局名额，避免祈愿挤掉全部高难明细。
+  let mut candidates = Vec::new();
+  let mut total_conflicts = 0;
   for (table, rows, ref projection) in projections {
     let challenge = SyncChallengeTable::from_table(table);
     let expected_baseline =
@@ -223,7 +226,7 @@ async fn import_transaction(
           });
           let requested =
             key.as_ref().and_then(|key| policy.and_then(|policy| policy.records.get(key)));
-          let include = result.conflict_details.len() < MAX_CONFLICT_DETAILS;
+          let include = stats.conflicts < MAX_CONFLICT_DETAILS as u64;
           let fields = business_differences(table, projection, &existing, row, include);
           if fields.is_empty() {
             if requested.is_some() {
@@ -271,9 +274,8 @@ async fn import_transaction(
               SyncAdoptionDecision::KeepLocal => {
                 stats.conflicts += 1;
                 if include {
-                  result.conflict_details.push(conflict_detail(table, &fields, &existing, row));
-                } else {
-                  result.omitted_conflicts += 1;
+                  candidates
+                    .push((stats.conflicts, conflict_detail(table, &fields, &existing, row)));
                 }
               }
             }
@@ -281,6 +283,7 @@ async fn import_transaction(
         }
       }
     }
+    total_conflicts += stats.conflicts;
     if let Some(challenge) = challenge {
       if let Some(expected) = expected_baseline {
         // 更新尚未提交；完整冲突集合不一致时回滚本次操作。
@@ -298,6 +301,10 @@ async fn import_transaction(
       return Err(CONFLICT_STALE.into());
     }
   }
+  candidates.sort_by_key(|(rank, _)| *rank);
+  result.conflict_details =
+    candidates.into_iter().take(MAX_CONFLICT_DETAILS).map(|(_, detail)| detail).collect();
+  result.omitted_conflicts = total_conflicts - result.conflict_details.len() as u64;
   Ok(result)
 }
 

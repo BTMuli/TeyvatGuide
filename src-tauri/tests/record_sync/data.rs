@@ -629,6 +629,9 @@ fn adoption_covers_full_sets_without_inserting_and_replay_never_writes() {
     let first = import_into_pool(&db, &rows).await.unwrap();
     assert_eq!(first.conflict_details.len(), MAX_CONFLICT_DETAILS);
     assert_eq!(first.omitted_conflicts, (amount + 3 - MAX_CONFLICT_DETAILS) as u64);
+    for table in TABLES {
+      assert!(first.conflict_details.iter().any(|detail| detail.table == table.name));
+    }
     let mut reversed = rows.clone();
     reversed[1].reverse();
     let reverse = import_into_pool(&db, &reversed).await.unwrap();
@@ -1194,6 +1197,7 @@ fn conflict_details_are_bounded_but_counts_remain_exact() {
     assert_eq!(result.role_combat.conflicts, 1);
     assert_eq!(result.conflict_details.len(), MAX_CONFLICT_DETAILS);
     assert_eq!(result.omitted_conflicts, 2);
+    assert!(result.conflict_details.iter().any(|detail| detail.table == "RoleCombat"));
     assert_eq!(export_from_pool(&db).await.unwrap(), local);
   });
 }
