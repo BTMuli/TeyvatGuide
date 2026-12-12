@@ -3,7 +3,7 @@
     <div class="sync-target">
       <v-icon aria-hidden="true" icon="mdi-folder-sync-outline" size="24" />
       <div class="sync-target-path">
-        <strong>{{ directory.trim() || "根目录" }}</strong>
+        <strong :title="directory.trim()">{{ directory.trim() || "根目录" }}</strong>
         <span :title="confirmedAddress">{{ confirmedAddress }}</span>
       </div>
       <v-btn
@@ -126,14 +126,14 @@ const {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .sync-target {
   display: flex;
   min-width: 0;
   align-items: center;
-  padding: 12px;
+  padding: 8px 12px;
   border-radius: 8px;
   background: var(--box-bg-1);
   color: var(--box-text-2);
@@ -148,20 +148,23 @@ const {
   flex-direction: column;
   gap: 4px;
 
+  strong,
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   strong {
     font-size: 14px;
     font-weight: 600;
     line-height: 20px;
-    overflow-wrap: anywhere;
   }
 
   span {
-    overflow: hidden;
     color: var(--box-text-4);
     font-size: 12px;
     line-height: 16px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 }
 
@@ -230,7 +233,7 @@ const {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  padding: 16px;
+  padding: 12px 16px;
   border-radius: 8px;
   background: var(--box-bg-1);
   color: var(--box-text-2);
