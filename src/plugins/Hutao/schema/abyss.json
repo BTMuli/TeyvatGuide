@@ -1,13 +1,23 @@
 {
   "type": "object",
+  "definitions": {
+    "timestamp": {
+      "type": ["string", "integer"],
+      "pattern": "^[0-9]{1,10}$",
+      "minimum": 0,
+      "maximum": 9999999999
+    }
+  },
   "properties": {
     "uid": {
       "type": "string",
+      "pattern": "^[1-9][0-9]*$",
       "title": "用户 UID",
       "description": "游戏 UID"
     },
     "schedule_id": {
-      "type": "number",
+      "type": "integer",
+      "minimum": 1,
       "title": "周期 ID",
       "description": "深渊期数 ID"
     },
@@ -19,12 +29,12 @@
           "title": "周期 ID"
         },
         "start_time": {
-          "type": ["string", "integer"],
+          "$ref": "#/definitions/timestamp",
           "title": "开始时间戳",
           "description": "秒级时间戳"
         },
         "end_time": {
-          "type": ["string", "integer"],
+          "$ref": "#/definitions/timestamp",
           "title": "结束时间戳",
           "description": "秒级时间戳"
         },
@@ -62,7 +72,7 @@
             "type": "object",
             "properties": {
               "avatar_id": { "type": "number" },
-              "avatar_icon": { "type": "string" },
+              "avatar_icon": { "type": ["string", "null"] },
               "value": { "type": "number" },
               "rarity": { "type": "number" }
             },
@@ -75,7 +85,7 @@
             "type": "object",
             "properties": {
               "avatar_id": { "type": "number" },
-              "avatar_icon": { "type": "string" },
+              "avatar_icon": { "type": ["string", "null"] },
               "value": { "type": "number" },
               "rarity": { "type": "number" }
             },
@@ -88,7 +98,7 @@
             "type": "object",
             "properties": {
               "avatar_id": { "type": "number" },
-              "avatar_icon": { "type": "string" },
+              "avatar_icon": { "type": ["string", "null"] },
               "value": { "type": "number" },
               "rarity": { "type": "number" }
             },
@@ -101,7 +111,7 @@
             "type": "object",
             "properties": {
               "avatar_id": { "type": "number" },
-              "avatar_icon": { "type": "string" },
+              "avatar_icon": { "type": ["string", "null"] },
               "value": { "type": "number" },
               "rarity": { "type": "number" }
             },
@@ -114,7 +124,7 @@
             "type": "object",
             "properties": {
               "avatar_id": { "type": "number" },
-              "avatar_icon": { "type": "string" },
+              "avatar_icon": { "type": ["string", "null"] },
               "value": { "type": "number" },
               "rarity": { "type": "number" }
             },
@@ -127,7 +137,7 @@
             "type": "object",
             "properties": {
               "avatar_id": { "type": "number" },
-              "avatar_icon": { "type": "string" },
+              "avatar_icon": { "type": ["string", "null"] },
               "value": { "type": "number" },
               "rarity": { "type": "number" }
             },
@@ -143,13 +153,13 @@
                 "type": "number"
               },
               "icon": {
-                "type": "string"
+                "type": ["string", "null"]
               },
               "is_unlock": {
                 "type": "boolean"
               },
               "settle_time": {
-                "type": ["string", "integer"]
+                "$ref": "#/definitions/timestamp"
               },
               "star": {
                 "type": "number"
@@ -158,19 +168,19 @@
                 "type": "number"
               },
               "ley_line_disorder": {
-                "type": "array",
+                "type": ["array", "null"],
                 "items": {
                   "type": "string"
                 }
               },
               "ley_line_disorder_upper": {
-                "type": "array",
+                "type": ["array", "null"],
                 "items": {
                   "type": "string"
                 }
               },
               "ley_line_disorder_lower": {
-                "type": "array",
+                "type": ["array", "null"],
                 "items": {
                   "type": "string"
                 }
@@ -215,10 +225,10 @@
                             "type": "number"
                           },
                           "timestamp": {
-                            "type": ["string", "integer"]
+                            "$ref": "#/definitions/timestamp"
                           },
                           "settle_date_time": {
-                            "type": "object",
+                            "type": ["object", "null"],
                             "properties": {
                               "year": { "type": "number" },
                               "month": { "type": "number" },
@@ -234,7 +244,7 @@
                               "type": "object",
                               "properties": {
                                 "id": { "type": "number" },
-                                "icon": { "type": "string" },
+                                "icon": { "type": ["string", "null"] },
                                 "level": { "type": "number" },
                                 "rarity": { "type": "number" }
                               },
@@ -246,19 +256,19 @@
                       }
                     },
                     "top_half_floor_monster": {
-                      "type": "array",
+                      "type": ["array", "null"],
                       "items": {
                         "type": "object",
                         "properties": {
                           "name": { "type": "string" },
-                          "icon": { "type": "string" },
+                          "icon": { "type": ["string", "null"] },
                           "level": { "type": "number" }
                         },
                         "required": ["name", "level"]
                       }
                     },
                     "bottom_half_floor_monster": {
-                      "type": "array",
+                      "type": ["array", "null"],
                       "items": {
                         "type": "object",
                         "properties": {
@@ -266,7 +276,7 @@
                             "type": "string"
                           },
                           "icon": {
-                            "type": "string"
+                            "type": ["string", "null"]
                           },
                           "level": {
                             "type": "number"
@@ -293,7 +303,13 @@
         "max_floor",
         "total_star",
         "is_unlock",
-        "floors"
+        "floors",
+        "reveal_rank",
+        "defeat_rank",
+        "damage_rank",
+        "take_damage_rank",
+        "normal_skill_rank",
+        "energy_skill_rank"
       ]
     }
   },

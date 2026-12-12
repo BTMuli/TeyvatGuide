@@ -262,7 +262,7 @@ declare namespace TGApp.Game.Challenge {
 
   /**
    * 赋予辉光数据项
-   * @since Beta v0.8.0
+   * @since Beta v0.14.2
    */
   type ChallengeBling = {
     /** 角色ID */
@@ -276,8 +276,8 @@ declare namespace TGApp.Game.Challenge {
     element: string;
     /** 角色图标 */
     image: string;
-    /** 侧边栏图标 */
-    side_icon: string;
+    /** 侧边栏图标，旧版胡桃存档可能缺失 */
+    side_icon?: string | null;
     /** 星级 */
     rarity: number;
     /** 是否上榜 */
