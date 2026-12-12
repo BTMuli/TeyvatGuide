@@ -36,6 +36,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     visible,
     serverAddress,
     directory,
+    directoryPath,
     username,
     password,
     pendingCredentialSave,
@@ -81,6 +82,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     canPullHistoryRecords,
     conflictSelection,
     selectedConflictCount,
+    composeEndpoint,
     createConnection,
     getDirectoryConnection,
   } = state;
@@ -221,7 +223,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
       // 只为未填写目录的旧配置恢复路径，不替换用户指定的同步目标。
       if (
         directory.value.trim() === "" &&
-        getDirectoryConnection(directory.value) === null &&
+        getDirectoryConnection(composeEndpoint()) === null &&
         saved &&
         canRecoverSavedPassword.value
       ) {
@@ -233,13 +235,15 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
               .replace(/^\/+|\/+$/g, "")
               .split("/")
               .filter(Boolean);
-            const candidate = savedUrl.pathname
+            const segments = savedUrl.pathname
               .replace(/^\/+|\/+$/g, "")
               .split("/")
-              .slice(baseSegments.length)
-              .map(decodeURIComponent)
-              .join("/");
-            if (getDirectoryConnection(candidate) === null) throw new Error("legacy-path");
+              .slice(baseSegments.length);
+            const candidate = segments.map(decodeURIComponent).join("/");
+            const encoded = segments.join("/");
+            if (!getDirectoryConnection(composeEndpoint(candidate, encoded)))
+              throw new Error("legacy-path");
+            directoryPath.value = encoded;
             directory.value = candidate;
           } catch {
             setView("connection");
@@ -292,15 +296,22 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    * 浏览远程 WebDAV 子目录。
    * @since Beta v0.14.2
    * @param path - 待浏览的目录路径
+   * @param child - 点击子目录时服务器返回的原始路径段
    */
-  async function browseDirectory(path: string): Promise<void> {
+  async function browseDirectory(path: string, child?: string): Promise<void> {
     if (!visible.value || state.busy.value || step.value !== 2) return;
-    const connection = getDirectoryConnection(path);
-    if (connection === null) {
+    const selected =
+      child === undefined
+        ? directoryPath.value
+        : [composeEndpoint()?.encodedDirectory, child].filter(Boolean).join("/");
+    const endpoint = composeEndpoint(path, selected);
+    const connection = getDirectoryConnection(endpoint);
+    if (!endpoint || !connection) {
       browseError.value = "无法访问此目录；请检查路径，超出已保存地址范围时需返回连接设置。";
       return;
     }
     // 列目录失败时仍允许手动检查，但不能把上一个目录当作本次选择。
+    directoryPath.value = endpoint.encodedDirectory;
     directory.value = path;
     const panelAtStart = panelVersion.value;
     const endpointAtStart = endpointVersion.value;
@@ -867,6 +878,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
   function persistEndpoint(): void {
     localStorage.setItem("teyvatGuideSyncAddress", serverAddress.value.trim());
     localStorage.setItem("teyvatGuideSyncDirectory", directory.value.trim());
+    localStorage.setItem("teyvatGuideSyncDirectoryPath", composeEndpoint()?.encodedDirectory ?? "");
     localStorage.setItem("teyvatGuideSyncUsername", username.value.trim());
   }
 

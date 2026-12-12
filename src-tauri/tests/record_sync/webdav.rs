@@ -1708,6 +1708,62 @@ fn valid_directory_listing() -> Vec<u8> {
   br#"<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>"#.to_vec()
 }
 
+/// 目录名只解码用于展示；点击和继续浏览时保留服务端使用的原始路径段。
+/// @since Beta v0.14.2
+#[test]
+fn browse_preserves_server_directory_segments() {
+  let server = FakeServer::new();
+  let root = String::from_utf8(valid_directory_listing()).unwrap();
+  let segments = [
+    "Team+One",
+    "Team%2BOne",
+    "foo@example.com",
+    "foo%40example.com",
+    "a%2bb",
+    "%e7%9b%ae%e5%bd%95",
+  ];
+  for segment in segments {
+    let child = format!("/dav/{segment}/");
+    let response = format!(
+      "<d:response><d:href>{child}</d:href><d:propstat><d:prop>
+        <d:resourcetype><d:collection/></d:resourcetype></d:prop>
+        <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+    );
+    let xml = root.replace("</d:multistatus>", &format!("{response}</d:multistatus>"));
+    server.state.lock().unwrap().directory_body = Some(xml.into_bytes());
+    let listed =
+      run(list_directories(&server.url(), "user".into(), "secret".into(), false, true)).unwrap();
+    assert_eq!(listed, [segment]);
+    server.state.lock().unwrap().directory_body = Some(root.replace("/dav/", &child).into_bytes());
+    let address = format!("{}{}/", server.url(), listed[0]);
+    run(test_connection(&address, "user".into(), "secret".into(), false, true)).unwrap();
+    assert_eq!(server.state.lock().unwrap().requests.last().unwrap().1, child);
+  }
+}
+
+/// 特殊目录的显示兼容不应改变同步文件名匹配或放宽直接子项约束。
+/// @since Beta v0.14.2
+#[test]
+fn directory_segments_still_require_direct_children_and_exact_sync_filenames() {
+  let base = url::Url::parse("https://example.invalid/dav/").unwrap();
+  let root = String::from_utf8(valid_directory_listing()).unwrap();
+  let parse = |href: &str| {
+    let entry = format!(
+      "<d:response><d:href>{href}</d:href><d:propstat><d:prop><d:resourcetype/></d:prop>
+        <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+    );
+    let xml = root.replace("</d:multistatus>", &format!("{entry}</d:multistatus>"));
+    listing::parse_directory_listing(&base, xml.as_bytes())
+  };
+  for href in ["/dav/a/b", "/dav/a%2fb", "/dav/a%252fb", "/dav/%2e%2e", "/dav/%ff", "/other/a"] {
+    assert!(parse(href).is_err(), "{href}");
+  }
+  let alias =
+    parse("/dav/%74eyvatguide-sync-00000000-0000-4000-8000-000000000001.manifest.json").unwrap();
+  assert!(listing::recognized_history_ids(&alias.entries, None).is_empty());
+  assert!(transport::unique_filename_id(&alias.entries[0].name).is_none());
+}
+
 /// RFC 4918 允许三个层级附带说明。说明不能替代目录字段，也不能加入新的响应。
 /// @since Beta v0.14.2
 #[test]

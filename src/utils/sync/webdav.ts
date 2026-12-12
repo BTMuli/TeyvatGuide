@@ -131,12 +131,14 @@ export function isAddressInScope(root: string, target: string): boolean {
  * @since Beta v0.14.2
  * @param address - WebDAV 基础地址
  * @param path - 相对目录，默认使用地址根目录
+ * @param selectedPath - 上次选择的原始相对路径，只复用与显示名称一致的前缀
  * @returns 合法目标；地址或目录无效时返回 null
  */
 export function composeWebdavEndpoint(
   address: string,
   path: string,
-): { address: string; protocol: "http:" | "https:" } | null {
+  selectedPath = "",
+): TGApp.App.RecordSync.ComposedEndpoint | null {
   const baseText = address.trim();
   const base = parseBaseAddress(address);
   if (base === null) return null;
@@ -144,12 +146,27 @@ export function composeWebdavEndpoint(
   if (segments === null) return null;
   const protocol: "http:" | "https:" = base.protocol === "http:" ? "http:" : "https:";
   // 目录为空时保留地址原文，兼容旧版本按完整目录地址保存的本机凭据。
-  if (segments.length === 0) return { address: baseText, protocol };
+  if (segments.length === 0) return { address: baseText, protocol, encodedDirectory: "" };
   const basePath = base.pathname.replace(/^\/+|\/+$/g, "");
   const encoded = segments.map((segment) => encodeURIComponent(segment));
-  base.pathname = `/${[basePath, ...encoded].filter((part) => part !== "").join("/")}/`;
+  // 保留服务端使用的 +、@ 和小写转义，手动编辑的部分仍按普通名称编码。
+  const selected = selectedPath.split("/");
+  for (let i = 0; i < segments.length; i++) {
+    const raw = selected[i];
+    if (!raw) break;
+    try {
+      if (decodeURIComponent(raw) !== segments[i]) break;
+    } catch {
+      break;
+    }
+    encoded[i] = raw;
+  }
+  const encodedDirectory = encoded.join("/");
+  base.pathname = `/${basePath ? basePath + "/" : ""}${encodedDirectory}/`;
   const composedAddress = base.toString();
-  return composedAddress.length <= 4096 ? { address: composedAddress, protocol } : null;
+  return composedAddress.length <= 4096
+    ? { address: composedAddress, protocol, encodedDirectory }
+    : null;
 }
 
 /**

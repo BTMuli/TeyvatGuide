@@ -22,7 +22,7 @@ declare namespace TGApp.App.RecordSync {
     | "scan"
     | "summaries";
 
-  /** 只读 WebDAV 目录列表。 @since Beta v0.14.2 */
+  /** 子目录的原始 URL 路径段，只在展示名称时解码。 @since Beta v0.14.2 */
   type SyncDirectoryListing = { directories: Array<string> };
 
   /** 发布条件。兼容模式只允许追加，不接受调用方指定的快照 ID。 @since Beta v0.14.2 */
@@ -51,6 +51,7 @@ declare namespace TGApp.App.RecordSync {
   type ComposedEndpoint = {
     address: string;
     protocol: "http:" | "https:";
+    encodedDirectory: string;
   };
 
   /** WebDAV 地址与账号。 @since Beta v0.14.2 */

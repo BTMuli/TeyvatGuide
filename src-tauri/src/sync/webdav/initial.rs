@@ -42,7 +42,7 @@ pub(super) async fn initial_expectation(
   let mut snapshot = None;
   let mut manifest = None;
   for entry in entries {
-    if entry.collection || !entry.selectable {
+    if entry.collection {
       return Ok(None);
     }
     let Some(name) =

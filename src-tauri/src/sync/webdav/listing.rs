@@ -17,7 +17,7 @@ use std::{
 };
 use url::Url;
 
-/// 只读目录列表；entries 包含所有可分类的直接子项，directories 仅含集合目录。
+/// 直接子项保留服务器的原始 URL 路径段，浏览时才将目录名解码为展示文本。
 /// @since Beta v0.14.2
 pub(super) struct DirectoryListing {
   pub(super) entries: Vec<DirectoryEntry>,
@@ -29,7 +29,6 @@ pub(super) struct DirectoryListing {
 pub(super) struct DirectoryEntry {
   pub(super) name: String,
   pub(super) collection: bool,
-  pub(super) selectable: bool,
   modified_at: Option<String>,
 }
 
@@ -131,10 +130,9 @@ pub(super) fn parse_directory_listing(base: &Url, body: &[u8]) -> Result<Directo
         }
         self_seen = true;
       }
-      ListingTarget::Child { name, selectable } => {
-        if let Some(previous) =
-          entries.insert(name, (response.collection, selectable, response.modified_at))
-          && (previous.0, previous.1) != (response.collection, selectable)
+      ListingTarget::Child(name) => {
+        if let Some(previous) = entries.insert(name, (response.collection, response.modified_at))
+          && previous.0 != response.collection
         {
           return Err(());
         }
@@ -146,18 +144,10 @@ pub(super) fn parse_directory_listing(base: &Url, body: &[u8]) -> Result<Directo
   }
   let entries = entries
     .into_iter()
-    .map(|(name, (collection, selectable, modified_at))| DirectoryEntry {
-      name,
-      collection,
-      selectable,
-      modified_at,
-    })
+    .map(|(name, (collection, modified_at))| DirectoryEntry { name, collection, modified_at })
     .collect::<Vec<_>>();
-  let directories = entries
-    .iter()
-    .filter(|entry| entry.collection && entry.selectable)
-    .map(|entry| entry.name.clone())
-    .collect();
+  let directories =
+    entries.iter().filter(|entry| entry.collection).map(|entry| entry.name.clone()).collect();
   Ok(DirectoryListing { entries, directories })
 }
 
@@ -453,7 +443,7 @@ fn is_success_status(status: &str) -> bool {
 /// @since Beta v0.14.2
 enum ListingTarget {
   SelfDirectory,
-  Child { name: String, selectable: bool },
+  Child(String),
 }
 
 /// 验证 href 原始路径中的点段、编码分隔符及控制字符，再解析同源 URL。
@@ -490,8 +480,8 @@ fn resolve_listing_href(base: &Url, href: &str) -> Result<ListingTarget, ()> {
   }
 
   // Validate decoded segments, but authorize the exact serialized paths actually requested.
-  decode_url_path_segments(base.path())?;
-  let decoded = decode_url_path_segments(resolved.path())?;
+  validate_url_path_segments(base.path())?;
+  validate_url_path_segments(resolved.path())?;
   let base_path = base.path().trim_end_matches('/');
   let resolved_path = resolved.path().strip_suffix('/').unwrap_or(resolved.path());
   if resolved_path == base_path {
@@ -502,11 +492,8 @@ fn resolve_listing_href(base: &Url, href: &str) -> Result<ListingTarget, ()> {
   if terminal.is_empty() || terminal.contains('/') {
     return Err(());
   }
-  let name = decoded.last().cloned().ok_or(())?;
-  let selectable = encode_directory_name(&name) == terminal
-    && name.trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}') == name
-    && !name.contains(['?', '#']);
-  Ok(ListingTarget::Child { name, selectable })
+  // 文件只按原始名称匹配协议对象；目录则按原始段发回请求，避免重编码改变路径。
+  Ok(ListingTarget::Child(terminal.to_owned()))
 }
 
 /// 在 Url::join 之前检查原始 href，防止标准化隐藏 dot-segment 或双重编码。
@@ -533,8 +520,7 @@ pub(super) fn validate_raw_href_segments(href: &str) -> Result<(), ()> {
 
 /// 将 URL 路径按原始段解码一次，并拒绝空的内部段和危险字符。
 /// @since Beta v0.14.2
-fn decode_url_path_segments(path: &str) -> Result<Vec<String>, ()> {
-  let mut segments = Vec::new();
+fn validate_url_path_segments(path: &str) -> Result<(), ()> {
   let trimmed = path.strip_prefix('/').ok_or(())?;
   let segment_count = trimmed.split('/').count();
   for (index, raw) in trimmed.split('/').enumerate() {
@@ -544,9 +530,9 @@ fn decode_url_path_segments(path: &str) -> Result<Vec<String>, ()> {
       }
       return Err(());
     }
-    segments.push(decode_path_segment(raw)?);
+    decode_path_segment(raw)?;
   }
-  Ok(segments)
+  Ok(())
 }
 
 /// 只解码一层百分号编码，拒绝 slash/backslash、dot、控制字符和双编码危险序列。
@@ -583,20 +569,6 @@ fn decode_path_segment(raw: &str) -> Result<String, ()> {
   Ok(decoded)
 }
 
-/// 与目录输入的 encodeURIComponent 保持一致，只返回能准确重组的选择项。
-/// @since Beta v0.14.2
-fn encode_directory_name(name: &str) -> String {
-  let mut encoded = String::new();
-  for byte in name.bytes() {
-    if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-      encoded.push(char::from(byte));
-    } else {
-      encoded.push_str(&format!("%{byte:02X}"));
-    }
-  }
-  encoded
-}
-
 /// 目录解析已按文件名去重。优先显示当前快照，其余按清单修改时间倒序，同时间按 ID 排序。
 /// @since Beta v0.14.2
 pub(super) fn recognized_history_ids(
@@ -605,7 +577,7 @@ pub(super) fn recognized_history_ids(
 ) -> Vec<String> {
   let mut ids: Vec<_> = entries
     .iter()
-    .filter(|entry| !entry.collection && entry.selectable)
+    .filter(|entry| !entry.collection)
     .filter_map(|entry| Some((history_id_from_name(&entry.name)?, entry.modified_at.as_deref())))
     .collect();
   ids.sort_unstable_by(|(a, ta), (b, tb)| {

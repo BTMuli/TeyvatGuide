@@ -69,22 +69,22 @@
       </p>
       <ul v-else class="webdav-directory-grid" role="list">
         <li
-          v-for="name in props.directories"
-          :key="name"
-          :aria-disabled="interactionLocked ? 'true' : undefined"
-          :class="{ 'is-disabled': interactionLocked }"
+          v-for="item in children"
+          :key="item.segment"
+          :aria-disabled="interactionLocked || !item.selectable ? 'true' : undefined"
+          :class="{ 'is-disabled': interactionLocked || !item.selectable }"
           class="webdav-directory-tile"
-          @click="browseChildDirectory(name)"
+          :title="item.selectable ? item.segment : '此目录名暂不支持选择'"
+          @click="browseChildDirectory(item)"
         >
           <v-icon aria-hidden="true" icon="mdi-folder-outline" size="20" />
           <button
-            :disabled="interactionLocked"
-            :title="name"
+            :disabled="interactionLocked || !item.selectable"
             class="webdav-directory-tile-name"
             type="button"
-            @click.stop="browseChildDirectory(name)"
+            @click.stop="browseChildDirectory(item)"
           >
-            {{ name }}
+            {{ item.name }}
           </button>
         </li>
       </ul>
@@ -106,7 +106,7 @@ type TcoWebdavDirectoryProps = {
   loading: boolean;
   /** 当前浏览路径，根目录为空字符串。 */
   path: string;
-  /** 当前目录下的子目录；尚未加载时为空。 */
+  /** 子目录的原始 URL 路径段；尚未加载时为空。 */
   directories: Array<string> | null;
   /** 当前目录加载错误。 */
   error: string;
@@ -118,8 +118,11 @@ type TcoWebdavDirectoryProps = {
  */
 type TcoWebdavDirectoryEmits = {
   /** 浏览指定的目录路径。 */
-  browse: [path: string];
+  browse: [path: string, child?: string];
 };
+
+/** 展示解码后的名称，请求时保留服务器返回的路径段。 @since Beta v0.14.2 */
+type DirectoryChild = { name: string; segment: string; selectable: boolean };
 
 const props = defineProps<TcoWebdavDirectoryProps>();
 const emits = defineEmits<TcoWebdavDirectoryEmits>();
@@ -127,6 +130,12 @@ const emits = defineEmits<TcoWebdavDirectoryEmits>();
 const normalizedPath = computed<string>(() => normalizePath(props.path));
 const isRoot = computed<boolean>(() => normalizedPath.value === "");
 const interactionLocked = computed<boolean>(() => props.busy || props.loading);
+const children = computed<Array<DirectoryChild>>(() =>
+  (props.directories ?? []).map((segment) => {
+    const name = decodeURIComponent(segment);
+    return { name, segment, selectable: name.trim() === name && !/[?#]/.test(name) };
+  }),
+);
 const breadcrumbs = computed<Array<{ name: string; path: string }>>(() => {
   const segments = normalizedPath.value.split("/").filter((segment) => segment !== "");
   return segments.map((name, index) => ({
@@ -148,10 +157,10 @@ function browseDirectory(path: string): void {
   emits("browse", normalizePath(path));
 }
 
-function browseChildDirectory(name: string): void {
-  if (interactionLocked.value) return;
-  const segments = [normalizedPath.value, name].filter((segment) => segment !== "");
-  browseDirectory(segments.join("/"));
+function browseChildDirectory(item: DirectoryChild): void {
+  if (interactionLocked.value || !item.selectable) return;
+  const path = [normalizedPath.value, item.name].filter(Boolean).join("/");
+  emits("browse", path, item.segment);
 }
 
 function browseParentDirectory(): void {

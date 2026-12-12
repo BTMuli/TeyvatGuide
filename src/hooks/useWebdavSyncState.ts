@@ -71,6 +71,7 @@ export const syncHistoryPageSize = 10;
 
 const AddressKey = "teyvatGuideSyncAddress";
 const DirectoryKey = "teyvatGuideSyncDirectory";
+const DirectoryPathKey = "teyvatGuideSyncDirectoryPath";
 const UsernameKey = "teyvatGuideSyncUsername";
 
 /**
@@ -88,6 +89,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   const passwordInputId = useId();
   const serverAddress = ref<string>(localStorage.getItem(AddressKey) ?? "");
   const directory = ref<string>(localStorage.getItem(DirectoryKey) ?? "");
+  const directoryPath = ref<string>(localStorage.getItem(DirectoryPathKey) ?? "");
   const username = ref<string>(localStorage.getItem(UsernameKey) ?? "");
   const password = ref<string>("");
   const pendingCredentialSave = ref<boolean>(false);
@@ -198,10 +200,14 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
    * 将当前 WebDAV 地址与目录合成为同步端点。
    * @since Beta v0.14.2
    * @param path - 相对目录
+   * @param selectedPath - 已选目录的原始相对路径
    * @returns 合法同步端点；输入无效时返回 null
    */
-  function composeEndpoint(path: string = directory.value): ComposedEndpoint | null {
-    return composeWebdavEndpoint(serverAddress.value, path);
+  function composeEndpoint(
+    path = directory.value,
+    selectedPath = directoryPath.value,
+  ): ComposedEndpoint | null {
+    return composeWebdavEndpoint(serverAddress.value, path, selectedPath);
   }
 
   /**
@@ -492,11 +498,10 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   /**
    * 获取可用于只读目录浏览的连接参数。
    * @since Beta v0.14.2
-   * @param path - 待浏览的目录
+   * @param endpoint - 待浏览的完整目录地址
    * @returns 连接参数；超出凭据范围或输入无效时返回 null
    */
-  function getDirectoryConnection(path: string): SyncConnection | null {
-    const endpoint = composeEndpoint(path);
+  function getDirectoryConnection(endpoint: ComposedEndpoint | null): SyncConnection | null {
     if (
       endpoint === null ||
       !canUseCredentialEndpoint.value ||
@@ -528,6 +533,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     passwordInputId,
     serverAddress,
     directory,
+    directoryPath,
     username,
     password,
     pendingCredentialSave,

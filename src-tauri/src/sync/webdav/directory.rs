@@ -43,7 +43,7 @@ pub(crate) async fn test_connection(
     .map(|_| ())
 }
 
-/// 只返回目标目录的直接子目录名称；列表不完整时不会伪造空结果。
+/// 只返回直接子目录的已验证 URL 路径段；列表不完整时不会伪造空结果。
 /// @since Beta v0.14.2
 pub(crate) async fn list_directories(
   address: &str,
@@ -109,9 +109,8 @@ async fn history_listing(webdav: &Webdav) -> SyncResult<Option<DirectoryListing>
 /// @since Beta v0.14.2
 async fn can_append(webdav: &Webdav, entries: &[DirectoryEntry]) -> SyncResult<bool> {
   Ok(
-    entries.iter().all(|entry| {
-      !entry.collection && entry.selectable && unique_filename_id(&entry.name).is_some()
-    }) && !webdav.file_exists(CURRENT_FILE).await?
+    entries.iter().all(|entry| !entry.collection && unique_filename_id(&entry.name).is_some())
+      && !webdav.file_exists(CURRENT_FILE).await?
       && !webdav.file_exists(PROBE_FILE).await?,
   )
 }

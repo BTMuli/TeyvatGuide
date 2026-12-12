@@ -149,7 +149,8 @@ function registerWatchers(context: WebdavSyncContext): void {
       closeCredentialSession();
       endpointVersion.value += 1;
       resetResult();
-      // 地址或账号改变后，手输密码不能用于新的连接。
+      // 地址或账号改变后，清除原服务器的目录编码和手输密码。
+      context.directoryPath.value = "";
       password.value = "";
       pendingCredentialSave.value = false;
       compatibilityMode.value = false;
@@ -161,7 +162,7 @@ function registerWatchers(context: WebdavSyncContext): void {
   );
 
   watch(
-    context.directory,
+    [context.directory, context.directoryPath],
     () => {
       endpointVersion.value += 1;
       directoryListing.value = null;
