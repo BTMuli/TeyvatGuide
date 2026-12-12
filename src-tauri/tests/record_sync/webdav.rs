@@ -1442,6 +1442,59 @@ fn history_order_pins_current_and_uses_manifest_times() {
   assert!(!unavailable.history_listed && unavailable.can_pull);
 }
 
+/// 可选时间的错误详情不妨碍连接；缺失、失败或重复的目录类型仍须拒绝。
+/// @since Beta v0.14.2
+#[test]
+fn directory_optional_property_error_preserves_required_type_checks() {
+  let base = url::Url::parse("https://example.invalid/dav/").unwrap();
+  let root = String::from_utf8(valid_directory_listing()).unwrap();
+  let parse = |body: &str| listing::parse_directory_listing(&base, body.as_bytes());
+  let error = "<d:error><d:need-privileges><d:resource/></d:need-privileges></d:error>";
+  let denied = format!(
+    "<d:propstat><d:prop><d:getlastmodified/></d:prop>
+      <d:status>HTTP/1.1 403 Forbidden</d:status>{error}
+      <d:responsedescription>Unavailable</d:responsedescription></d:propstat>"
+  );
+  let xml = root.replace("</d:response>", &format!("{denied}</d:response>"));
+  assert!(parse(&xml).unwrap().entries.is_empty());
+  assert!(parse(&xml.replace("200 OK", "403 Forbidden")).is_err());
+  assert!(parse(&xml.replace(error, &error.repeat(2))).is_err());
+  let duplicate = xml
+    .replace("<d:getlastmodified/>", "<d:resourcetype/>")
+    .replace("403 Forbidden", "200 OK")
+    .replace(error, "");
+  assert!(parse(&duplicate).is_err());
+}
+
+/// 两个成功属性组按任意顺序返回时按时间降序排列，失败组的时间按未知处理。
+/// @since Beta v0.14.2
+#[test]
+fn history_order_uses_separate_successful_propstats() {
+  let base = url::Url::parse("https://example.invalid/dav/").unwrap();
+  let mut xml = String::from_utf8(valid_directory_listing()).unwrap();
+  let unknown = "00000000-0000-4000-8000-000000000001";
+  let old = "00000000-0000-4000-8000-000000000002";
+  let new = "00000000-0000-4000-8000-000000000003";
+  let file = "<d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>";
+  for (id, date, status, time_first) in [
+    (old, "Mon, 01 Jan 2024 00:00:00 GMT", "200 OK", false),
+    (new, "Wed, 01 Jan 2025 00:00:00 GMT", "200 OK", true),
+    (unknown, "Tue, 01 Jan 2030 00:00:00 GMT", "403 Forbidden", false),
+  ] {
+    let modified = format!(
+      "<d:propstat><d:prop><d:getlastmodified>{date}</d:getlastmodified></d:prop>
+        <d:status>HTTP/1.1 {status}</d:status></d:propstat>"
+    );
+    let props = if time_first { format!("{modified}{file}") } else { format!("{file}{modified}") };
+    let entry = format!(
+      "<d:response><d:href>/dav/teyvatguide-sync-{id}.manifest.json</d:href>{props}</d:response>"
+    );
+    xml = xml.replace("</d:multistatus>", &format!("{entry}</d:multistatus>"));
+  }
+  let listing = listing::parse_directory_listing(&base, xml.as_bytes()).unwrap();
+  assert_eq!(listing::recognized_history_ids(&listing.entries, None), [new, old, unknown]);
+}
+
 /// 扫描独立返回已验证的当前摘要和历史清单状态，不能把可拉取误判为可确认发布。
 /// @since Beta v0.14.2
 #[test]

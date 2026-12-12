@@ -41,10 +41,10 @@ struct ParsedDirectoryResponse {
   modified_at: Option<String>,
 }
 
-/// 一个成功 propstat 里的资源类型属性。
+/// 一个属性组可只含修改时间。类型缺失与明确的非集合资源要分开处理。
 /// @since Beta v0.14.2
 struct ParsedPropstat {
-  collection: bool,
+  collection: Option<bool>,
   modified_at: Option<String>,
 }
 
@@ -161,14 +161,15 @@ pub(super) fn parse_directory_listing(base: &Url, body: &[u8]) -> Result<Directo
   Ok(DirectoryListing { entries, directories })
 }
 
-/// 读取一个 response，并要求 href 和唯一成功 propstat 均存在。
+/// 合并同一响应的成功属性组，要求 href 和唯一成功的资源类型。
 /// @since Beta v0.14.2
 fn parse_directory_response<R: BufRead>(
   reader: &mut NsReader<R>,
   buffer: &mut Vec<u8>,
 ) -> Result<ParsedDirectoryResponse, ()> {
   let mut href = None;
-  let mut propstat = None;
+  let mut collection = None;
+  let mut modified_at = None;
   let mut described = false;
   loop {
     let event = reader.read_event_into(buffer).map_err(|_| ())?;
@@ -182,10 +183,12 @@ fn parse_directory_response<R: BufRead>(
           }
           "propstat" => {
             if let Some(parsed) = parse_propstat(reader, buffer)? {
-              if propstat.is_some() {
+              if let Some(kind) = parsed.collection
+                && collection.replace(kind).is_some()
+              {
                 return Err(());
               }
-              propstat = Some(parsed);
+              modified_at = modified_at.or(parsed.modified_at);
             }
           }
           "responsedescription" => {
@@ -200,11 +203,10 @@ fn parse_directory_response<R: BufRead>(
           return Err(());
         }
         let href = href.ok_or(())?;
-        let propstat = propstat.ok_or(())?;
         return Ok(ParsedDirectoryResponse {
           href,
-          collection: propstat.collection,
-          modified_at: propstat.modified_at,
+          collection: collection.ok_or(())?,
+          modified_at,
         });
       }
       Event::Text(text) if text.as_ref().trim().is_empty() => {}
@@ -215,7 +217,7 @@ fn parse_directory_response<R: BufRead>(
   }
 }
 
-/// 读取 propstat 的 200 状态和 DAV resourcetype 属性。
+/// 只采纳成功的属性组。失败组可附带 DAV:error，不影响同一响应中的其他属性。
 /// @since Beta v0.14.2
 fn parse_propstat<R: BufRead>(
   reader: &mut NsReader<R>,
@@ -223,6 +225,7 @@ fn parse_propstat<R: BufRead>(
 ) -> Result<Option<ParsedPropstat>, ()> {
   let mut prop = None;
   let mut status = None;
+  let mut error_seen = false;
   let mut described = false;
   loop {
     let event = reader.read_event_into(buffer).map_err(|_| ())?;
@@ -237,6 +240,10 @@ fn parse_propstat<R: BufRead>(
           "status" if status.is_none() => {
             status = Some(read_text_element(reader, "status", buffer)?);
           }
+          "error" if !error_seen && status.as_deref().is_some_and(|s| !is_success_status(s)) => {
+            skip_dav_element(reader, buffer)?;
+            error_seen = true;
+          }
           "responsedescription" => {
             read_text_element(reader, "responsedescription", buffer)?;
             described = true;
@@ -249,8 +256,7 @@ fn parse_propstat<R: BufRead>(
           return Err(());
         }
         let status = status.ok_or(())?;
-        let resource_type = prop.ok_or(())?;
-        return Ok(if is_success_status(&status) { resource_type } else { None });
+        return Ok(is_success_status(&status).then_some(prop.ok_or(())?));
       }
       Event::Text(text) if text.as_ref().trim().is_empty() => {}
       Event::Comment(_) => {}
@@ -260,15 +266,14 @@ fn parse_propstat<R: BufRead>(
   }
 }
 
-/// 读取 DAV 属性，要求资源类型，修改时间仅用于排序，其余属性跳过。
+/// 独立读取资源类型与修改时间，后者仅用于排序。
 /// @since Beta v0.14.2
 fn parse_prop<R: BufRead>(
   reader: &mut NsReader<R>,
   buffer: &mut Vec<u8>,
-) -> Result<Option<ParsedPropstat>, ()> {
+) -> Result<ParsedPropstat, ()> {
   let mut modified_at = None;
-  let mut resource_type_seen = false;
-  let mut collection = false;
+  let mut collection = None;
   loop {
     let event = reader.read_event_into(buffer).map_err(|_| ())?;
     match event {
@@ -276,11 +281,10 @@ fn parse_prop<R: BufRead>(
         let local = dav_element_name(reader, start.name()).ok();
         validate_element_attributes(&start)?;
         if local == Some("resourcetype") {
-          if resource_type_seen {
+          if collection.is_some() {
             return Err(());
           }
-          resource_type_seen = true;
-          collection = parse_resource_type(reader, buffer)?;
+          collection = Some(parse_resource_type(reader, buffer)?);
         } else if local == Some("getlastmodified") {
           let raw = read_text_element(reader, "getlastmodified", buffer)?;
           modified_at = super::transport::normalize_modified_time(&raw);
@@ -292,7 +296,7 @@ fn parse_prop<R: BufRead>(
         if dav_element_name(reader, end.name())? != "prop" {
           return Err(());
         }
-        return Ok(resource_type_seen.then_some(ParsedPropstat { collection, modified_at }));
+        return Ok(ParsedPropstat { collection, modified_at });
       }
       Event::Text(text) if text.as_ref().trim().is_empty() => {}
       Event::Comment(_) => {}
