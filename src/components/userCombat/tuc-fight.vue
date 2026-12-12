@@ -38,7 +38,7 @@ const props = defineProps<TucFightProps>();
 function getBackground(item: TGApp.Game.Combat.AvatarMini): string {
   const rarity =
     item.rarity ?? AppCharacterData.find((character) => character.id === item.avatar_id)?.star;
-  return rarity === undefined ? "/UI/app/empty.webp" : `/icon/bg/${rarity}-BGC.webp`;
+  return `/icon/bg/${rarity ?? 0}-BGC.webp`;
 }
 
 function getBox(role: TGApp.Game.Combat.AvatarMini): TItemBoxData {

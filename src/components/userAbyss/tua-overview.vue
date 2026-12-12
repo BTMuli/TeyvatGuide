@@ -38,12 +38,12 @@ const props = defineProps<TAOProps>();
 
 function getBoxData(avatar: TGApp.Sqlite.Abyss.CharacterData): TItemBoxData {
   const res = AppCharacterData.find((a) => a.id === avatar.id);
-  const star = avatar.star ?? res?.star;
+  const star = avatar.star ?? res?.star ?? 0;
   return {
     height: "80px",
     ltSize: "20px",
     clickable: false,
-    bg: star === undefined ? "/UI/app/empty.webp" : `/icon/bg/${star}-Star.webp`,
+    bg: `/icon/bg/${star}-Star.webp`,
     icon: `/WIKI/character/${avatar.id}.webp`,
     lt: `/icon/element/${res?.element ?? "风"}元素.webp`,
     innerText: avatar.value.toString(),
