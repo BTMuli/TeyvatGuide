@@ -229,20 +229,86 @@ fn production_export_enforces_field_limit_before_and_after_normalization() {
   });
 }
 
-/// 缺失危战最佳项不是可兼容形状；导出、导入和采用都在写库前拒绝且不补空值。
+/// 单人、联机均可省略最佳项，导出和拉取保留另一模式的成绩及两边的原始字段。
 /// @since Beta v0.14.2
 #[test]
-fn missing_challenge_best_is_rejected_without_database_change() {
+fn challenge_best_omission_roundtrips_in_either_mode() {
+  tauri::async_runtime::block_on(async {
+    for (empty, played) in [("single", "mp"), ("mp", "single")] {
+      let mut row = challenge("123456789", 1, "单模式战绩");
+      row[played] = row["single"].clone();
+      row[empty] = json!(r#"{"has_data":false,"challenge":[]}"#);
+      let source = pool().await;
+      let target = pool().await;
+      seed_legacy_local(&source, &TABLES[3], &row).await;
+      let wire = export_from_pool(&source).await.unwrap();
+      assert_eq!(wire, snapshot(vec![], vec![], vec![], vec![row.clone()]));
+      let records = validate_snapshot(&wire).unwrap();
+      assert_eq!(import_into_pool(&target, &records).await.unwrap().hard_challenge.inserted, 1);
+      assert_eq!(import_into_pool(&target, &records).await.unwrap().hard_challenge.identical, 1);
+      assert_legacy_retained(&source, &TABLES[3], &row).await;
+      assert_legacy_retained(&target, &TABLES[3], &row).await;
+    }
+  });
+}
+
+/// 缺失和显式 null 保持不同，默认拉取不覆盖，确认采用后保留远端缺失状态。
+/// @since Beta v0.14.2
+#[test]
+fn challenge_best_omission_preserves_conflicts_until_adoption() {
   tauri::async_runtime::block_on(async {
     let db = pool().await;
-    let mut row = challenge("123456789", 1, "缺失最佳项");
+    let mut local = challenge("123456789", 1, "无最佳成绩");
+    local["single"] = local["mp"].clone();
+    seed_legacy_local(&db, &TABLES[3], &local).await;
+    let mut remote = local.clone();
+    remote["single"] = json!(r#"{"has_data":false,"challenge":[]}"#);
+    remote["mp"] = remote["single"].clone();
+    let wire = snapshot(vec![], vec![], vec![], vec![remote.clone()]);
+    let preview = import_into_pool(&db, &validate_snapshot(&wire).unwrap()).await.unwrap();
+    assert_eq!(preview.hard_challenge.conflicts, 1);
+    assert_legacy_retained(&db, &TABLES[3], &local).await;
+    let adopted = adopt_from_pool(&db, &wire, &preview.conflict_baselines).await.unwrap();
+    assert_eq!(adopted.hard_challenge.adopted, 1);
+    assert_legacy_retained(&db, &TABLES[3], &remote).await;
+  });
+}
+
+/// 无论 has_data 取值如何，只有最佳项可省略，且不能用未知键占位。
+/// @since Beta v0.14.2
+#[test]
+fn challenge_best_is_the_only_optional_mode_field() {
+  let mut row = challenge("123456789", 1, "历史战绩");
+  let mut single = parse_nested(&row["single"]).unwrap();
+  single.as_object_mut().unwrap().remove("best");
+  row["single"] = json!(single.to_string());
+  validate_snapshot(&snapshot(vec![], vec![], vec![], vec![row.clone()])).unwrap();
+  for invalid in [
+    json!({"challenge":[]}),
+    json!({"has_data":false}),
+    json!({"has_data":false,"challenge":[],"extra":null}),
+    json!({"has_data":false,"challenge":[],"best":false}),
+  ] {
+    row["mp"] = json!(invalid.to_string());
+    let wire = snapshot(vec![], vec![], vec![], vec![row.clone()]);
+    assert!(validate_snapshot(&wire).unwrap_err().starts_with("SYNC_INVALID：HardChallenge.mp"));
+  }
+}
+
+/// 最佳项存在时仍须完整，导出、导入和采用均在写库前拒绝缺失用时的成绩。
+/// @since Beta v0.14.2
+#[test]
+fn incomplete_challenge_best_is_rejected_without_database_change() {
+  tauri::async_runtime::block_on(async {
+    let db = pool().await;
+    let mut row = challenge("123456789", 1, "缺失用时");
     let mut single = parse_nested(&row["single"]).unwrap();
-    single.as_object_mut().unwrap().remove("best");
+    single["best"].as_object_mut().unwrap().remove("second");
     row["single"] = json!(single.to_string());
     seed_legacy_local(&db, &TABLES[3], &row).await;
     let payload = snapshot(vec![], vec![], vec![], vec![row.clone()]);
     let expected_error = validate_snapshot(&payload).unwrap_err();
-    assert!(expected_error.starts_with("SYNC_INVALID：HardChallenge.single.best"));
+    assert!(expected_error.starts_with("SYNC_INVALID：HardChallenge.single.best.second"));
 
     let instances = DbInstances::default();
     instances.0.write().await.insert(DATABASE_URL.into(), DbPool::Sqlite(db.clone()));

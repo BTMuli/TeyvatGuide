@@ -486,6 +486,7 @@ struct ChallengeTiming {
   start: String,
   end: String,
   mode: i64,
+  best_present: bool,
   best: Option<f64>,
   battles: Vec<f64>,
 }
@@ -497,7 +498,7 @@ fn oracle_second(raw: &str, stage: &'static str) -> E2eResult<f64> {
 }
 
 /// 白名单只读查询；`->` 返回数字原文，不能用会转成 SQLite REAL 的 `->>` 读取用时。
-/// 缺少最佳成绩与无最佳成绩等价；已有场次按原数组索引逐项保留。
+/// 区分最佳成绩字段缺失与显式 null，已有场次按原数组索引逐项保留。
 /// @since Beta v0.14.2
 async fn challenge_timings(
   pool: &SqlitePool,
@@ -548,6 +549,7 @@ async fn challenge_timings(
         start: fixed(row.try_get(2), stage, "COLUMN_INVALID")?,
         end: fixed(row.try_get(3), stage, "COLUMN_INVALID")?,
         mode: fixed(row.try_get(4), stage, "COLUMN_INVALID")?,
+        best_present: best_kind.is_some(),
         best,
         battles: battles.iter().map(|raw| oracle_second(raw, stage)).collect::<E2eResult<_>>()?,
       })

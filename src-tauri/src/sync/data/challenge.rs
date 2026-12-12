@@ -31,7 +31,7 @@ pub(super) enum ChallengeRule {
   Image,
   Boolean,
   Object(ChallengeObject),
-  NullableObject(ChallengeObject),
+  OptionalNullableObject(ChallengeObject),
   Objects(ChallengeObject),
   Texts,
 }
@@ -122,11 +122,11 @@ impl ChallengeObject {
   /// @since Beta v0.14.2
   fn fields(self) -> &'static [(&'static str, ChallengeRule)] {
     use ChallengeRule::{
-      Boolean, ElapsedSeconds, Image, Integer, NullableObject, Object, Objects, Text, Texts,
+      Boolean, ElapsedSeconds, Image, Integer, Object, Objects, OptionalNullableObject, Text, Texts,
     };
     match self {
       Self::Mode => &[
-        ("best", NullableObject(Self::Best)),
+        ("best", OptionalNullableObject(Self::Best)),
         ("challenge", Objects(Self::Encounter)),
         ("has_data", Boolean),
       ],
@@ -194,19 +194,26 @@ impl ChallengeObject {
     let object =
       value.as_object().ok_or_else(|| ChallengeIssue::at_value(ChallengeReason::Object, value))?;
     let fields = self.fields();
-    if let Some(&(field, _)) = fields.iter().find(|(name, _)| !object.contains_key(*name)) {
-      return Err(
-        ChallengeIssue {
-          path: String::new(), reason: ChallengeReason::Missing, observed: "缺失"
-        }
-        .in_field(field),
-      );
-    }
-    if object.len() != fields.len() {
-      return Err(ChallengeIssue::at_value(ChallengeReason::Extra, value));
-    }
+    let mut present = 0;
     for &(field, rule) in fields {
-      rule.validate(&object[field]).map_err(|issue| issue.in_field(field))?;
+      let Some(item) = object.get(field) else {
+        if matches!(rule, ChallengeRule::OptionalNullableObject(_)) {
+          continue;
+        }
+        return Err(
+          ChallengeIssue {
+            path: String::new(),
+            reason: ChallengeReason::Missing,
+            observed: "缺失",
+          }
+          .in_field(field),
+        );
+      };
+      rule.validate(item).map_err(|issue| issue.in_field(field))?;
+      present += 1;
+    }
+    if present != object.len() {
+      return Err(ChallengeIssue::at_value(ChallengeReason::Extra, value));
     }
     Ok(())
   }
@@ -217,7 +224,7 @@ impl ChallengeRule {
   /// @since Beta v0.14.2
   pub(super) fn project(self, value: &mut Value) -> bool {
     match self {
-      Self::Object(shape) | Self::NullableObject(shape) => shape.project(value),
+      Self::Object(shape) | Self::OptionalNullableObject(shape) => shape.project(value),
       Self::Objects(shape) => value.as_array_mut().is_some_and(|items| {
         let mut changed = false;
         for item in items {
@@ -270,8 +277,8 @@ impl ChallengeRule {
       Self::Text | Self::MonsterTagType if !safe_text(value) => Reason::TextPolicy,
       Self::Image if !safe_image(value) => Reason::ImagePolicy,
       Self::Boolean if !value.is_boolean() => Reason::Boolean,
-      Self::NullableObject(_) if value.is_null() => return Ok(()),
-      Self::Object(shape) | Self::NullableObject(shape) => return shape.validate(value),
+      Self::OptionalNullableObject(_) if value.is_null() => return Ok(()),
+      Self::Object(shape) | Self::OptionalNullableObject(shape) => return shape.validate(value),
       Self::Objects(shape) => {
         return Self::validate_array(value, |item| shape.validate(item));
       }
