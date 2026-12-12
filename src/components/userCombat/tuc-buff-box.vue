@@ -29,7 +29,9 @@
             <span>辉彩祝福</span>
             <small>Lv. {{ props.modelValue.summary.total_level }}</small>
           </div>
-          <div class="tuc-buff-total" v-html="getBuffDesc(props.modelValue.summary.desc)" />
+          <div class="tuc-buff-total">
+            <TGameText :text="formatBuffDesc(props.modelValue.summary.desc)" />
+          </div>
         </div>
       </v-menu>
       <v-menu
@@ -61,9 +63,9 @@
               <div v-for="(effect, eIdx) in buff.level_effect" :key="eIdx" class="tuc-effect-item">
                 <div class="tuc-effect-title">
                   <img :src="effect.icon" alt="icon" />
-                  <span v-html="parseHtmlText(effect.name)" />
+                  <TGameText :text="effect.name" />
                 </div>
-                <span class="tuc-effect-desc" v-html="getEffectDesc(effect.desc)" />
+                <TGameText :text="formatEffectDesc(effect.desc)" class="tuc-effect-desc" />
               </div>
             </template>
             <span v-else class="tuc-buff-empty">暂无祝福效果</span>
@@ -74,8 +76,8 @@
   </div>
 </template>
 <script lang="ts" setup>
+import TGameText from "@comp/app/t-game-text.vue";
 import useAppStore from "@store/app.js";
-import { parseHtmlText } from "@utils/common/toolFunc.js";
 import { storeToRefs } from "pinia";
 import { computed } from "vue";
 
@@ -95,12 +97,12 @@ const crownIcon = computed<string>(() =>
   isDark.value ? "/UI/combat/combatCrown2.webp" : "/UI/combat/combatCrown.webp",
 );
 
-function getBuffDesc(desc: string): string {
-  return parseHtmlText(desc.replaceAll("点，", "点，\n"));
+function formatBuffDesc(desc: string): string {
+  return desc.replaceAll("点，", "点，\n");
 }
 
-function getEffectDesc(desc: string): string {
-  return parseHtmlText(desc.replaceAll("；", "；\n")).replaceAll("\n<br />", "<br />");
+function formatEffectDesc(desc: string): string {
+  return desc.replaceAll("；", "；\n").replaceAll("\n<br />", "<br />").replaceAll("\n\\n", "\\n");
 }
 
 function hasBuffEffect(buff: TGApp.Game.Combat.Buff): boolean {
@@ -285,6 +287,7 @@ function hasBuffEffect(buff: TGApp.Game.Combat.Buff): boolean {
   font-family: var(--font-title);
   font-size: 12px;
   font-weight: normal;
+  white-space: pre-wrap;
 }
 
 .tuc-effect-title img {

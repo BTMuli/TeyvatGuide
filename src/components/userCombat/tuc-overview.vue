@@ -21,7 +21,7 @@
     <div class="tuco-content">
       <div class="tuco-line1">
         <TucTile :val="getBestVal()" title="最佳记录" />
-        <TucTile :val="props.data.stat.coin_num" title="消耗幻剧之花" />
+        <TucTile :val="props.data.stat.coin_num ?? '—'" title="消耗幻剧之花" />
         <TucTile :val="getTime()" title="总耗时" />
         <TucTile
           :title="gameEnum.combat.diffDesc(props.data.stat.difficulty_id)"
@@ -41,12 +41,12 @@
         <TucFight :data="props.data.detail.fight_statisic.max_damage_avatar" label="最高伤害输出" />
       </div>
       <div class="tuco-line3">
-        <TucTile :val="`${props.data.stat.rent_cnt}次`" title="助演角色支援" />
+        <TucTile :val="formatSupportCount(props.data.stat.rent_cnt)" title="助演角色支援" />
         <TucTile
           :title="`获得星章-${props.data.stat.medal_num}`"
           :val="props.data.stat.get_medal_round_list"
         />
-        <TucTile :val="`${props.data.stat.avatar_bonus_num}次`" title="场外声援" />
+        <TucTile :val="formatSupportCount(props.data.stat.avatar_bonus_num)" title="场外声援" />
       </div>
     </div>
   </div>
@@ -67,18 +67,26 @@ type TucOverviewProps = {
 
 const props = defineProps<TucOverviewProps>();
 
+function formatSupportCount(count: number | undefined): string {
+  return count === undefined ? "—" : `${count}次`;
+}
+
 function getBestVal(): string {
   if (props.data.stat.difficulty_id < gameEnum.combat.diff.TAROT) {
     return `第${props.data.stat.max_round_id}幕`;
   }
-  return `第${props.data.stat.max_round_id}幕·圣牌${props.data.stat.tarot_finished_cnt}`;
+  const tarotFinishedCount = props.data.stat.tarot_finished_cnt;
+  if (tarotFinishedCount === undefined) return "—";
+  return `第${props.data.stat.max_round_id}幕·圣牌${tarotFinishedCount}`;
 }
 
 function getRoundVal(): string {
   if (props.data.stat.difficulty_id < gameEnum.combat.diff.TAROT) {
     return `第${props.data.stat.max_round_id}幕`;
   }
-  return `${props.data.stat.tarot_finished_cnt + props.data.stat.max_round_id}`;
+  const tarotFinishedCount = props.data.stat.tarot_finished_cnt;
+  if (tarotFinishedCount === undefined) return "—";
+  return `${tarotFinishedCount + props.data.stat.max_round_id}`;
 }
 
 function getTime(): string {
@@ -90,7 +98,12 @@ function getTime(): string {
 
 function isFinTarot(): boolean {
   if (!props.data.hasData) return false;
-  return props.data.stat.max_round_id === 10 && props.data.stat.tarot_finished_cnt > 0;
+  const tarotFinishedCount = props.data.stat.tarot_finished_cnt;
+  return (
+    props.data.stat.max_round_id === 10 &&
+    tarotFinishedCount !== undefined &&
+    tarotFinishedCount > 0
+  );
 }
 </script>
 <style lang="scss" scoped>

@@ -28,16 +28,18 @@
             <img :src="card.icon" alt="icon" />
             <span>{{ card.name }}</span>
           </div>
-          <div class="tuc-ci-desc" v-html="parseHtmlText(card.desc)" />
+          <div class="tuc-ci-desc">
+            <TGameText v-if="card.desc !== undefined" :text="card.desc" />
+          </div>
         </div>
       </v-menu>
     </div>
   </div>
 </template>
 <script lang="ts" setup>
-import { parseHtmlText } from "@utils/common/toolFunc.js";
+import TGameText from "@comp/app/t-game-text.vue";
 
-type TucCardBoxProps = { modelValue: Array<TGApp.Game.Combat.Card> };
+type TucCardBoxProps = { modelValue: Array<TGApp.Sqlite.Combat.Card> };
 
 const props = defineProps<TucCardBoxProps>();
 </script>
@@ -171,6 +173,7 @@ const props = defineProps<TucCardBoxProps>();
   position: relative;
   flex-shrink: 0;
   font-size: 12px;
+  white-space: pre-wrap;
   word-break: break-all;
 }
 

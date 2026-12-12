@@ -1,20 +1,41 @@
 // 构建文件
 // @since Beta v0.14.2
 
-use std::path::Path;
+use std::{env, path::Path};
+use tauri_build::{Attributes, DefaultPermissionRule, InlinedPlugin};
 
-/// 执行 Tauri 构建，并在 Windows 上编译本地 HDiffPatch 与托盘菜单。
+/// 生成同步权限，并构建 Windows HDiffPatch 与原生托盘。
 ///
 /// @since Beta v0.14.2
 fn main() {
-  tauri_build::build();
-  if std::env::var("CARGO_CFG_TARGET_OS").ok().as_deref() == Some("windows") {
-    println!("cargo:rerun-if-changed=lib");
-    let conf_file =
-      if Path::new("lib/conf.json").is_file() { "conf.json" } else { "conf_dev.json" };
-    println!("cargo:rustc-env=YAE_CONF_FILE={conf_file}");
-    compile_hpatch();
-    compile_tray_menu();
+  let record_sync = InlinedPlugin::new()
+    .commands(&[
+      "publish",
+      "check_publish",
+      "test_connection",
+      "list_directories",
+      "scan_directory",
+      "snapshot_summaries",
+      "pull",
+      "credential_status",
+      "save_credential",
+      "forget_credential",
+      "begin_credential_session",
+      "end_credential_session",
+    ])
+    .default_permission(DefaultPermissionRule::AllowAllCommands);
+  let attributes = Attributes::new().plugin("record-sync", record_sync);
+  tauri_build::try_build(attributes).expect("Tauri 构建配置无效");
+  match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+    Ok("windows") => {
+      println!("cargo:rerun-if-changed=lib");
+      let conf_file =
+        if Path::new("lib/conf.json").is_file() { "conf.json" } else { "conf_dev.json" };
+      println!("cargo:rustc-env=YAE_CONF_FILE={conf_file}");
+      compile_hpatch();
+      compile_tray_menu();
+    }
+    _ => {}
   }
 }
 

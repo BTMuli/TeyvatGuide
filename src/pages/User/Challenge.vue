@@ -164,6 +164,7 @@ import TSUserChallenge from "@Sqlm/userChallenge.js";
 import useUserStore from "@store/user.js";
 import { getVersion } from "@tauri-apps/api/app";
 import { getRfAc } from "@utils/account/acUtils.js";
+import fmtUtil from "@utils/display/fmtUtil.js";
 import {
   maskUid,
   maskUidName,
@@ -192,6 +193,7 @@ const version = ref<string>();
 const userTab = ref<number>(0);
 const isRefresh = ref<boolean>(false);
 const showPopOverlay = ref<boolean>(false);
+const periodNow = ref<number>(Date.now());
 const uidCur = ref<string>();
 const uidList = shallowRef<Array<string>>();
 const localChallenge = shallowRef<Array<TGApp.Sqlite.Challenge.TableTrans>>([]);
@@ -225,20 +227,37 @@ const tocItems = computed<Array<FloatingTocItem>>(() => {
   }
   return items;
 });
-const currentPeriod = computed<TGApp.Sqlite.Challenge.TableTrans | undefined>(() => {
-  const now = Date.now();
-  const ongoing = localChallenge.value.find((item) => {
-    const start = Date.parse(item.startTime);
-    const end = Date.parse(item.endTime);
-    return !Number.isNaN(start) && !Number.isNaN(end) && now >= start && now <= end;
-  });
-  return ongoing ?? localChallenge.value[0];
-});
+const currentPeriod = computed<TGApp.Sqlite.Challenge.TableTrans | undefined>(() =>
+  localChallenge.value.find((item) => {
+    // 按现有本机时间存储格式解析。
+    const start = parsePeriodTime(item.startTime);
+    const end = parsePeriodTime(item.endTime);
+    const now = periodNow.value;
+    return start !== undefined && end !== undefined && start < end && now >= start && now <= end;
+  }),
+);
 const periodRange = computed<string | undefined>(() => {
   const item = currentPeriod.value;
   if (!item) return undefined;
   return `${item.startTime.slice(0, 10)} ~ ${item.endTime.slice(0, 10)}`;
 });
+
+watch(showPopOverlay, (opened) => {
+  if (opened) periodNow.value = Date.now();
+});
+
+/**
+ * 解析当前 API 使用的本机时间格式，不推断或回写来源时区。
+ * @since Beta v0.14.2
+ */
+function parsePeriodTime(value: string): number | undefined {
+  const isLocal = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value);
+  if (!isLocal) return undefined;
+  const date = new Date(value.replace(" ", "T"));
+  const time = date.getTime();
+  if (!Number.isFinite(time)) return undefined;
+  return fmtUtil.dateTime(time) === value ? time : undefined;
+}
 const tabRecords = computed<Partial<Record<number, TabRecordView>>>(() => {
   const result: Partial<Record<number, TabRecordView>> = {};
   for (const item of localChallenge.value) {
