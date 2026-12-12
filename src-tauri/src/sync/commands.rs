@@ -54,11 +54,21 @@ impl Connection {
   }
 }
 
-/// 只有明确采用时才携带；记录内容仍按原 ID 从 WebDAV 重新读取。
+/// 采用时重读用户查看的入口，避免把最新拉取改成按历史 ID 拉取。
+/// @since Beta v0.14.2
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum AdoptionSource {
+  Latest,
+  History,
+}
+
+/// 只有明确采用时才携带；外层快照 ID 始终绑定用户已查看的内容。
 /// @since Beta v0.14.2
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AdoptionRequest {
+  source: AdoptionSource,
   sha256: String,
   conflict_baselines: SyncConflictBaselines,
   #[serde(default)]
@@ -78,6 +88,21 @@ struct AdoptionRecordRequest {
 }
 
 impl AdoptionRequest {
+  /// 下载入口与内容绑定分开处理：最新入口不传查询 ID，下载后仍须比对原 ID 和摘要。
+  /// @since Beta v0.14.2
+  fn download_id(
+    &self,
+    snapshot_id: Option<&str>,
+    compatibility_mode: bool,
+  ) -> Result<Option<String>, &'static str> {
+    let id = snapshot_id.filter(|id| !id.is_empty()).ok_or(SNAPSHOT_CHANGED)?;
+    match self.source {
+      AdoptionSource::Latest if compatibility_mode => Err(INVALID_ADOPTION),
+      AdoptionSource::Latest => Ok(None),
+      AdoptionSource::History => Ok(Some(id.to_owned())),
+    }
+  }
+
   /// 在访问远程快照前拒绝空请求、异常标识、重复键和与整表默认相同的冗余选择。
   /// @since Beta v0.14.2
   fn into_policy(self) -> Result<(String, SyncAdoptionPolicy), &'static str> {
@@ -369,7 +394,6 @@ async fn list_directories<R: Runtime>(
     password,
     connection.use_proxy,
     connection.unsafe_http,
-    connection.compatibility_mode,
   )
   .await?;
   Ok(DirectoryChildren { directories })
@@ -423,7 +447,7 @@ async fn snapshot_summaries<R: Runtime>(
   .await
 }
 
-/// 普通拉取只补缺；明确采用须绑定所查看的历史内容和本机冲突基线。
+/// 普通拉取只补缺；明确采用须重读原来源并核对快照和本机冲突基线。
 /// @since Beta v0.14.2
 #[tauri::command]
 async fn pull<R: Runtime>(
@@ -436,9 +460,10 @@ async fn pull<R: Runtime>(
   if !permits_sync(std::env::consts::OS, window.label()) {
     return Err("SYNC_NOT_ALLOWED：只允许在 Windows 或 macOS 主窗口拉取记录".into());
   }
-  if adoption.is_some() && snapshot_id.is_none() {
-    return Err(SNAPSHOT_CHANGED.into());
-  }
+  let download_id = match &adoption {
+    Some(request) => request.download_id(snapshot_id.as_deref(), connection.compatibility_mode)?,
+    None => snapshot_id.clone(),
+  };
   let adoption = adoption.map(AdoptionRequest::into_policy).transpose()?;
   let (_guard, password) = prepare_connection(&window, &mut connection).await?;
   let downloaded = download_snapshot_with_source(
@@ -447,7 +472,7 @@ async fn pull<R: Runtime>(
     password,
     connection.use_proxy,
     connection.unsafe_http,
-    snapshot_id.clone(),
+    download_id,
     connection.compatibility_mode,
   )
   .await?;

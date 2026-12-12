@@ -707,7 +707,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         {
           connection,
           snapshotId,
-          adoption: { sha256, conflictBaselines, conflictRecords },
+          adoption: { source: pullSource.value, sha256, conflictBaselines, conflictRecords },
         },
       );
       if (isCurrent()) {

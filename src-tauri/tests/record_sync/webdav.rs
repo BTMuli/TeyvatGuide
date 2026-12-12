@@ -2287,6 +2287,60 @@ fn standard_scan_keeps_validated_current_when_etag_reread_times_out() {
   );
 }
 
+/// 当前指针缺失时，枚举受限或探针不可读只禁止上传，不阻断已知历史快照的恢复。
+/// @since Beta v0.14.2
+#[test]
+fn standard_scan_keeps_readable_history_without_current() {
+  for deny_listing in [true, false] {
+    let server = FakeServer::new();
+    refresh_listing(&server);
+    let published = publish_record(&server, PublishExpectation::Empty, "1").unwrap();
+    {
+      let mut state = server.state.lock().unwrap();
+      state.objects.remove(CURRENT_FILE);
+      state.saw_authenticated_directory_probe = false;
+      if deny_listing {
+        state.children_status = Some(403);
+      } else {
+        state.get_status_override = Some((initial::PROBE_FILE.into(), 403));
+      }
+    }
+    refresh_listing(&server);
+    let result = scan(&server);
+    assert!(!result.can_pull && result.publish_expectation.is_none());
+    if deny_listing {
+      assert!(matches!(result.kind, DirectoryScanKind::Unverified));
+      assert!(!result.history_listed && result.history_ids.is_empty());
+      assert!(server.state.lock().unwrap().saw_authenticated_directory_probe);
+    } else {
+      assert!(matches!(result.kind, DirectoryScanKind::History));
+      assert!(result.history_listed);
+      assert_eq!(result.history_ids, [published.snapshot_id.as_str()]);
+    }
+    let recovered = download_json(&server, Some(&published.snapshot_id)).unwrap();
+    assert_eq!(digest(recovered.as_bytes()), published.sha256);
+    assert!(server.state.lock().unwrap().requests.iter().all(|(method, _)| method != "PUT"));
+  }
+}
+
+/// 标准模式无法读取目标目录本身或遭遇认证失败时，仍拒绝进入只读恢复状态。
+/// @since Beta v0.14.2
+#[test]
+fn standard_scan_rejects_unreadable_root_and_children_authentication() {
+  for (children, root) in [(403, 403), (401, 207)] {
+    let server = FakeServer::new();
+    refresh_listing(&server);
+    {
+      let mut state = server.state.lock().unwrap();
+      state.children_status = Some(children);
+      state.directory_status = Some(root);
+    }
+    let result =
+      run(scan_directory(&server.url(), "user".into(), "secret".into(), false, true, false));
+    assert_eq!(result.unwrap_err(), AUTH);
+  }
+}
+
 /// 正式发布不能采用扫描的超时回退，导出前即应中止。
 /// @since Beta v0.14.2
 #[test]
@@ -2306,19 +2360,17 @@ fn standard_publish_still_rejects_weak_etag_reread_timeout() {
   assert!(server.state.lock().unwrap().requests.iter().all(|(method, _)| method == "GET"));
 }
 
-/// 兼容模式只对无权枚举子项的用户提示手动输入，不能把 401 解释为可以继续。
+/// 两种模式共用浏览入口，只对无权枚举子项的用户提示手动输入，401 仍须拒绝。
 /// @since Beta v0.14.2
 #[test]
-fn compatibility_browse_distinguishes_forbidden_listing_from_authentication() {
+fn browse_distinguishes_forbidden_listing_from_authentication() {
   let server = FakeServer::new();
-  let browse = |status, compatibility| {
+  let browse = |status| {
     server.state.lock().unwrap().children_status = Some(status);
-    run(list_directories(&server.url(), "user".into(), "secret".into(), false, true, compatibility))
-      .unwrap_err()
+    run(list_directories(&server.url(), "user".into(), "secret".into(), false, true)).unwrap_err()
   };
-  assert!(browse(403, true).starts_with("WEBDAV_LIST_FORBIDDEN："));
-  assert_eq!(browse(401, true), AUTH);
-  assert_eq!(browse(403, false), AUTH);
+  assert!(browse(403).starts_with("WEBDAV_LIST_FORBIDDEN："));
+  assert_eq!(browse(401), AUTH);
 }
 
 /// 标准文件探测的异常响应不能视为 404，失败时不得发出 PUT。

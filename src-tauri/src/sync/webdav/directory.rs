@@ -51,7 +51,6 @@ pub(crate) async fn list_directories(
   password: String,
   use_proxy: bool,
   unsafe_http: bool,
-  compatibility_mode: bool,
 ) -> Result<Vec<String>, String> {
   let webdav =
     create_webdav(address, username, password, use_proxy, unsafe_http).map_err(str::to_owned)?;
@@ -59,7 +58,7 @@ pub(crate) async fn list_directories(
     .await
     .map_err(|_| TIMEOUT.to_owned())?
     .map_err(|error| match error {
-      DirectoryListingError::ChildrenForbidden if compatibility_mode => {
+      DirectoryListingError::ChildrenForbidden => {
         "WEBDAV_LIST_FORBIDDEN：无法浏览子目录。可手动填写路径并确认，再按快照 ID 拉取。"
       }
       other => directory_listing_error_static(other),
@@ -180,8 +179,7 @@ pub(super) fn directory_listing_error_static(error: DirectoryListingError) -> &'
   }
 }
 
-/// 目录扫描只在无法证明 current 有效时忽略可选列表失败；已验证 current 或无 current
-/// 时，认证、网络和目录错误仍按固定错误返回。
+/// 有当前指针时目录列表仅用于展示；缺少指针时先确认目录是否可供历史恢复。
 /// @since Beta v0.14.2
 async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
   let mut current_invalid = false;
@@ -222,11 +220,10 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
     }
   }
 
-  let listing = match webdav.list_depth_one().await {
-    Ok(listing) => Some(listing),
-    Err(DirectoryListingError::Unsupported | DirectoryListingError::Invalid) => None,
-    Err(_) if current_invalid || current_metadata.is_some() => None,
-    Err(error) => return Err(directory_listing_error_static(error)),
+  let listing = if current_invalid || current_metadata.is_some() {
+    webdav.list_depth_one().await.ok()
+  } else {
+    history_listing(webdav).await?
   };
   let history_listed = listing.is_some();
   let history_ids = listing
@@ -289,7 +286,13 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
   }
 
   if let Some(listing) = &listing
-    && let Some(expectation) = super::initial::initial_expectation(webdav, &listing.entries).await?
+    && let Some(expectation) =
+      match super::initial::initial_expectation(webdav, &listing.entries).await {
+        Ok(expectation) => expectation,
+        // 探针只决定是否能续传。已有历史可供独立验证时，保留只读恢复入口。
+        Err(_) if !history_ids.is_empty() => None,
+        Err(error) => return Err(error),
+      }
   {
     let (kind, message) = if listing.entries.is_empty() {
       (DirectoryScanKind::Empty, "目录为空，可以首次上传。")
