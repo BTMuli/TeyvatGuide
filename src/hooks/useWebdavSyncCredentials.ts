@@ -26,6 +26,7 @@ export function createWebdavSyncCredentials(state: WebdavSyncState) {
     canSaveCredential,
     credentialToggleDisabled,
     isSavedCredentialMatch,
+    connectionTestState,
     panelVersion,
     endpointVersion,
     credentialSessionVersion,
@@ -210,7 +211,10 @@ export function createWebdavSyncCredentials(state: WebdavSyncState) {
     try {
       closeCredentialSession();
       await invoke<void>("plugin:record-sync|forget_credential");
-      if (isCurrentPanel(version)) showSnackbar.success("已忘记本机保存的密码。");
+      if (isCurrentPanel(version)) {
+        connectionTestState.value = "idle";
+        showSnackbar.success("已忘记本机保存的密码。");
+      }
     } catch (error) {
       if (isCurrentPanel(version)) {
         showSnackbar.error(describeWebdavFailure(error, "未能忘记本机密码，请重试。"));
