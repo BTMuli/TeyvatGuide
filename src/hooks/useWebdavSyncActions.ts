@@ -199,7 +199,9 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     if (!pendingCredentialSave.value) {
       setView("directory");
       const saved = credentialStatus.value?.saved;
+      // 只为未填写目录的旧配置恢复路径，不替换用户指定的同步目标。
       if (
+        directory.value.trim() === "" &&
         getDirectoryConnection(directory.value) === null &&
         saved &&
         canRecoverSavedPassword.value
