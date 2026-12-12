@@ -82,6 +82,10 @@ type SyncResult<T> = Result<T, &'static str>;
 pub(crate) struct DirectoryScan {
   pub(crate) kind: DirectoryScanKind,
   pub(crate) snapshot_id: Option<String>,
+  /// 仅在当前快照内容校验通过后提供，不依赖上传权限或强 ETag。
+  pub(crate) snapshot_sha256: Option<String>,
+  /// 独立历史清单是否与已校验的当前快照一致。
+  pub(crate) history_verified: bool,
   pub(crate) history_ids: Vec<String>,
   pub(crate) history_listed: bool,
   pub(crate) publish_expectation: Option<PublishExpectation>,

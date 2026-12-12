@@ -1392,6 +1392,38 @@ fn history_order_pins_current_and_uses_manifest_times() {
   assert!(!unavailable.history_listed && unavailable.can_pull);
 }
 
+/// 扫描独立返回已验证的当前摘要和历史清单状态，不能把可拉取误判为可确认发布。
+/// @since Beta v0.14.2
+#[test]
+fn scan_reports_verified_digest_independently_of_publish_support() {
+  let server = FakeServer::new();
+  refresh_listing(&server);
+  let empty = scan(&server);
+  assert!(empty.snapshot_sha256.is_none() && !empty.history_verified);
+  let published = publish_record(&server, empty.publish_expectation.unwrap(), "1").unwrap();
+  let id = &published.snapshot_id;
+  server.state.lock().unwrap().weak_etag = true;
+  let weak = scan(&server);
+  assert!(weak.can_pull && weak.publish_expectation.is_none());
+  let wire = serde_json::to_value(weak).unwrap();
+  assert_eq!(wire["snapshotSha256"], published.sha256);
+  assert_eq!(wire["historyVerified"], true);
+
+  {
+    let mut state = server.state.lock().unwrap();
+    state.weak_etag = false;
+    state.objects.remove(&format!("teyvatguide-sync-{id}.manifest.json")).unwrap();
+  }
+  let missing = scan(&server);
+  assert!(missing.can_pull && missing.publish_expectation.is_none() && !missing.history_verified);
+  assert_eq!(missing.snapshot_sha256, Some(published.sha256));
+
+  server.state.lock().unwrap().objects.remove(&format!("teyvatguide-sync-{id}.json")).unwrap();
+  let invalid = scan(&server);
+  assert_eq!(invalid.snapshot_id.as_ref(), Some(id));
+  assert!(!invalid.can_pull && invalid.snapshot_sha256.is_none() && !invalid.history_verified);
+}
+
 /// 扫描后新增、替换、删除或同 ID 不同摘要均在任何写入前拒绝。
 /// @since Beta v0.14.2
 #[test]

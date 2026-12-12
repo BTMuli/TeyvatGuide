@@ -153,6 +153,8 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
     return Ok(DirectoryScan {
       kind: DirectoryScanKind::Invalid,
       snapshot_id: current_snapshot_id,
+      snapshot_sha256: None,
+      history_verified: false,
       history_ids,
       history_listed,
       publish_expectation: None,
@@ -183,6 +185,8 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
     return Ok(DirectoryScan {
       kind: DirectoryScanKind::Ready,
       snapshot_id: Some(metadata.snapshot_id.clone()),
+      snapshot_sha256: Some(metadata.sha256.clone()),
+      history_verified,
       history_ids,
       history_listed,
       publish_expectation: can_publish.then(|| PublishExpectation::Existing {
@@ -207,6 +211,8 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
     return Ok(DirectoryScan {
       kind,
       snapshot_id: None,
+      snapshot_sha256: None,
+      history_verified: false,
       history_ids,
       history_listed,
       publish_expectation: Some(expectation),
@@ -220,6 +226,8 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
       Ok(DirectoryScan {
         kind: if history_only { DirectoryScanKind::History } else { DirectoryScanKind::Foreign },
         snapshot_id: None,
+        snapshot_sha256: None,
+        history_verified: false,
         history_ids,
         history_listed,
         publish_expectation: None,
@@ -234,6 +242,8 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
     None => Ok(DirectoryScan {
       kind: DirectoryScanKind::Unverified,
       snapshot_id: None,
+      snapshot_sha256: None,
+      history_verified: false,
       history_ids,
       history_listed,
       publish_expectation: None,

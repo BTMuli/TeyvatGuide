@@ -122,7 +122,9 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   const publishText = ref<string>("");
   const publication = shallowRef<TGApp.App.RecordSync.PublishOutcome | null>(null);
   const publishedId = computed<string>(() => publication.value?.snapshotId ?? "");
-  const confirmationPending = ref<boolean>(false);
+  const confirmationPending = computed<boolean>(
+    () => publication.value?.currentConfirmed === false,
+  );
   const pullError = ref<string>("");
   const pullStats = shallowRef<TGApp.App.RecordSync.ImportStats | null>(null);
   const selectedAdoptionTypes = ref<Array<TGApp.App.RecordSync.ConflictChallengeTable>>([]);

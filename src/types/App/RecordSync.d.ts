@@ -35,6 +35,10 @@ declare namespace TGApp.App.RecordSync {
   type SyncDirectoryScan = {
     kind: "empty" | "retry" | "ready" | "history" | "foreign" | "invalid" | "unverified";
     snapshotId: string | null;
+    /** 仅在当前快照内容校验通过后提供，上传受限时仍可用于比对。 */
+    snapshotSha256: string | null;
+    /** 独立历史清单是否与当前快照一致。 */
+    historyVerified: boolean;
     historyIds: Array<string>;
     historyListed: boolean;
     publishExpectation: PublishExpectation | null;

@@ -92,7 +92,6 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
   function resetResult(): void {
     publishText.value = "";
     publication.value = null;
-    confirmationPending.value = false;
     conflictDecisions.value = {};
     pullStats.value = null;
     pullError.value = "";
@@ -337,6 +336,36 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
   }
 
   /**
+   * 对照扫描结果更新最新拉取和发布状态，按 ID 拉取的历史不随当前快照变化。
+   * @since Beta v0.14.2
+   * @param scan - 本次目录扫描结果
+   */
+  function reconcileSnapshotResult(scan: SyncDirectoryScan): void {
+    const latestPull = pullSource.value === "latest" ? pullStats.value?.source : undefined;
+    const published = publication.value;
+    const source = latestPull ?? published;
+    if (!source) return;
+    const matches =
+      scan.canPull &&
+      scan.snapshotId === source.snapshotId &&
+      scan.snapshotSha256 === source.sha256;
+    if (published && confirmationPending.value) {
+      // 与手动核对一致，缺少独立清单时保留历史 ID 和重试入口。
+      if (matches && scan.historyVerified) {
+        confirmPublication(published);
+      } else {
+        publishText.value = matches
+          ? "当前快照内容一致，未能验证历史清单，请稍后重新核对。"
+          : "未能确认上传结果为最新快照，请保留快照 ID 并稍后重新核对。";
+      }
+      return;
+    }
+    if (matches) return;
+    resetResult();
+    if (latestPull) showSnackbar.warn("远程快照已变化或不可用，请重新拉取后再处理冲突。");
+  }
+
+  /**
    * 只读刷新目录和当前快照；历史页同时重读当前页概要，保留手动输入的快照 ID。
    * @since Beta v0.14.2
    */
@@ -354,19 +383,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         { connection },
       );
       if (!isCurrentEndpoint(panelAtStart, endpointAtStart)) return;
-      // 仅清理依赖当前快照的结果，保留按 ID 拉取的历史和待核对的上传。
-      const latestPull = pullSource.value === "latest" ? pullStats.value?.source : undefined;
-      const source = latestPull ?? (confirmationPending.value ? null : publication.value);
-      const expected = result.publishExpectation;
-      if (
-        source &&
-        (!result.canPull ||
-          result.snapshotId !== source.snapshotId ||
-          (expected?.kind === "existing" && expected.sha256 !== source.sha256))
-      ) {
-        resetResult();
-        if (latestPull) showSnackbar.warn("远程快照已变化或不可用，请重新拉取后再处理冲突。");
-      }
+      reconcileSnapshotResult(result);
       directoryScan.value = result;
       confirmedAddress.value = connection.address;
       historySummaryCache.value = {};
@@ -529,7 +546,6 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
    */
   function showPublishOutcome(outcome: PublishOutcome): void {
     publication.value = outcome;
-    confirmationPending.value = !outcome.currentConfirmed;
     if (outcome.unchanged) {
       publishText.value = "本机记录与最新快照一致，无需重复上传。";
       return;
@@ -546,6 +562,16 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
           ? "没有权限更新最新快照"
           : "未能确认是否为最新快照";
     publishText.value = `历史快照已保存，${reason}。请记下快照 ID，可按 ID 拉取。`;
+  }
+
+  /**
+   * 统一目录刷新与手动核对成功后的发布状态。
+   * @since Beta v0.14.2
+   * @param published - 已与当前快照及独立清单核对的发布结果
+   */
+  function confirmPublication(published: PublishOutcome): void {
+    publication.value = { ...published, currentConfirmed: true, currentIssue: null };
+    publishText.value = "已确认是最新快照。可以在其他设备上拉取记录。";
   }
 
   /**
@@ -570,20 +596,23 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         { connection, snapshotId, sha256 },
       );
       if (!isCurrent()) return;
-      confirmationPending.value = !currentConfirmed;
-      if (currentConfirmed && directoryScan.value !== null) {
+      if (!currentConfirmed) {
+        publishText.value = "这份历史快照不是最新快照，仍可按 ID 拉取。";
+        return;
+      }
+      confirmPublication(published);
+      if (directoryScan.value !== null) {
         directoryScan.value = {
           ...directoryScan.value,
           kind: "ready",
           snapshotId,
+          snapshotSha256: sha256,
+          historyVerified: true,
           canPull: true,
           publishExpectation: null,
           message: "已确认是最新快照，可以拉取；再次上传前请重新检查目录。",
         };
       }
-      publishText.value = currentConfirmed
-        ? "已确认是最新快照。可以在其他设备上拉取记录。"
-        : "这份历史快照不是最新快照，仍可按 ID 拉取。";
     } catch (error) {
       if (isCurrent()) {
         publishText.value = `核对失败，未重新上传。${describeWebdavFailure(error, "请检查网络后重试。")}`;
@@ -729,6 +758,8 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
           directoryScan.value = {
             kind: outcome.currentConfirmed ? "ready" : "history",
             snapshotId: outcome.currentConfirmed ? outcome.snapshotId : null,
+            snapshotSha256: outcome.currentConfirmed ? outcome.sha256 : null,
+            historyVerified: outcome.currentConfirmed,
             historyListed: directoryScan.value?.historyListed ?? false,
             historyIds: outcome.unchanged
               ? (directoryScan.value?.historyIds ?? [])
