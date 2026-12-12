@@ -354,6 +354,19 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         { connection },
       );
       if (!isCurrentEndpoint(panelAtStart, endpointAtStart)) return;
+      // 最新快照变化后，旧拉取结果不能再作为当前冲突的采用入口。
+      const source = pullStats.value?.source;
+      const expected = result.publishExpectation;
+      if (
+        pullSource.value === "latest" &&
+        source &&
+        (!result.canPull ||
+          result.snapshotId !== source.snapshotId ||
+          (expected?.kind === "existing" && expected.sha256 !== source.sha256))
+      ) {
+        resetResult();
+        showSnackbar.warn("远程快照已变化或不可用，请重新拉取后再处理冲突。");
+      }
       directoryScan.value = result;
       confirmedAddress.value = connection.address;
       historySummaryCache.value = {};
@@ -620,7 +633,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     try {
       const confirmed = await showDialog.checkF({
         title: `采用 ${count} 条快照记录？`,
-        text: `${scope}。${selected.length > 0 ? "整类选择包含未展示的冲突，逐条保留的记录不会替换。" : "只替换所选记录。"}可能换回较旧成绩。祈愿与其他未选择的记录保留本机版本。`,
+        text: `来源快照 ID：${snapshotId}\n${scope}。${selected.length > 0 ? "整类选择包含未展示的冲突，逐条保留的记录不会替换。" : "只替换所选记录。"}可能换回较旧成绩。祈愿与其他未选择的记录保留本机版本。`,
         confirmLabel: "采用所选快照记录",
         cancelLabel: "取消",
       });
@@ -687,7 +700,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
     const expectation = directoryScan.value?.publishExpectation;
     if (operation === "publish" && !expectation) return;
     const snapshotId = operation === "pull" && source === "history" ? historyId.value.trim() : null;
-    pullSource.value = source;
+    if (operation === "pull") pullSource.value = source;
     busyOperation.value = operation;
     try {
       if (operation === "publish") {
