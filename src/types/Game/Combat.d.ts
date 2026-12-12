@@ -1,6 +1,6 @@
 /**
  * 幻想真境剧诗类型定义
- * @since Beta v0.9.9
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.Game.Combat {
@@ -126,7 +126,7 @@ declare namespace TGApp.Game.Combat {
 
   /**
    * Buff
-   * @since Beta v0.6.3
+   * @since Beta v0.14.2
    */
   type Buff = {
     /** 名称 */
@@ -136,7 +136,7 @@ declare namespace TGApp.Game.Combat {
     /** 等级 */
     level: number;
     /** 增益 */
-    level_effect: Array<BuffEffect>;
+    level_effect?: Array<BuffEffect> | null;
   };
 
   /**
@@ -171,6 +171,12 @@ declare namespace TGApp.Game.Combat {
     /** ID */
     id: number;
   };
+
+  /**
+   * 轮次中的奇妙助益。
+   * @since Beta v0.14.2
+   */
+  type RoundBuff = Buff | (Omit<Card, "is_enhanced"> & { is_enhanced?: boolean });
 
   /**
    * 状态
@@ -229,15 +235,15 @@ declare namespace TGApp.Game.Combat {
 
   /**
    * 挑战详情
-   * @since Beta v0.6.3
+   * @since Beta v0.14.2
    */
   type Detail = {
     /** 轮次数据 */
     rounds_data: Array<RoundData>;
     /** 详细状态 */
-    detail_stat: Stat;
+    detail_stat?: Stat | null;
     /** 未知链接 */
-    lineup_link: string;
+    lineup_link?: string | null;
     /** 后备角色 */
     backup_avatars: Array<Avatar>;
     /** buff加成 */
@@ -246,7 +252,7 @@ declare namespace TGApp.Game.Combat {
 
   /**
    * 轮次数据
-   * @since Beta v0.8.3
+   * @since Beta v0.14.2
    */
   type RoundData = {
     /** 角色 */
@@ -254,7 +260,7 @@ declare namespace TGApp.Game.Combat {
     /** 选中卡片 */
     choice_cards: Array<Card>;
     /** 获得助益 */
-    buffs: Array<Buff>;
+    buffs: Array<RoundBuff>;
     /** 是否获得星章 */
     is_get_medal: boolean;
     /** 轮次ID */
@@ -262,11 +268,11 @@ declare namespace TGApp.Game.Combat {
     /** 完成时间（秒级时间戳） */
     finish_time: string;
     /** 完成时间 */
-    finish_date_time: TGApp.Game.Base.DateTime;
+    finish_date_time?: TGApp.Game.Base.DateTime | null;
     /** 敌人 */
     enemies: Array<Enemy>;
     /** 总体Buff */
-    splendour_buff: SplendourBuff;
+    splendour_buff?: SplendourBuff | null;
     /** 是否为塔罗牌 */
     is_tarot: boolean;
     /** 塔罗牌序号 */
@@ -318,7 +324,7 @@ declare namespace TGApp.Game.Combat {
 
   /**
    * 期数
-   * @since Beta v0.8.0
+   * @since Beta v0.14.2
    */
   type Schedule = {
     /** 开始时间（秒级时间戳） */
@@ -330,9 +336,9 @@ declare namespace TGApp.Game.Combat {
     /** ID */
     schedule_id: number;
     /** 开始时间 */
-    start_date_time: TGApp.Game.Base.DateTime;
+    start_date_time?: TGApp.Game.Base.DateTime | null;
     /** 结束时间 */
-    end_date_time: TGApp.Game.Base.DateTime;
+    end_date_time?: TGApp.Game.Base.DateTime | null;
   };
 
   /**

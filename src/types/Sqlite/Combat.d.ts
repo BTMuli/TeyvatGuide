@@ -28,7 +28,7 @@ declare namespace TGApp.Sqlite.Combat {
   };
 
   /**
-   * 本机剧诗助益；旧普通助益可能缺少效果，辉彩祝福保留完整效果。
+   * 本机剧诗助益；历史记录的效果列表可能缺失或显式为空。
    * @since Beta v0.14.2
    */
   type Buff = Omit<TGApp.Game.Combat.Buff, "level_effect"> & {
@@ -36,7 +36,7 @@ declare namespace TGApp.Sqlite.Combat {
       TGApp.Game.Combat.BuffEffect & {
         links?: Record<string, { id: number; name: string; desc: string }>;
       }
-    >;
+    > | null;
   };
 
   /**
@@ -58,16 +58,16 @@ declare namespace TGApp.Sqlite.Combat {
   type Round = {
     avatars: Array<TGApp.Game.Combat.Avatar>;
     choice_cards: Array<Card>;
-    buffs: Array<Buff>;
+    buffs: Array<Buff | Card>;
     is_get_medal: boolean;
     round_id: number;
     finish_time: string;
-    finish_date_time?: TGApp.Game.Base.DateTime;
+    finish_date_time?: TGApp.Game.Base.DateTime | null;
     enemies: Array<TGApp.Game.Combat.Enemy>;
-    splendour_buff: {
+    splendour_buff?: {
       summary: TGApp.Game.Combat.SplendourBuffSummary;
-      buffs: Array<Required<Buff>>;
-    };
+      buffs: Array<Buff>;
+    } | null;
     is_tarot?: boolean;
     tarot_serial_no?: number;
   };
@@ -78,8 +78,8 @@ declare namespace TGApp.Sqlite.Combat {
    */
   type Detail = {
     rounds_data: Array<Round>;
-    detail_stat: Stat;
-    lineup_link?: string;
+    detail_stat?: Stat | null;
+    lineup_link?: string | null;
     backup_avatars: Array<TGApp.Game.Combat.Avatar>;
     fight_statisic: {
       total_use_time: number;

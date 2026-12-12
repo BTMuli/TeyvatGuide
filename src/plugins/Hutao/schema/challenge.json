@@ -1,13 +1,23 @@
 {
   "type": "object",
+  "definitions": {
+    "timestamp": {
+      "type": ["string", "integer"],
+      "pattern": "^[0-9]{1,10}$",
+      "minimum": 0,
+      "maximum": 9999999999
+    }
+  },
   "properties": {
     "uid": {
       "type": "string",
+      "pattern": "^[1-9][0-9]*$",
       "title": "用户 UID",
       "description": "游戏 UID"
     },
     "schedule_id": {
-      "type": "number",
+      "type": "integer",
+      "minimum": 1,
       "title": "周期 ID",
       "description": "危战期数 ID"
     },
@@ -17,9 +27,9 @@
         "schedule": {
           "type": "object",
           "properties": {
-            "schedule_id": { "type": ["string", "number"] },
-            "start_time": { "type": ["string", "integer"] },
-            "end_time": { "type": ["string", "integer"] },
+            "schedule_id": { "type": ["string", "integer"], "pattern": "^[0-9]+$" },
+            "start_time": { "$ref": "#/definitions/timestamp" },
+            "end_time": { "$ref": "#/definitions/timestamp" },
             "name": { "type": "string" }
           },
           "required": ["schedule_id", "start_time", "end_time", "name"]

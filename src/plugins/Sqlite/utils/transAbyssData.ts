@@ -1,6 +1,6 @@
 /**
  * 深境螺旋数据转换
- * @since Beta v0.10.1
+ * @since Beta v0.14.2
  */
 
 import fmtUtil from "@utils/display/fmtUtil.js";
@@ -22,7 +22,7 @@ export function transCharacterData(data: Array<TGApp.Game.Abyss.CharacterData>):
 
 /**
  * 转换楼层数据
- * @since Beta v0.10.1
+ * @since Beta v0.14.2
  * @param data - 接口获取楼层数据
  * @returns 转换后的楼层数据
  */
@@ -60,7 +60,7 @@ function transFloorBuff(data: TGApp.Game.Abyss.Floor): Array<string> | undefined
 
 /**
  * 转换关卡数据
- * @since Beta v0.9.0
+ * @since Beta v0.14.2
  * @param data - 接口获取关卡数据
  * @returns 转换后的关卡数据
  */
@@ -72,13 +72,9 @@ function transLevelData(data: TGApp.Game.Abyss.Level): TGApp.Sqlite.Abyss.Level 
   };
   for (const battle of data.battles) {
     if (battle.index === 1) {
-      if (data.top_half_floor_monster) {
-        res.upBattle = transBattleData(battle, data.top_half_floor_monster);
-      }
+      res.upBattle = transBattleData(battle, data.top_half_floor_monster ?? []);
     } else {
-      if (data.bottom_half_floor_monster) {
-        res.downBattle = transBattleData(battle, data.bottom_half_floor_monster);
-      }
+      res.downBattle = transBattleData(battle, data.bottom_half_floor_monster ?? []);
     }
   }
   return res;
@@ -86,7 +82,7 @@ function transLevelData(data: TGApp.Game.Abyss.Level): TGApp.Sqlite.Abyss.Level 
 
 /**
  * 转换战斗数据
- * @since Beta v0.9.0
+ * @since Beta v0.14.2
  * @param data - 接口获取战斗数据
  * @param monsters - 对应战斗怪物数据
  * @returns 转换后的深渊数据
@@ -102,6 +98,6 @@ function transBattleData(
       level: item.level,
       star: item.rarity,
     })),
-    monsters: monsters,
+    monsters: monsters.map((monster) => ({ ...monster, icon: monster.icon ?? "" })),
   };
 }

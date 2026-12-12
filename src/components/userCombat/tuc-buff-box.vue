@@ -3,9 +3,11 @@
   <div class="tuc-buff-box">
     <div class="tuc-buff-title">
       <span class="tuc-buff-title-label">辉彩祝福</span>
-      <span class="tuc-buff-title-level">Lv. {{ props.modelValue.summary.total_level }}</span>
+      <span v-if="props.modelValue" class="tuc-buff-title-level">
+        Lv. {{ props.modelValue.summary.total_level }}
+      </span>
     </div>
-    <div class="tuc-buff-list">
+    <div v-if="props.modelValue" class="tuc-buff-list">
       <v-menu :close-on-content-click="false" location="bottom start" offset="4">
         <template #activator="{ props: menuProps }">
           <div class="tuc-buff-item is-summary" v-bind="menuProps">
@@ -60,7 +62,11 @@
           </div>
           <div class="tuc-buff-detail">
             <template v-if="hasBuffEffect(buff)">
-              <div v-for="(effect, eIdx) in buff.level_effect" :key="eIdx" class="tuc-effect-item">
+              <div
+                v-for="(effect, eIdx) in buff.level_effect ?? []"
+                :key="eIdx"
+                class="tuc-effect-item"
+              >
                 <div class="tuc-effect-title">
                   <img :src="effect.icon" alt="icon" />
                   <TGameText :text="effect.name" />
@@ -73,6 +79,7 @@
         </div>
       </v-menu>
     </div>
+    <span v-else class="tuc-buff-empty">暂无辉彩祝福数据</span>
   </div>
 </template>
 <script lang="ts" setup>
@@ -81,7 +88,7 @@ import useAppStore from "@store/app.js";
 import { storeToRefs } from "pinia";
 import { computed } from "vue";
 
-type TucBuffBoxProps = { modelValue: TGApp.Game.Combat.SplendourBuff };
+type TucBuffBoxProps = { modelValue: TGApp.Game.Combat.SplendourBuff | null | undefined };
 
 const props = defineProps<TucBuffBoxProps>();
 
@@ -89,7 +96,7 @@ const appStore = useAppStore();
 const { theme } = storeToRefs(appStore);
 const isDark = computed<boolean>(() => theme.value === "dark");
 const sortedBuffs = computed<Array<TGApp.Game.Combat.Buff>>(() =>
-  props.modelValue.buffs.toSorted(
+  (props.modelValue?.buffs ?? []).toSorted(
     (left, right) => Number(left.level === 0) - Number(right.level === 0),
   ),
 );
@@ -106,7 +113,7 @@ function formatEffectDesc(desc: string): string {
 }
 
 function hasBuffEffect(buff: TGApp.Game.Combat.Buff): boolean {
-  return buff.level_effect.some((effect) => effect.desc.trim() !== "");
+  return buff.level_effect?.some((effect) => effect.desc.trim() !== "") ?? false;
 }
 </script>
 <style lang="css" scoped>

@@ -35,38 +35,33 @@ function transUserCombat(data: TGApp.Game.Combat.Combat): TGApp.Sqlite.Combat.Ta
  * @since Beta v0.14.2
  * @param data - 剧诗数据
  * @param uid - 用户UID
- * @returns SQL 语句与参数
+ * @returns sql
  */
 function getInsertSql(
   data: TGApp.Sqlite.Combat.TableTrans,
   uid?: string,
 ): TGApp.App.Sqlite.SqlStatement {
-  const timeNow = fmtUtil.dateTime(new Date().getTime());
-  const hasData = data.hasData ? 1 : 0;
-  const hasDetailData = data.hasDetailData ? 1 : 0;
   return {
-    query: `
-      INSERT INTO RoleCombat(uid, id, startTime, endTime, hasData, hasDetailData, stat, detail, updated)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-      ON CONFLICT(uid,id) DO UPDATE
-          SET startTime     = $3,
-              endTime       = $4,
-              hasData       = $5,
-              hasDetailData = $6,
-              stat          = $7,
-              detail        = $8,
-              updated       = $9
-  `,
+    query: `INSERT INTO RoleCombat(uid, id, startTime, endTime, hasData, hasDetailData, stat, detail, updated)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT(uid, id) DO UPDATE SET
+              startTime = excluded.startTime,
+              endTime = excluded.endTime,
+              hasData = excluded.hasData,
+              hasDetailData = excluded.hasDetailData,
+              stat = excluded.stat,
+              detail = excluded.detail,
+              updated = excluded.updated;`,
     values: [
       uid ?? data.uid,
       data.id,
       data.startTime,
       data.endTime,
-      hasData,
-      hasDetailData,
-      JSON.stringify(data.stat) ?? "undefined",
-      JSON.stringify(data.detail) ?? "undefined",
-      timeNow,
+      data.hasData ? 1 : 0,
+      data.hasDetailData ? 1 : 0,
+      JSON.stringify(data.stat),
+      JSON.stringify(data.detail),
+      fmtUtil.dateTime(Date.now()),
     ],
   };
 }
@@ -123,7 +118,7 @@ async function getCombat(uid?: string): Promise<Array<TGApp.Sqlite.Combat.TableT
  * 保存剧诗数据
  * @since Beta v0.14.2
  * @param uid - 游戏UID
- * @param data - 深渊数据
+ * @param data - 剧诗数据
  * @returns 无返回值
  */
 async function saveCombat(uid: string, data: TGApp.Game.Combat.Combat): Promise<void> {
@@ -172,8 +167,8 @@ async function restoreCombat(dir: string): Promise<boolean> {
       await appFs.readTextFile(filePath),
     );
     const db = await TGSqlite.getDB();
-    for (const abyss of data) {
-      const statement = getInsertSql(abyss);
+    for (const combat of data) {
+      const statement = getInsertSql(combat);
       await db.execute(statement.query, statement.values);
     }
     return true;

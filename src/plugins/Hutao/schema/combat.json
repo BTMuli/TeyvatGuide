@@ -1,13 +1,23 @@
 {
   "type": "object",
+  "definitions": {
+    "timestamp": {
+      "type": ["string", "integer"],
+      "pattern": "^[0-9]{1,10}$",
+      "minimum": 0,
+      "maximum": 9999999999
+    }
+  },
   "properties": {
     "uid": {
       "type": "string",
+      "pattern": "^[1-9][0-9]*$",
       "title": "用户 UID",
       "description": "游戏 UID"
     },
     "schedule_id": {
-      "type": "number",
+      "type": "integer",
+      "minimum": 1,
       "title": "周期 ID",
       "description": "剧诗期数 ID"
     },
@@ -59,9 +69,11 @@
                       "properties": {
                         "name": { "type": "string" },
                         "icon": { "type": "string" },
+                        "is_enhanced": { "type": "boolean" },
+                        "id": { "type": "number" },
                         "level": { "type": "number" },
                         "level_effect": {
-                          "type": "array",
+                          "type": ["array", "null"],
                           "items": {
                             "type": "object",
                             "properties": {
@@ -73,7 +85,13 @@
                           }
                         }
                       },
-                      "required": ["name", "icon", "level"]
+                      "anyOf": [
+                        { "required": ["name", "icon", "level"] },
+                        {
+                          "properties": { "desc": { "type": "string" } },
+                          "required": ["name", "icon", "desc", "id"]
+                        }
+                      ]
                     }
                   },
                   "enemies": {
@@ -90,9 +108,9 @@
                   },
                   "is_get_medal": { "type": "boolean" },
                   "round_id": { "type": "number" },
-                  "finish_time": { "type": ["string", "integer"] },
+                  "finish_time": { "$ref": "#/definitions/timestamp" },
                   "finish_date_time": {
-                    "type": "object",
+                    "type": ["object", "null"],
                     "properties": {
                       "year": { "type": "number" },
                       "month": { "type": "number" },
@@ -104,7 +122,7 @@
                     "required": ["year", "month", "day", "hour", "minute", "second"]
                   },
                   "splendour_buff": {
-                    "type": "object",
+                    "type": ["object", "null"],
                     "properties": {
                       "buffs": {
                         "type": "array",
@@ -115,7 +133,7 @@
                             "name": { "type": "string" },
                             "level": { "type": "number" },
                             "level_effect": {
-                              "type": "array",
+                              "type": ["array", "null"],
                               "items": {
                                 "type": "object",
                                 "properties": {
@@ -154,7 +172,7 @@
               }
             },
             "detail_stat": {
-              "type": "object",
+              "type": ["object", "null"],
               "properties": {
                 "difficulty_id": { "type": "number" },
                 "max_round_id": { "type": "number" },
@@ -238,7 +256,7 @@
               "required": ["total_use_time", "is_show_battle_stats"]
             }
           },
-          "required": ["rounds_data", "detail_stat", "backup_avatars", "fight_statisic"]
+          "required": ["rounds_data", "backup_avatars", "fight_statisic"]
         },
         "stat": {
           "type": "object",
@@ -266,12 +284,12 @@
         "schedule": {
           "type": "object",
           "properties": {
-            "start_time": { "type": ["string", "integer"] },
-            "end_time": { "type": ["string", "integer"] },
+            "start_time": { "$ref": "#/definitions/timestamp" },
+            "end_time": { "$ref": "#/definitions/timestamp" },
             "schedule_type": { "type": "number" },
             "schedule_id": { "type": "number" },
             "start_date_time": {
-              "type": "object",
+              "type": ["object", "null"],
               "properties": {
                 "year": { "type": "number" },
                 "month": { "type": "number" },
@@ -283,7 +301,7 @@
               "required": ["year", "month", "day", "hour", "minute", "second"]
             },
             "end_date_time": {
-              "type": "object",
+              "type": ["object", "null"],
               "properties": {
                 "year": { "type": "number" },
                 "month": { "type": "number" },
