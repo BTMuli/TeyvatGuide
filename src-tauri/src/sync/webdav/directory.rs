@@ -184,15 +184,26 @@ async fn scan_directory_inner(webdav: &Webdav) -> SyncResult<DirectoryScan> {
     });
   }
 
-  match listing {
-    Some(listing) if listing.entries.is_empty() => Ok(DirectoryScan {
-      kind: DirectoryScanKind::Empty,
+  if let Some(listing) = &listing
+    && let Some(expectation) = super::initial::initial_expectation(webdav, &listing.entries).await?
+  {
+    let (kind, message) = if listing.entries.is_empty() {
+      (DirectoryScanKind::Empty, "目录为空，可以首次上传。")
+    } else if matches!(expectation, PublishExpectation::Resume { .. }) {
+      (DirectoryScanKind::Retry, "发现中断的快照，仅当本机导出内容完全一致时才能继续上传。")
+    } else {
+      (DirectoryScanKind::Retry, "目录仅含已验证的同步探针，可以重试首次上传。")
+    };
+    return Ok(DirectoryScan {
+      kind,
       snapshot_id: None,
       history_ids,
-      publish_expectation: Some(PublishExpectation::Empty),
+      publish_expectation: Some(expectation),
       can_pull: false,
-      message: "目录为空，可以首次上传。".to_owned(),
-    }),
+      message: message.to_owned(),
+    });
+  }
+  match listing {
     Some(_) => {
       let history_only = !history_ids.is_empty();
       Ok(DirectoryScan {

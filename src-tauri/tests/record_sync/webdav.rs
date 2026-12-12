@@ -1229,6 +1229,97 @@ fn publish_record(
   ))
 }
 
+/// 用当前回环服务中的对象模拟下一次完整目录扫描。
+/// @since Beta v0.14.2
+fn refresh_listing(server: &FakeServer) {
+  let mut state = server.state.lock().unwrap();
+  let files = state.objects.keys().map(|name| format!(
+    "<d:response><d:href>/dav/{name}</d:href><d:propstat><d:prop><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+  )).collect::<String>();
+  let xml = String::from_utf8(valid_directory_listing()).unwrap();
+  state.directory_body =
+    Some(xml.replace("</d:multistatus>", &format!("{files}</d:multistatus>")).into_bytes());
+  state.requests.clear();
+}
+
+/// 首次写入容量不足后只保留一个可复用探针，重试前检查未知对象和探针内容。
+/// @since Beta v0.14.2
+#[test]
+fn retry_after_probe_validates_contents_and_bounds_remote_objects() {
+  let server = FakeServer::new();
+  refresh_listing(&server);
+  server.state.lock().unwrap().fail_snapshot_put = true;
+  assert_eq!(publish_record(&server, PublishExpectation::Empty, "1").unwrap_err(), HTTP_ERROR);
+  refresh_listing(&server);
+  let retry = scan(&server);
+  assert!(matches!(retry.kind, DirectoryScanKind::Retry));
+  let expected = retry.publish_expectation.unwrap();
+  let probe = {
+    let mut state = server.state.lock().unwrap();
+    state.fail_snapshot_put = false;
+    let probe = state.objects[initial::PROBE_FILE].clone();
+    state.objects.insert("foreign.json".into(), probe.clone());
+    probe
+  };
+  refresh_listing(&server);
+  assert!(scan(&server).publish_expectation.is_none());
+  assert_eq!(publish_record(&server, expected.clone(), "1").unwrap_err(), DIRECTORY_CHANGED);
+  assert!(server.state.lock().unwrap().requests.iter().all(|(method, _)| method != "PUT"));
+  {
+    let mut state = server.state.lock().unwrap();
+    state.objects.remove("foreign.json");
+    state.objects.get_mut(initial::PROBE_FILE).unwrap().bytes = b"other".to_vec();
+  }
+  refresh_listing(&server);
+  assert!(scan(&server).publish_expectation.is_none());
+  server.state.lock().unwrap().objects.insert(initial::PROBE_FILE.into(), probe);
+  assert!(publish_record(&server, expected, "1").unwrap().current_confirmed);
+  assert!(
+    publish_record(&server, scan(&server).publish_expectation.unwrap(), "2")
+      .unwrap()
+      .current_confirmed
+  );
+  let state = server.state.lock().unwrap();
+  assert_eq!(
+    state.objects.keys().filter(|name| name.starts_with("teyvatguide-sync-probe-")).count(),
+    1
+  );
+}
+
+/// 中断恢复不能覆盖既有快照和清单，也不能用变化后的本机数据推进 current。
+/// @since Beta v0.14.2
+#[test]
+fn resume_requires_identical_content_and_only_creates_missing_objects() {
+  for has_manifest in [true, false] {
+    let server = FakeServer::new();
+    refresh_listing(&server);
+    server.state.lock().unwrap().disconnect_pointer = Some(Disconnect::BeforeWrite);
+    let first = publish_record(&server, PublishExpectation::Empty, "1").unwrap();
+    assert!(!first.current_confirmed);
+    let id = first.snapshot_id;
+    let manifest = format!("teyvatguide-sync-{id}.manifest.json");
+    if !has_manifest {
+      server.state.lock().unwrap().objects.remove(&manifest);
+    }
+    refresh_listing(&server);
+    let expected = scan(&server).publish_expectation.unwrap();
+    assert!(matches!(expected, PublishExpectation::Resume { .. }));
+    assert!(
+      publish_record(&server, expected.clone(), "2")
+        .unwrap_err()
+        .starts_with("WEBDAV_RESUME_MISMATCH")
+    );
+    assert!(server.state.lock().unwrap().requests.iter().all(|(method, _)| method != "PUT"));
+    let retry = publish_record(&server, expected, "1").unwrap();
+    assert_eq!(retry.snapshot_id, id);
+    assert!(retry.current_confirmed);
+    let state = server.state.lock().unwrap();
+    let wrote = |name: &str| state.requests.contains(&("PUT".into(), format!("/dav/{name}")));
+    assert!(!wrote(&format!("teyvatguide-sync-{id}.json")));
+    assert_eq!(wrote(&manifest), !has_manifest);
+  }
+}
+
 /// 扫描后新增、替换、删除或同 ID 不同摘要均在任何写入前拒绝。
 /// @since Beta v0.14.2
 #[test]

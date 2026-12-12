@@ -22,7 +22,7 @@
       <v-icon :icon="scanIcon" aria-hidden="true" size="24" />
       <div>
         <h3>{{ scanTitle }}</h3>
-        <p v-if="!directoryScan.publishExpectation || directoryScan.kind === 'empty'">
+        <p v-if="!directoryScan.publishExpectation || directoryScan.kind !== 'ready'">
           {{ directoryScan.message }}
         </p>
       </div>

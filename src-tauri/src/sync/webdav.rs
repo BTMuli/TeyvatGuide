@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 mod directory;
 mod download;
+mod initial;
 mod listing;
 mod publish;
 mod snapshot;
@@ -87,9 +88,9 @@ pub(crate) struct DirectoryScan {
   pub(crate) message: String,
 }
 
-/// 发布必须基于用户已检查的空目录，或同一份已验证的 current。
+/// 发布绑定已检查的首次上传目录、中断对象或现有 current。
 /// @since Beta v0.14.2
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
   tag = "kind",
   rename_all = "camelCase",
@@ -98,6 +99,7 @@ pub(crate) struct DirectoryScan {
 )]
 pub(crate) enum PublishExpectation {
   Empty,
+  Resume { snapshot_id: String, sha256: String, has_manifest: bool },
   Existing { snapshot_id: String, sha256: String },
 }
 
@@ -107,6 +109,7 @@ pub(crate) enum PublishExpectation {
 #[serde(rename_all = "lowercase")]
 pub(crate) enum DirectoryScanKind {
   Empty,
+  Retry,
   Ready,
   History,
   Foreign,

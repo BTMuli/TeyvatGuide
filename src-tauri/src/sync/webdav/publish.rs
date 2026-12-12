@@ -3,11 +3,12 @@
 
 use super::super::data::{BusinessFingerprint, PreparedSnapshot, validate_snapshot_fingerprint};
 use super::directory::directory_listing_error_static;
+use super::initial::{initial_expectation, probe_conditions};
 use super::snapshot::{
-  digest, manifest_filename, parse_metadata, snapshot_filename, validate_payload_version,
-  verified_snapshot, verify_history_manifest,
+  digest, manifest_filename, parse_metadata, parse_snapshot_id, snapshot_filename,
+  validate_payload_version, verified_snapshot, verify_history_manifest,
 };
-use super::transport::{Webdav, create_webdav, probe_put_error, put_succeeded};
+use super::transport::{Webdav, create_webdav, put_succeeded};
 use super::{
   CURRENT_FILE, CurrentIssue, DIRECTORY_CHANGED, INTEGRITY, INVALID_METADATA,
   MANIFEST_FORMAT_VERSION, MAX_METADATA_BYTES, MAX_SNAPSHOT_BYTES, OPERATION_TIMEOUT,
@@ -45,61 +46,6 @@ enum PublishPlan {
   Upload { previous_etag: Option<HeaderValue>, metadata: SnapshotMetadata, pointer: Vec<u8> },
 }
 
-/// 用唯一小探针核验条件创建、条件更新和强 ETag；探针不含用户数据且不会删除。
-///
-/// 探测只能发现本次请求中可观察到的协议错误，不能证明恶意服务器或不同资源上的行为。
-///
-/// @since Beta v0.14.2
-async fn probe_conditions(webdav: &Webdav) -> SyncResult<()> {
-  let id = Uuid::new_v4();
-  let filename = format!("teyvatguide-sync-probe-{id}.json");
-  let original = br#"{"probe":1}"#.to_vec();
-  let replacement = br#"{"probe":2}"#.to_vec();
-  let any = HeaderValue::from_static("*");
-  let status = webdav.put(&filename, original.clone(), (IF_NONE_MATCH, any.clone())).await?;
-  if !put_succeeded(status) {
-    return Err(probe_put_error(status));
-  }
-  let first = webdav.get(&filename, MAX_METADATA_BYTES).await?.ok_or(UNSUPPORTED)?;
-  let first_etag = first.etag.ok_or(UNSUPPORTED)?;
-  if first.bytes != original {
-    return Err(UNSUPPORTED);
-  }
-
-  let status = webdav.put(&filename, replacement.clone(), (IF_NONE_MATCH, any)).await?;
-  if status != StatusCode::PRECONDITION_FAILED {
-    return Err(probe_put_error(status));
-  }
-  let after_none = webdav.get(&filename, MAX_METADATA_BYTES).await?.ok_or(UNSUPPORTED)?;
-  if after_none.bytes != original || after_none.etag.as_ref() != Some(&first_etag) {
-    return Err(UNSUPPORTED);
-  }
-
-  let stale =
-    HeaderValue::from_str(&format!("\"teyvatguide-invalid-{id}\"")).map_err(|_| UNSUPPORTED)?;
-  if stale == first_etag {
-    return Err(UNSUPPORTED);
-  }
-  let status = webdav.put(&filename, replacement.clone(), (IF_MATCH, stale)).await?;
-  if status != StatusCode::PRECONDITION_FAILED {
-    return Err(probe_put_error(status));
-  }
-  let after_stale = webdav.get(&filename, MAX_METADATA_BYTES).await?.ok_or(UNSUPPORTED)?;
-  if after_stale.bytes != original || after_stale.etag.as_ref() != Some(&first_etag) {
-    return Err(UNSUPPORTED);
-  }
-
-  let status = webdav.put(&filename, replacement.clone(), (IF_MATCH, first_etag.clone())).await?;
-  if !put_succeeded(status) {
-    return Err(probe_put_error(status));
-  }
-  let changed = webdav.get(&filename, MAX_METADATA_BYTES).await?.ok_or(UNSUPPORTED)?;
-  if changed.bytes != replacement || changed.etag.is_none() || changed.etag == Some(first_etag) {
-    return Err(UNSUPPORTED);
-  }
-  Ok(())
-}
-
 /// 只读预检：核对已有 v3 快照及独立清单，只保留同一次读取的 ETag。
 ///
 /// @since Beta v0.14.2
@@ -108,7 +54,7 @@ async fn preflight_publish(
   expectation: Option<&PublishExpectation>,
 ) -> SyncResult<PreflightPublish> {
   if let Some(resource) = webdav.get(CURRENT_FILE, MAX_METADATA_BYTES).await? {
-    if matches!(expectation, Some(PublishExpectation::Empty)) {
+    if matches!(expectation, Some(PublishExpectation::Empty | PublishExpectation::Resume { .. })) {
       return Err(DIRECTORY_CHANGED);
     }
     let metadata = parse_metadata(&resource.bytes, None)?;
@@ -133,9 +79,9 @@ async fn preflight_publish(
     if matches!(expectation, Some(PublishExpectation::Existing { .. })) {
       return Err(DIRECTORY_CHANGED);
     }
-    if matches!(expectation, Some(PublishExpectation::Empty)) {
+    if let Some(expected) = expectation {
       let listing = webdav.list_depth_one().await.map_err(directory_listing_error_static)?;
-      if !listing.entries.is_empty() {
+      if initial_expectation(webdav, &listing.entries).await?.as_ref() != Some(expected) {
         return Err(DIRECTORY_CHANGED);
       }
     } else {
@@ -173,22 +119,39 @@ async fn confirm_current_unchanged(
 async fn upload_history(
   webdav: &Webdav,
   snapshot: String,
+  expectation: Option<&PublishExpectation>,
 ) -> SyncResult<(SnapshotMetadata, Vec<u8>)> {
   validate_payload_version(&snapshot)?;
+  let sha256 = digest(snapshot.as_bytes());
+  let (id, reuse_snapshot, reuse_manifest) = match expectation {
+    Some(PublishExpectation::Resume { snapshot_id, sha256: expected, has_manifest }) => {
+      if expected != &sha256 {
+        return Err(
+          "WEBDAV_RESUME_MISMATCH：本机记录与中断的快照不同，请保留原目录并改用空目录上传",
+        );
+      }
+      (parse_snapshot_id(snapshot_id).ok_or(INVALID_METADATA)?, true, *has_manifest)
+    }
+    _ => (Uuid::new_v4(), false, false),
+  };
   probe_conditions(webdav).await?;
-
-  let id = Uuid::new_v4();
   let metadata = SnapshotMetadata {
     format_version: MANIFEST_FORMAT_VERSION,
     snapshot_id: id.to_string(),
     snapshot_file: snapshot_filename(id),
     byte_length: snapshot.len() as u64,
-    sha256: digest(snapshot.as_bytes()),
+    sha256,
   };
   let pointer = serde_json::to_vec(&metadata).map_err(|_| INVALID_METADATA)?;
   let manifest = manifest_filename(id);
-  webdav.put_new(&metadata.snapshot_file, snapshot.into_bytes()).await?;
+  if !reuse_snapshot {
+    webdav.put_new(&metadata.snapshot_file, snapshot.into_bytes()).await?;
+  }
   verified_snapshot(webdav, &metadata).await?;
+  if reuse_manifest {
+    verify_history_manifest(webdav, &metadata).await?;
+    return Ok((metadata, pointer));
+  }
   webdav.put_new(&manifest, pointer.clone()).await?;
   let stored_manifest = webdav.get(&manifest, MAX_METADATA_BYTES).await?.ok_or(INTEGRITY)?;
   if stored_manifest.bytes != pointer {
@@ -298,7 +261,7 @@ async fn upload_snapshot_inner_with_payload(
     if snapshot.len() > MAX_SNAPSHOT_BYTES {
       return Err(TOO_LARGE.to_string());
     }
-    if matches!(expectation, Some(PublishExpectation::Empty)) {
+    if matches!(expectation, Some(PublishExpectation::Empty | PublishExpectation::Resume { .. })) {
       preflight_publish(&webdav, expectation.as_ref()).await.map_err(str::to_string)?;
     }
     if let (Some(local_fingerprint), Some(remote_fingerprint)) =
@@ -317,7 +280,8 @@ async fn upload_snapshot_inner_with_payload(
         }));
       }
     }
-    let (metadata, pointer) = upload_history(&webdav, snapshot).await.map_err(str::to_string)?;
+    let (metadata, pointer) =
+      upload_history(&webdav, snapshot, expectation.as_ref()).await.map_err(str::to_string)?;
     Ok(PublishPlan::Upload { previous_etag: preflight.previous_etag, metadata, pointer })
   })
   .await

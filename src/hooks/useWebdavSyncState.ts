@@ -128,6 +128,8 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
     switch (directoryScan.value?.kind) {
       case "empty":
         return "开始首次同步";
+      case "retry":
+        return "可重试首次同步";
       case "ready":
         return directoryScan.value.publishExpectation
           ? "远程记录已就绪"

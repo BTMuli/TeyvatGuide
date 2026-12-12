@@ -27,11 +27,13 @@ declare namespace TGApp.App.RecordSync {
 
   /** 首次发布或上一次已验证的远程快照身份。 @since Beta v0.14.2 */
   type PublishExpectation =
-    { kind: "empty" } | { kind: "existing"; snapshotId: string; sha256: string };
+    | { kind: "empty" }
+    | { kind: "resume"; snapshotId: string; sha256: string; hasManifest: boolean }
+    | { kind: "existing"; snapshotId: string; sha256: string };
 
   /** WebDAV 目录扫描的可用操作与已验证的当前快照。 @since Beta v0.14.2 */
   type SyncDirectoryScan = {
-    kind: "empty" | "ready" | "history" | "foreign" | "invalid" | "unverified";
+    kind: "empty" | "retry" | "ready" | "history" | "foreign" | "invalid" | "unverified";
     snapshotId: string | null;
     historyIds: Array<string>;
     publishExpectation: PublishExpectation | null;
