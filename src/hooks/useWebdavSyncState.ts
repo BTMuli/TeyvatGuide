@@ -339,6 +339,7 @@ export function createWebdavSyncState(visible: Ref<boolean>) {
   });
   const credentialHint = computed<string>(() => {
     const status = credentialStatus.value;
+    if (passwordError.value !== "") return "";
     if (status === undefined) return "正在查询本机密码状态…";
     if (status === null) return "系统凭据库不可用，可手动输入密码。";
     if (

@@ -155,6 +155,10 @@ function registerWatchers(context: WebdavSyncContext): void {
   watch(
     [password, unsafeHttp, () => appStore.useProxy],
     () => {
+      const limit = credentialStatus.value?.maxPasswordBytes;
+      if (limit !== undefined && context.passwordBytes.value > limit) {
+        pendingCredentialSave.value = false;
+      }
       closeCredentialSession();
       endpointVersion.value += 1;
       invalidateDirectoryScan();
