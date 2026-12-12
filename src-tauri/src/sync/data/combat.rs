@@ -158,16 +158,25 @@ fn combat_display_text(value: &Value) -> bool {
   marked_game_text(value, true)
 }
 
-/// 仅普通增益允许省略旧记录中的效果列表；已给出的效果都要逐项验证。
+/// 普通助益与辉彩祝福都可能没有效果列表；保留缺失、null 和实际列表的区别。
 /// @since Beta v0.14.2
-fn combat_buff(value: &Value, require_effects: bool) -> bool {
-  let Some(o) = object(value, &["name", "icon", "level"], &["level_effect"]) else {
-    return false;
+fn combat_buff(value: &Value, allow_card: bool) -> bool {
+  let fields = if allow_card {
+    object(value, &["name", "icon"], &["level", "level_effect", "id", "desc", "is_enhanced"])
+  } else {
+    object(value, &["name", "icon", "level"], &["level_effect"])
   };
+  let Some(o) = fields else { return false };
+  // 胡桃的等级型助益可能同时带卡片字段，描述可为 null；纯卡片必须有 ID 和描述。
+  let has_level = o.contains_key("level");
   safe_text(&o["name"])
     && safe_image(&o["icon"])
-    && number(&o["level"], 1_000)
-    && o.get("level_effect").map_or(!require_effects, |effects| array(effects, combat_effect))
+    && (has_level || (o.contains_key("id") && o.contains_key("desc")))
+    && o.get("level").is_none_or(|v| number(v, 1_000))
+    && o.get("id").is_none_or(|v| number(v, 1_000_000_000))
+    && o.get("is_enhanced").is_none_or(Value::is_boolean)
+    && o.get("desc").is_none_or(|v| (has_level && v.is_null()) || combat_display_text(v))
+    && o.get("level_effect").is_none_or(|v| v.is_null() || array(v, combat_effect))
 }
 
 /// 验证剧诗总体增益。
@@ -181,7 +190,7 @@ fn combat_splendour(value: &Value) -> bool {
   };
   number(&summary["total_level"], 1_000)
     && combat_display_text(&summary["desc"])
-    && array(&o["buffs"], |buff| combat_buff(buff, true))
+    && array(&o["buffs"], |buff| combat_buff(buff, false))
 }
 
 /// 验证剧诗敌人。
@@ -214,22 +223,13 @@ pub(super) fn combat_round(value: &Value) -> bool {
   combat_round_for_difficulty(value, None)
 }
 
-/// 按详情统计中的难度验证回合字段；缺失只对已知非月谕难度开放。
+/// 按已知难度验证回合字段；仅非月谕难度允许同时缺失两个月谕字段。
 /// @since Beta v0.14.2
 fn combat_round_for_difficulty(value: &Value, difficulty: Option<i64>) -> bool {
   let Some(o) = object(
     value,
-    &[
-      "avatars",
-      "choice_cards",
-      "buffs",
-      "is_get_medal",
-      "round_id",
-      "finish_time",
-      "enemies",
-      "splendour_buff",
-    ],
-    &["finish_date_time", "is_tarot", "tarot_serial_no"],
+    &["avatars", "choice_cards", "buffs", "is_get_medal", "round_id", "finish_time", "enemies"],
+    &["finish_date_time", "splendour_buff", "is_tarot", "tarot_serial_no"],
   ) else {
     return false;
   };
@@ -246,32 +246,35 @@ fn combat_round_for_difficulty(value: &Value, difficulty: Option<i64>) -> bool {
   };
   let finish_date_valid = o
     .get("finish_date_time")
+    .filter(|date| !date.is_null())
     .map_or_else(|| combat_finish_timestamp_utc(&o["finish_time"]).is_some(), game_date);
   array(&o["avatars"], combat_avatar)
     && array(&o["choice_cards"], combat_card)
-    && array(&o["buffs"], |buff| combat_buff(buff, false))
+    && array(&o["buffs"], |buff| combat_buff(buff, true))
     && o["is_get_medal"].is_boolean()
     && number(&o["round_id"], 1_000)
     && digits(&o["finish_time"], 15)
     && finish_date_valid
     && array(&o["enemies"], combat_enemy)
-    && combat_splendour(&o["splendour_buff"])
+    && o.get("splendour_buff").is_none_or(|v| v.is_null() || combat_splendour(v))
     && lunar_fields_valid
 }
 
-/// 验证剧诗详情；暂不接受任何外部阵容链接。
+/// 缺少详情统计时仅用概况判断回合难度，不补写统计或接收外部阵容链接。
 /// @since Beta v0.14.2
-pub(super) fn combat_detail(value: &Value) -> bool {
+pub(super) fn combat_detail(value: &Value, stat: &Value) -> bool {
   let Some(o) = object(
     value,
-    &["rounds_data", "detail_stat", "lineup_link", "backup_avatars", "fight_statisic"],
-    &[],
+    &["rounds_data", "lineup_link", "backup_avatars", "fight_statisic"],
+    &["detail_stat"],
   ) else {
     return false;
   };
-  let difficulty = o["detail_stat"].get("difficulty_id").and_then(|value| integer_number(value, 5));
-  array(&o["rounds_data"], |round| combat_round_for_difficulty(round, difficulty))
-    && combat_stat(&o["detail_stat"])
+  let detail_stat = o.get("detail_stat").filter(|v| !v.is_null());
+  let difficulty =
+    detail_stat.unwrap_or(stat).get("difficulty_id").and_then(|v| integer_number(v, 5));
+  detail_stat.is_none_or(combat_stat)
+    && array(&o["rounds_data"], |round| combat_round_for_difficulty(round, difficulty))
     && o["lineup_link"].as_str() == Some("")
     && array(&o["backup_avatars"], combat_avatar)
     && combat_fight(&o["fight_statisic"])

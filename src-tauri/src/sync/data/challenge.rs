@@ -29,6 +29,7 @@ pub(super) enum ChallengeRule {
   Text,
   LegacyNumericText,
   Image,
+  OptionalNullableImage,
   Boolean,
   Object(ChallengeObject),
   OptionalNullableObject(ChallengeObject),
@@ -123,7 +124,7 @@ impl ChallengeObject {
   fn fields(self) -> &'static [(&'static str, ChallengeRule)] {
     use ChallengeRule::{
       Boolean, ElapsedSeconds, Image, Integer, LegacyNumericText, Object, Objects,
-      OptionalNullableObject, Text, Texts,
+      OptionalNullableImage, OptionalNullableObject, Text, Texts,
     };
     match self {
       Self::Mode => &[
@@ -168,7 +169,7 @@ impl ChallengeObject {
         ("name", Text),
         ("element", Text),
         ("image", Image),
-        ("side_icon", Image),
+        ("side_icon", OptionalNullableImage),
         ("rarity", Integer(5)),
         ("is_plus", Boolean),
       ],
@@ -198,7 +199,10 @@ impl ChallengeObject {
     let mut present = 0;
     for &(field, rule) in fields {
       let Some(item) = object.get(field) else {
-        if matches!(rule, ChallengeRule::OptionalNullableObject(_)) {
+        if matches!(
+          rule,
+          ChallengeRule::OptionalNullableObject(_) | ChallengeRule::OptionalNullableImage
+        ) {
           continue;
         }
         return Err(
@@ -277,7 +281,10 @@ impl ChallengeRule {
       Self::Text | Self::LegacyNumericText if !safe_text(value) => Reason::TextPolicy,
       Self::Image if !safe_image(value) => Reason::ImagePolicy,
       Self::Boolean if !value.is_boolean() => Reason::Boolean,
-      Self::OptionalNullableObject(_) if value.is_null() => return Ok(()),
+      Self::OptionalNullableObject(_) | Self::OptionalNullableImage if value.is_null() => {
+        return Ok(());
+      }
+      Self::OptionalNullableImage => return Self::Image.validate(value),
       Self::Object(shape) | Self::OptionalNullableObject(shape) => return shape.validate(value),
       Self::Objects(shape) => {
         return Self::validate_array(value, |item| shape.validate(item));

@@ -104,26 +104,27 @@ fn adopted_combat_detail(
 ) -> Result<String, String> {
   let mut local = parse_nested(&existing["detail"]).ok_or(UNSUPPORTED_LINEUP)?;
   let fields = local.as_object_mut().ok_or(UNSUPPORTED_LINEUP)?;
-  let link = match fields.remove("lineup_link") {
+  let link = fields.remove("lineup_link");
+  match &link {
     Some(Value::String(link)) if link.is_empty() => {
       return Ok(incoming["detail"].as_str().ok_or(INVALID)?.to_owned());
     }
-    Some(Value::String(link)) => Some(link),
-    Some(_) => return Err(UNSUPPORTED_LINEUP.into()),
-    None => {
-      // 只有按导出规则可读的旧详情才可视为无链接，损坏对象仍须回滚。
+    Some(Value::String(_)) => {}
+    None | Some(Value::Null) => {
+      // 只有按导出规则可读的详情才可保留缺失或 null，损坏对象仍须回滚。
       normalize_combat_detail(fields);
-      replace_unsupported_export_images(&mut local);
-      if !combat_detail(&local) {
+      replace_unsupported_export_images(&mut local, "detail");
+      let stat = parse_nested(&existing["stat"]).ok_or(UNSUPPORTED_LINEUP)?;
+      if !combat_detail(&local, &stat) {
         return Err(UNSUPPORTED_LINEUP.into());
       }
-      None
     }
-  };
+    Some(_) => return Err(UNSUPPORTED_LINEUP.into()),
+  }
   let mut detail = parse_nested(&incoming["detail"]).ok_or(INVALID)?;
   let fields = detail.as_object_mut().ok_or(INVALID)?;
   if let Some(link) = link {
-    fields.insert("lineup_link".into(), Value::String(link));
+    fields.insert("lineup_link".into(), link);
   } else {
     fields.remove("lineup_link");
   }

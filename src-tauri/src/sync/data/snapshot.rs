@@ -143,8 +143,9 @@ pub(super) fn validate_record(
       if detail.get("lineup_link").and_then(Value::as_str).is_some_and(|s| !s.is_empty()) {
         return Err(RecordIssue::UnsupportedLineup);
       }
-      validate_json_field(row, "stat", budget, combat_stat)?;
-      check(combat_detail(&detail), "detail", "JSON 详情的结构或字段值不受支持")
+      let stat = parse_snapshot_field(row, "stat", budget)?;
+      check(combat_stat(&stat), "stat", "JSON 详情的结构或字段值不受支持")?;
+      check(combat_detail(&detail, &stat), "detail", "JSON 详情的结构或字段值不受支持")
     }
     TableKind::HardChallenge => {
       check(safe_text(&row["name"]), "name", "文本格式不受支持")?;

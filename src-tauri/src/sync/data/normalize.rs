@@ -56,7 +56,7 @@ pub(super) fn normalize_export_record(
     } else if table.kind == TableKind::HardChallenge && column == "blings" {
       changed |= ChallengeRule::Objects(ChallengeObject::Bling).project(&mut value);
     }
-    changed |= replace_unsupported_export_images(&mut value);
+    changed |= replace_unsupported_export_images(&mut value, column);
     if changed {
       *raw = Value::String(serde_json::to_string(&value).map_err(|_| invalid_column())?);
     }
@@ -173,12 +173,12 @@ fn normalize_legacy_combat_rounds(detail: &mut Map<String, Value>) -> bool {
 
 /// 仅处理已选战绩 JSON 列中已知的图片键，未受信任的图片不进入快照。
 /// @since Beta v0.14.2
-pub(super) fn replace_unsupported_export_images(value: &mut Value) -> bool {
+pub(super) fn replace_unsupported_export_images(value: &mut Value, column: &str) -> bool {
   match value {
     Value::Array(items) => {
       let mut changed = false;
       for item in items {
-        changed |= replace_unsupported_export_images(item);
+        changed |= replace_unsupported_export_images(item, column);
       }
       changed
     }
@@ -186,12 +186,16 @@ pub(super) fn replace_unsupported_export_images(value: &mut Value) -> bool {
       let mut changed = false;
       for (key, value) in fields {
         if matches!(key.as_str(), "icon" | "image" | "side_icon" | "avatar_icon") {
+          // 仅 blings 的侧面图允许显式为空，最佳角色的同名图标仍为必填。
+          if column == "blings" && key == "side_icon" && value.is_null() {
+            continue;
+          }
           if (value.is_string() || value.is_null()) && !safe_image(value) {
             *value = Value::String(IMAGE_PLACEHOLDER.into());
             changed = true;
           }
         } else {
-          changed |= replace_unsupported_export_images(value);
+          changed |= replace_unsupported_export_images(value, column);
         }
       }
       changed

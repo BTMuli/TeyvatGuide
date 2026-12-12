@@ -836,7 +836,7 @@ fn adoption_stale_hidden_conflict_rolls_back_earlier_updates() {
   });
 }
 
-/// 同批采用旧详情与带外链的详情，各自保留原有链接状态，远端空串只用于同步。
+/// 同批采用时分别保留本机缺失、非空和 null 的阵容链接，远端空串只用于同步。
 /// @since Beta v0.14.2
 #[test]
 fn adoption_preserves_absent_and_existing_local_lineups() {
@@ -845,13 +845,19 @@ fn adoption_preserves_absent_and_existing_local_lineups() {
     let uid = "123456789";
     let link = "https://example.invalid/LOCAL_LINK_SENTINEL?quote='";
     let mut remote = Vec::new();
-    for id in [1, 2] {
+    for id in [1, 2, 3] {
       let mut row = combat(uid, id);
       let mut detail = parse_nested(&row["detail"]).unwrap();
       if id == 1 {
         detail.as_object_mut().unwrap().remove("lineup_link");
-      } else {
+      } else if id == 2 {
         detail["lineup_link"] = json!(link);
+      } else {
+        detail["lineup_link"] = Value::Null;
+        detail["detail_stat"] = Value::Null;
+        let round = detail["rounds_data"][0].as_object_mut().unwrap();
+        round.remove("is_tarot");
+        round.remove("tarot_serial_no");
       }
       row["detail"] = json!(detail.to_string());
       seed_legacy_local(&db, &TABLES[2], &row).await;
@@ -862,16 +868,20 @@ fn adoption_preserves_absent_and_existing_local_lineups() {
     let incoming = snapshot(vec![], vec![], remote, vec![]);
     let rows = validate_snapshot(&incoming).unwrap();
     let preview = import_into_pool(&db, &rows).await.unwrap();
-    assert_eq!(preview.role_combat.conflicts, 2);
+    assert_eq!(preview.role_combat.conflicts, 3);
     let adopted = adopt_from_pool(&db, &incoming, &preview.conflict_baselines).await.unwrap();
-    assert_eq!(adopted.role_combat.adopted, 2);
+    assert_eq!(adopted.role_combat.adopted, 3);
     let stored: Vec<String> = sqlx::query_scalar("SELECT detail FROM main.RoleCombat ORDER BY id")
       .fetch_all(&db)
       .await
       .unwrap();
     assert!(serde_json::from_str::<Value>(&stored[0]).unwrap().get("lineup_link").is_none());
     assert_eq!(serde_json::from_str::<Value>(&stored[1]).unwrap()["lineup_link"], link);
-    assert_eq!(import_into_pool(&db, &rows).await.unwrap().role_combat.identical, 2);
+    assert_eq!(
+      serde_json::from_str::<Value>(&stored[2]).unwrap().get("lineup_link"),
+      Some(&Value::Null)
+    );
+    assert_eq!(import_into_pool(&db, &rows).await.unwrap().role_combat.identical, 3);
     assert!(!export_from_pool(&db).await.unwrap().contains("LOCAL_LINK_SENTINEL"));
   });
 }
@@ -2914,9 +2924,9 @@ fn legacy_local_wish_without_name_roundtrips() {
   });
 }
 
-/// 单一胡桃缺字段只需 v3，且在整包、原库及接收库中均保持省略。
+/// 验证 v3 的历史记录在整包、原库及接收库中均保持原样。
 /// @since Beta v0.14.2
-async fn assert_v3_omission(index: usize, row: &Value, column: &str, path: &str) {
+async fn assert_v3_roundtrip(index: usize, row: &Value, column: &str, path: &str) {
   let table = &TABLES[index];
   let source = pool().await;
   let target = pool().await;
@@ -2962,7 +2972,7 @@ fn snapshot_v3_preserves_each_missing_abyss_rank_star() {
     ] {
       let mut row = abyss("123456789", 1);
       row[column] = json!(r#"[{"id":10001,"value":12}]"#);
-      assert_v3_omission(1, &row, column, "/0/star").await;
+      assert_v3_roundtrip(1, &row, column, "/0/star").await;
     }
   });
 }
@@ -3001,9 +3011,117 @@ fn snapshot_v3_preserves_each_missing_combat_field() {
       let omission = info.pointer_mut(pointer).unwrap().as_object_mut().unwrap().remove(name);
       assert!(omission.is_some(), "{column}{pointer}/{name}");
       row[column] = json!(info.to_string());
-      assert_v3_omission(2, &row, column, &format!("{pointer}/{name}")).await;
+      assert_v3_roundtrip(2, &row, column, &format!("{pointer}/{name}")).await;
     }
   });
+}
+
+/// 逐个核对可空字段：缺失与 null 均能往返，二者之间的变化必须先报告冲突再显式采用。
+/// @since Beta v0.14.2
+#[test]
+fn snapshot_v3_distinguishes_missing_and_null_record_fields() {
+  tauri::async_runtime::block_on(async {
+    for (column, pointer, key) in [
+      ("detail", "", "detail_stat"),
+      ("detail", "/rounds_data/0", "finish_date_time"),
+      ("detail", "/rounds_data/0", "splendour_buff"),
+      ("detail", "/rounds_data/0/buffs/0", "level_effect"),
+      ("detail", "/rounds_data/0/splendour_buff/buffs/0", "level_effect"),
+      ("blings", "/0", "side_icon"),
+    ] {
+      let db = pool().await;
+      let uid = "123456789";
+      let mut theater = combat(uid, 1);
+      let mut hard = challenge(uid, 1, "测试");
+      let is_combat = column == "detail";
+      let row = if is_combat { &mut theater } else { &mut hard };
+      let mut data = parse_nested(&row[column]).unwrap();
+      let fields = data.pointer_mut(pointer).unwrap().as_object_mut().unwrap();
+      assert!(fields.remove(key).is_some());
+      row[column] = json!(data.to_string());
+      let missing = snapshot(vec![], vec![], vec![theater.clone()], vec![hard.clone()]);
+      data.pointer_mut(pointer).unwrap()[key] = Value::Null;
+      let row = if is_combat { &mut theater } else { &mut hard };
+      row[column] = json!(data.to_string());
+      let null = snapshot(vec![], vec![], vec![theater], vec![hard]);
+      let fingerprint = validate_snapshot_fingerprint(&missing).unwrap();
+      assert!(!fingerprint.matches(&validate_snapshot_fingerprint(&null).unwrap()));
+      import_into_pool(&db, &validate_snapshot(&missing).unwrap()).await.unwrap();
+      for (before, after) in [(&missing, &null), (&null, &missing)] {
+        let records = validate_snapshot(after).unwrap();
+        let preview = import_into_pool(&db, &records).await.unwrap();
+        let stats = if is_combat { preview.role_combat } else { preview.hard_challenge };
+        assert_eq!(stats.conflicts, 1, "{column}{pointer}/{key}");
+        assert_eq!(export_from_pool(&db).await.unwrap(), *before);
+        let adopted = adopt_from_pool(&db, after, &preview.conflict_baselines).await.unwrap();
+        assert_eq!(adopted.role_combat.adopted + adopted.hard_challenge.adopted, 1);
+        assert_eq!(export_from_pool(&db).await.unwrap(), *after);
+        let repeat = import_into_pool(&db, &records).await.unwrap();
+        assert_eq!((repeat.role_combat.identical, repeat.hard_challenge.identical), (1, 1));
+      }
+    }
+  });
+}
+
+/// 两种导出器的普通助益可以是卡片或带卡片字段的等级型助益，辉彩祝福只接受等级型。
+/// @since Beta v0.14.2
+#[test]
+fn snapshot_v3_validates_round_buff_variants() {
+  tauri::async_runtime::block_on(async {
+    let mut row = combat("123456789", 1);
+    let mut detail = parse_nested(&row["detail"]).unwrap();
+    let round = &mut detail["rounds_data"][0];
+    let card = json!({"name":"卡片","icon":"","id":1,"desc":"<color=#abc>说明</color>"});
+    let mixed = json!({"name":"助益","icon":"","level":2,"level_effect":[],
+                       "id":0,"desc":null,"is_enhanced":false});
+    round["buffs"] = json!([card, mixed]);
+    row["detail"] = json!(detail.to_string());
+    assert_v3_roundtrip(2, &row, "detail", "/rounds_data/0/buffs").await;
+
+    let round = &mut detail["rounds_data"][0];
+    for invalid in [
+      json!({"name":"卡片","icon":"","id":1}),
+      json!({"name":"卡片","icon":"","desc":"说明"}),
+      json!({"name":"卡片","icon":"","id":1,"desc":null}),
+      json!({"name":"卡片","icon":"","id":1,"desc":"说明","level":"1"}),
+      json!({"name":"助益","icon":"","level":1,"id":-1}),
+      json!({"name":"助益","icon":"","level":1,"desc":"<img src=x>"}),
+      json!({"name":"助益","icon":"","level":1,"is_enhanced":0}),
+      json!({"name":"助益","icon":"","level":1,"extra":false}),
+    ] {
+      round["buffs"] = json!([invalid]);
+      assert!(!combat_round(round), "{invalid}");
+    }
+    round["buffs"] = json!([mixed]);
+    round["splendour_buff"]["buffs"] = json!([card]);
+    assert!(!combat_round(round));
+  });
+}
+
+/// 仅在详情统计缺失或为空时按概况校验，不能绕过月谕难度的成对字段要求。
+/// @since Beta v0.14.2
+#[test]
+fn missing_combat_detail_stat_uses_schedule_difficulty() {
+  let mut row = combat("123456789", 1);
+  let mut detail = parse_nested(&row["detail"]).unwrap();
+  let round = detail["rounds_data"][0].as_object_mut().unwrap();
+  round.remove("is_tarot");
+  round.remove("tarot_serial_no");
+  detail.as_object_mut().unwrap().remove("detail_stat");
+  for difficulty in [4, 5] {
+    let mut summary = stat();
+    summary["difficulty_id"] = json!(difficulty);
+    row["stat"] = json!(summary.to_string());
+    for nullable in [false, true] {
+      let mut data = detail.clone();
+      if nullable {
+        data["detail_stat"] = Value::Null;
+      }
+      row["detail"] = json!(data.to_string());
+      let wire = snapshot(vec![], vec![], vec![row.clone()], vec![]);
+      assert_eq!(validate_snapshot(&wire).is_ok(), difficulty == 4);
+    }
+  }
 }
 
 /// 固定 v3 发布并保留两处增益词条；旧版本明确拒绝。
@@ -3135,14 +3253,21 @@ fn snapshot_v3_still_rejects_invalid_nested_fields() {
     (2, "detail", "/rounds_data/0/choice_cards/0", "desc", Some(Value::Null)),
     (2, "detail", "/rounds_data/0/choice_cards/0", "is_enhanced", Some(json!(1))),
     (2, "detail", "/rounds_data/0/choice_cards/0", "extra", Some(json!(1))),
-    (2, "detail", "/rounds_data/0/buffs/0", "level_effect", Some(Value::Null)),
+    (2, "detail", "", "detail_stat", Some(json!([]))),
+    (2, "detail", "/rounds_data/0", "finish_date_time", Some(json!(false))),
+    (2, "detail", "/rounds_data/0", "splendour_buff", Some(json!({}))),
+    (2, "detail", "/rounds_data/0/buffs/0", "level_effect", Some(json!({}))),
     (2, "detail", "/rounds_data/0/buffs/0", "level_effect", Some(json!([{}]))),
     (2, "detail", "/rounds_data/0/buffs/0/level_effect/0", "desc", Some(json!("<img src=x>"))),
-    (2, "detail", "/rounds_data/0/splendour_buff/buffs/0", "level_effect", None),
-    (2, "detail", "/rounds_data/0/splendour_buff/buffs/0", "level_effect", Some(Value::Null)),
+    (2, "detail", "/rounds_data/0/splendour_buff/buffs/0", "level_effect", Some(json!([{}]))),
+    (2, "detail", "/rounds_data/0/splendour_buff/buffs/0", "level", None),
     (2, "detail", "", "lineup_link", Some(json!("https://example.invalid/lineup"))),
     (3, "single", "/best", "second", Some(json!(1_000_000.5))),
     (3, "single", "/best", "difficulty", Some(json!(5.5))),
+    (3, "single", "/challenge/0/best_avatar/0", "side_icon", None),
+    (3, "single", "/challenge/0/best_avatar/0", "side_icon", Some(Value::Null)),
+    (3, "blings", "/0", "side_icon", Some(json!(1))),
+    (3, "blings", "/0", "side_icon", Some(json!("https://example.invalid/a.png"))),
   ] {
     let mut row = match table {
       1 => abyss("123456789", 1),
@@ -3221,7 +3346,9 @@ fn legacy_local_combat_round_without_calendar_date_roundtrips() {
 #[test]
 fn legacy_local_combat_invalid_finish_date_still_blocks_export() {
   tauri::async_runtime::block_on(async {
-    for (time, date) in [("253402300800", None), ("1709251199", Some(Value::Null))] {
+    for (time, date) in
+      [("253402300800", None), ("253402300800", Some(Value::Null)), ("1709251199", Some(json!({})))]
+    {
       let mut row = combat("123456789", 1);
       let mut detail = parse_nested(&row["detail"]).unwrap();
       let round = detail["rounds_data"][0].as_object_mut().unwrap();
@@ -3825,7 +3952,7 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   assert!(combat_stat(&integer_float_stat));
   let mut integer_float_detail = parse_nested(&combat("123456789", 2)["detail"]).unwrap();
   integer_float_detail["detail_stat"]["difficulty_id"] = json!(1.0);
-  assert!(combat_detail(&integer_float_detail));
+  assert!(combat_detail(&integer_float_detail, &stat()));
   let mut missing_tarot_round = combat("123456789", 2);
   let mut detail = parse_nested(&missing_tarot_round["detail"]).unwrap();
   detail["detail_stat"]["difficulty_id"] = json!(5);
@@ -3836,7 +3963,7 @@ fn historical_combat_rounds_and_effect_links_are_supported() {
   normalize_export_record(&TABLES[2], missing_tarot_round.as_object_mut().unwrap()).unwrap();
   let detail = parse_nested(&missing_tarot_round["detail"]).unwrap();
   assert!(detail["rounds_data"][0].get("is_tarot").is_none());
-  assert!(!combat_detail(&detail));
+  assert!(!combat_detail(&detail, &stat()));
 }
 
 /// 历史剧诗与危战业务字段从源库到 wire 再到目标库都保持缺失，不写入推导默认值。
