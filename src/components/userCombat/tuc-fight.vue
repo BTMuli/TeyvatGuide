@@ -22,6 +22,8 @@
 import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
 import { getWikiBrief } from "@utils/game/wikiBrief.js";
 
+import { AppCharacterData } from "@/data/index.js";
+
 /**
  * 剧诗战斗摘要参数，保留历史缺失状态。
  * @since Beta v0.14.2
@@ -33,9 +35,15 @@ type TucFightProps = {
 
 const props = defineProps<TucFightProps>();
 
+function getBackground(item: TGApp.Game.Combat.AvatarMini): string {
+  const rarity =
+    item.rarity ?? AppCharacterData.find((character) => character.id === item.avatar_id)?.star;
+  return rarity === undefined ? "/UI/app/empty.webp" : `/icon/bg/${rarity}-BGC.webp`;
+}
+
 function getBox(role: TGApp.Game.Combat.AvatarMini): TItemBoxData {
   return {
-    bg: `/icon/bg/${role.rarity}-BGC.webp`,
+    bg: getBackground(role),
     clickable: false,
     display: "inner",
     height: "60px",
@@ -52,7 +60,7 @@ function getBox(role: TGApp.Game.Combat.AvatarMini): TItemBoxData {
 function getBox2(item: TGApp.Game.Combat.AvatarMini): TItemBoxData {
   let findI = getWikiBrief(item.avatar_id);
   return {
-    bg: `/icon/bg/${item.rarity}-BGC.webp`,
+    bg: getBackground(item),
     clickable: false,
     display: "inner",
     height: "60px",
