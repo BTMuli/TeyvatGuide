@@ -164,18 +164,35 @@ const CHALLENGE: &[Column] = &[
   col!("updated", Text),
 ];
 
+/// 内部逻辑使用穷尽匹配，表名字符串仅用于数据库、协议和展示。
+/// @since Beta v0.14.2
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TableKind {
+  GachaRecords,
+  SpiralAbyss,
+  RoleCombat,
+  HardChallenge,
+}
+
 /// 白名单表及其完整列。
 /// @since Beta v0.14.2
 struct Table {
+  kind: TableKind,
   name: &'static str,
   columns: &'static [Column],
 }
 
+macro_rules! table {
+  ($name:ident, $columns:ident) => {
+    Table { kind: TableKind::$name, name: stringify!($name), columns: $columns }
+  };
+}
+
 const TABLES: &[Table] = &[
-  Table { name: "GachaRecords", columns: GACHA },
-  Table { name: "SpiralAbyss", columns: ABYSS },
-  Table { name: "RoleCombat", columns: COMBAT },
-  Table { name: "HardChallenge", columns: CHALLENGE },
+  table!(GachaRecords, GACHA),
+  table!(SpiralAbyss, ABYSS),
+  table!(RoleCombat, COMBAT),
+  table!(HardChallenge, CHALLENGE),
 ];
 
 /// 不含记录值和 UID 的单表导入统计。
@@ -202,11 +219,11 @@ impl SyncChallengeTable {
   /// 只把已知三张高难表映射为可采用类型。
   /// @since Beta v0.14.2
   fn from_table(table: &Table) -> Option<Self> {
-    match table.name {
-      "SpiralAbyss" => Some(Self::SpiralAbyss),
-      "RoleCombat" => Some(Self::RoleCombat),
-      "HardChallenge" => Some(Self::HardChallenge),
-      _ => None,
+    match table.kind {
+      TableKind::SpiralAbyss => Some(Self::SpiralAbyss),
+      TableKind::RoleCombat => Some(Self::RoleCombat),
+      TableKind::HardChallenge => Some(Self::HardChallenge),
+      TableKind::GachaRecords => None,
     }
   }
 }
@@ -326,7 +343,7 @@ pub(crate) struct PreparedSnapshot {
 
 /// 已验证快照中四张同步表的记录数量。
 /// @since Beta v0.14.2
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SnapshotSummaryCounts {
   pub(crate) gacha_records: u64,
@@ -428,14 +445,17 @@ pub(crate) fn validate_snapshot_for_directory(snapshot: &str) -> bool {
 /// 校验快照并返回四张同步表的记录数量；不访问本机数据库或重复解析快照。
 /// @since Beta v0.14.2
 pub(crate) fn validate_snapshot_counts(snapshot: &str) -> Result<SnapshotSummaryCounts, String> {
-  let [gacha_records, spiral_abyss, role_combat, hard_challenge]: [Vec<Map<String, Value>>; 4] =
-    validate_snapshot(snapshot)?.try_into().map_err(|_| INVALID.to_owned())?;
-  Ok(SnapshotSummaryCounts {
-    gacha_records: gacha_records.len() as u64,
-    spiral_abyss: spiral_abyss.len() as u64,
-    role_combat: role_combat.len() as u64,
-    hard_challenge: hard_challenge.len() as u64,
-  })
+  let mut counts = SnapshotSummaryCounts::default();
+  for (table, rows) in TABLES.iter().zip(validate_snapshot(snapshot)?) {
+    let count = rows.len() as u64;
+    match table.kind {
+      TableKind::GachaRecords => counts.gacha_records = count,
+      TableKind::SpiralAbyss => counts.spiral_abyss = count,
+      TableKind::RoleCombat => counts.role_combat = count,
+      TableKind::HardChallenge => counts.hard_challenge = count,
+    }
+  }
+  Ok(counts)
 }
 
 /// 校验远端快照并从同一批四表记录构造业务指纹，不访问本机数据库。

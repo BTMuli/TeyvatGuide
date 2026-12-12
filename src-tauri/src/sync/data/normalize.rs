@@ -1,6 +1,7 @@
 //! 仅在内存同步副本中规范化已知旧字段与图片。
 //! @since Beta v0.14.2
 
+use super::TableKind;
 use super::challenge::{ChallengeIssue, ChallengeObject, ChallengeReason, ChallengeRule};
 use super::decode::parse_json;
 use super::snapshot::RecordIssue;
@@ -14,21 +15,20 @@ pub(super) fn normalize_export_record(
   table: &Table,
   row: &mut Map<String, Value>,
 ) -> Result<(), String> {
-  if table.name == "GachaRecords" {
-    normalize_legacy_wish_fields(row);
-    return Ok(());
-  }
-  let columns: &[&str] = match table.name {
-    "SpiralAbyss" => &["floors"],
-    "RoleCombat" => &["stat", "detail"],
-    "HardChallenge" => &["single", "mp", "blings"],
-    _ => &[],
+  let columns: &[&str] = match table.kind {
+    TableKind::GachaRecords => {
+      normalize_legacy_wish_fields(row);
+      return Ok(());
+    }
+    TableKind::SpiralAbyss => &["floors"],
+    TableKind::RoleCombat => &["stat", "detail"],
+    TableKind::HardChallenge => &["single", "mp", "blings"],
   };
   for &column in columns {
     let invalid_column =
       || format!("SYNC_INVALID：{}.{column} 数据格式不受支持；未更改数据库", table.name);
     let raw = row.get_mut(column).ok_or_else(invalid_column)?;
-    if table.name == "HardChallenge"
+    if table.kind == TableKind::HardChallenge
       && (raw.is_null() || raw.as_str().is_some_and(|text| text.trim().is_empty()))
     {
       return Err(LEGACY_CHALLENGE.into());
@@ -37,9 +37,9 @@ pub(super) fn normalize_export_record(
     let mut value = parse_json(text, MAX_FIELD_BYTES)
       .map_err(|error| if error == INVALID { invalid_column() } else { error })?;
     let mut changed = false;
-    if table.name == "SpiralAbyss" {
+    if table.kind == TableKind::SpiralAbyss {
       changed |= normalize_abyss_optional_details(&mut value);
-    } else if table.name == "RoleCombat" && column == "detail" {
+    } else if table.kind == TableKind::RoleCombat && column == "detail" {
       let detail = value.as_object_mut().ok_or_else(invalid_column)?;
       // 阵容外链不属于可同步的战绩；字段缺失、为空或类型变化时同样不传原值。
       if detail.get("lineup_link").and_then(Value::as_str) != Some("") {
@@ -48,7 +48,7 @@ pub(super) fn normalize_export_record(
       }
       changed |= fill_missing_combat_avatar_images(detail.get_mut("backup_avatars"));
       changed |= normalize_legacy_combat_rounds(detail);
-    } else if table.name == "HardChallenge" && matches!(column, "single" | "mp") {
+    } else if table.kind == TableKind::HardChallenge && matches!(column, "single" | "mp") {
       let Some(challenge) = value.as_object_mut() else {
         return Err(
           RecordIssue::Challenge {
@@ -60,7 +60,7 @@ pub(super) fn normalize_export_record(
       };
       changed |= normalize_legacy_challenge_dps(challenge);
       changed |= ChallengeObject::Mode.project(&mut value);
-    } else if table.name == "HardChallenge" && column == "blings" {
+    } else if table.kind == TableKind::HardChallenge && column == "blings" {
       changed |= ChallengeRule::Objects(ChallengeObject::Bling).project(&mut value);
     }
     changed |= replace_unsupported_export_images(&mut value);
@@ -98,9 +98,9 @@ pub(super) fn missing_wish_name(value: &Value) -> bool {
 /// 祈愿空值在接收库使用旧写入器的文本表示，供预检和原有 UIGF 导出直接读取。
 /// @since Beta v0.14.2
 pub(super) fn wish_missing_text(table: &Table, column: &str) -> Option<&'static str> {
-  match (table.name, column) {
-    ("GachaRecords", "itemId") => Some(""),
-    ("GachaRecords", "type" | "rank") => Some("null"),
+  match (table.kind, column) {
+    (TableKind::GachaRecords, "itemId") => Some(""),
+    (TableKind::GachaRecords, "type" | "rank") => Some("null"),
     _ => None,
   }
 }

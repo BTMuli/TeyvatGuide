@@ -1,6 +1,7 @@
 //! 完整快照与四表记录的业务校验及重复主键检查。
 //! @since Beta v0.14.2
 
+use super::TableKind;
 use super::abyss::{ABYSS_RANK_FIELDS, abyss_floor, abyss_rank};
 use super::challenge::{ChallengeIssue, ChallengeObject, ChallengeRule};
 use super::combat::{combat_detail, combat_stat};
@@ -114,26 +115,14 @@ pub(super) fn validate_record(
   check(row.len() == table.columns.len(), "记录", "包含未知字段")?;
   check(digits(&row["uid"], 20), "uid", "游戏 UID 格式不受支持")?;
   check(date(&row["updated"]), "updated", "日期时间格式不受支持")?;
-  if table.name == "GachaRecords" {
-    for (field, max) in [("id", 32), ("gachaType", 12), ("uigfType", 12), ("count", 12)] {
-      check(digits(&row[field], max), field, "数字文本格式不受支持")?;
+  if table.kind != TableKind::GachaRecords {
+    check(number(&row["id"], 1_000_000_000), "id", "期次编号不受支持")?;
+    for field in ["startTime", "endTime"] {
+      check(date(&row[field]), field, "日期时间格式不受支持")?;
     }
-    check(date(&row["time"]), "time", "日期时间格式不受支持")?;
-    check(row["itemId"].is_null() || digits(&row["itemId"], 16), "itemId", "道具 ID 格式不受支持")?;
-    check(safe_text(&row["name"]), "name", "文本格式不受支持")?;
-    check(row["type"].is_null() || safe_text(&row["type"]), "type", "文本格式不受支持")?;
-    return check(
-      row["rank"].is_null() || matches!(row["rank"].as_str(), Some("3" | "4" | "5")),
-      "rank",
-      "星级不受支持",
-    );
   }
-  check(number(&row["id"], 1_000_000_000), "id", "期次编号不受支持")?;
-  for field in ["startTime", "endTime"] {
-    check(date(&row[field]), field, "日期时间格式不受支持")?;
-  }
-  match table.name {
-    "SpiralAbyss" => {
+  match table.kind {
+    TableKind::SpiralAbyss => {
       for (field, max) in
         [("totalBattleTimes", 1_000_000), ("totalWinTimes", 1_000_000), ("totalStar", 1_000)]
       {
@@ -150,7 +139,7 @@ pub(super) fn validate_record(
       }
       validate_json_field(row, "floors", budget, |v| array(v, abyss_floor))
     }
-    "RoleCombat" => {
+    TableKind::RoleCombat => {
       let detail = parse_snapshot_field(row, "detail", budget)?;
       if detail.get("lineup_link").and_then(Value::as_str).is_some_and(|s| !s.is_empty()) {
         return Err(RecordIssue::UnsupportedLineup);
@@ -158,7 +147,7 @@ pub(super) fn validate_record(
       validate_json_field(row, "stat", budget, combat_stat)?;
       check(combat_detail(&detail), "detail", "JSON 详情的结构或字段值不受支持")
     }
-    "HardChallenge" => {
+    TableKind::HardChallenge => {
       check(safe_text(&row["name"]), "name", "文本格式不受支持")?;
       let mode = ChallengeRule::Object(ChallengeObject::Mode);
       validate_challenge_json_field(row, "single", mode, budget)?;
@@ -170,7 +159,24 @@ pub(super) fn validate_record(
         budget,
       )
     }
-    _ => Err(("记录", "表不支持同步").into()),
+    TableKind::GachaRecords => {
+      for (field, max) in [("id", 32), ("gachaType", 12), ("uigfType", 12), ("count", 12)] {
+        check(digits(&row[field], max), field, "数字文本格式不受支持")?;
+      }
+      check(date(&row["time"]), "time", "日期时间格式不受支持")?;
+      check(
+        row["itemId"].is_null() || digits(&row["itemId"], 16),
+        "itemId",
+        "道具 ID 格式不受支持",
+      )?;
+      check(safe_text(&row["name"]), "name", "文本格式不受支持")?;
+      check(row["type"].is_null() || safe_text(&row["type"]), "type", "文本格式不受支持")?;
+      check(
+        row["rank"].is_null() || matches!(row["rank"].as_str(), Some("3" | "4" | "5")),
+        "rank",
+        "星级不受支持",
+      )
+    }
   }
 }
 
@@ -219,7 +225,7 @@ pub(super) fn decode_records(
       let Value::Object(row) = value else {
         return Err(INVALID.into());
       };
-      if table.name == "HardChallenge"
+      if table.kind == TableKind::HardChallenge
         && ["single", "mp", "blings"].iter().any(|field| {
           row
             .get(*field)
@@ -230,12 +236,13 @@ pub(super) fn decode_records(
         return Err(LEGACY_CHALLENGE.into());
       }
       validate_record(table, &row, budget).map_err(|issue| issue.message(table))?;
-      let id = if table.name == "GachaRecords" {
+      let id = if table.kind == TableKind::GachaRecords {
         row["id"].as_str().unwrap().to_owned()
       } else {
         row["id"].as_i64().unwrap().to_string()
       };
-      let uid = if table.name == "GachaRecords" { "" } else { row["uid"].as_str().unwrap() };
+      let uid =
+        if table.kind == TableKind::GachaRecords { "" } else { row["uid"].as_str().unwrap() };
       if !keys.insert((uid.to_owned(), id)) {
         return Err(INVALID.into());
       }

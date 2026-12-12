@@ -1,6 +1,7 @@
 //! 同步白名单的 SQLite 表结构投影与有界行读取。
 //! @since Beta v0.14.2
 
+use super::TableKind;
 use super::normalize::wish_missing_text;
 use super::value::no_skipped_floor;
 use super::{DATABASE, Kind, LIMIT, MAX_FIELD_BYTES, SCHEMA, Table};
@@ -103,7 +104,8 @@ pub(super) async fn check_schema(
   let missing: Vec<_> =
     table.columns.iter().map(|c| c.name).filter(|c| !seen.contains(c)).collect();
   // 1794df2b 引入可选 skippedFloor。只匹配完整的历史布局，不能把未知重命名误当成列缺失。
-  let legacy_abyss = !has_extra && table.name == "SpiralAbyss" && missing == ["skippedFloor"];
+  let legacy_abyss =
+    !has_extra && table.kind == TableKind::SpiralAbyss && missing == ["skippedFloor"];
   if !missing.is_empty() && !legacy_abyss {
     return Err(schema_problem(table, missing.first().copied(), "缺少受支持的字段"));
   }

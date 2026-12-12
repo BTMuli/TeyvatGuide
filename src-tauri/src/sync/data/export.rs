@@ -1,6 +1,7 @@
 //! 在同一读取事务内导出完整、有界的固定 v3 快照。
 //! @since Beta v0.14.2
 
+use super::TableKind;
 use super::decode::DecodeBudget;
 use super::normalize::normalize_export_record;
 use super::schema::{SchemaUse, check_schema, decode_row, selection};
@@ -68,7 +69,7 @@ async fn export_records_from_pool_with_limits(
   budget.nodes = budget.nodes.checked_sub(3 + TABLES.len()).ok_or(LIMIT)?;
   for table in TABLES {
     let projection = check_schema(&mut tx, table, SchemaUse::Export).await?;
-    let order = if table.name == "GachaRecords" { "\"id\"" } else { "\"uid\", \"id\"" };
+    let order = if table.kind == TableKind::GachaRecords { "\"id\"" } else { "\"uid\", \"id\"" };
     let sql = format!(
       "SELECT {} FROM main.\"{}\" ORDER BY {}",
       selection(table, &projection),

@@ -1,6 +1,7 @@
 //! 已校验同步记录的业务投影，仅用于单次发布去重。
 //! @since Beta v0.14.2
 
+use super::TableKind;
 use super::conflict::same_snapshot_row;
 use super::{COMPARISON_LIMIT, INVALID, MAX_IMPORT_COMPARISON_BYTES, Records, TABLES, Table};
 use serde_json::{Map, Value};
@@ -55,7 +56,7 @@ impl BusinessFingerprint {
 /// 祈愿使用全局文本 ID，高难记录使用 UID 和整数 ID。
 /// @since Beta v0.14.2
 fn row_key<'a>(table: &Table, row: &'a Map<String, Value>) -> (&'a str, i64) {
-  if table.name == "GachaRecords" {
+  if table.kind == TableKind::GachaRecords {
     (row["id"].as_str().unwrap(), 0)
   } else {
     (row["uid"].as_str().unwrap(), row["id"].as_i64().unwrap())

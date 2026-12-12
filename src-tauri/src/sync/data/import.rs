@@ -1,6 +1,7 @@
 //! 有预算和期限的四表补缺、冲突采用与原子事务。
 //! @since Beta v0.14.2
 
+use super::TableKind;
 use super::conflict::{
   business_differences, conflict_baseline, conflict_detail, conflict_record_baseline,
   conflict_row_hash,
@@ -29,8 +30,11 @@ pub(super) async fn existing_row(
   projection: &SchemaProjection,
   row: &Map<String, Value>,
 ) -> Result<Option<Map<String, Value>>, String> {
-  let condition =
-    if table.name == "GachaRecords" { "\"id\" = $1" } else { "\"uid\" = $1 AND \"id\" = $2" };
+  let condition = if table.kind == TableKind::GachaRecords {
+    "\"id\" = $1"
+  } else {
+    "\"uid\" = $1 AND \"id\" = $2"
+  };
   let sql = format!(
     "SELECT {} FROM main.\"{}\" WHERE {}",
     selection(table, projection),
@@ -39,7 +43,7 @@ pub(super) async fn existing_row(
   );
   // 只拼接编译期列和固定主键条件；远端主键值在后面绑定。
   let query = sqlx::query(sqlx::AssertSqlSafe(sql));
-  let found = if table.name == "GachaRecords" {
+  let found = if table.kind == TableKind::GachaRecords {
     query.bind(row["id"].as_str().unwrap()).fetch_optional(&mut **tx).await
   } else {
     query
@@ -117,8 +121,11 @@ async fn update_challenge_record(
   row: &Map<String, Value>,
 ) -> Result<(), String> {
   SyncChallengeTable::from_table(table).ok_or(INVALID)?;
-  let combat_detail =
-    if table.name == "RoleCombat" { Some(adopted_combat_detail(existing, row)?) } else { None };
+  let combat_detail = if table.kind == TableKind::RoleCombat {
+    Some(adopted_combat_detail(existing, row)?)
+  } else {
+    None
+  };
   let columns: Vec<_> = table
     .columns
     .iter()
@@ -174,28 +181,30 @@ async fn import_transaction(
 ) -> Result<SyncImportStats, String> {
   let mut result = SyncImportStats::default();
   let mut seen_records = BTreeSet::new();
+  if records.len() != TABLES.len() {
+    return Err(INVALID.into());
+  }
   let mut projections = Vec::with_capacity(TABLES.len());
-  for (index, table) in TABLES.iter().enumerate() {
+  for (table, rows) in TABLES.iter().zip(records) {
     budget.check_time()?;
     let usage = if policy.is_some() { SchemaUse::Adopt } else { SchemaUse::Import };
     let projection = check_schema(tx, table, usage).await?;
-    check_projection_rows(table, &projection, &records[index])?;
-    projections.push(projection);
+    check_projection_rows(table, &projection, rows)?;
+    projections.push((table, rows, projection));
   }
-  for (index, (table, projection)) in TABLES.iter().zip(&projections).enumerate() {
+  for (table, rows, ref projection) in projections {
     let challenge = SyncChallengeTable::from_table(table);
     let expected_baseline =
       policy.and_then(|selected| challenge.and_then(|key| selected.bulk_baselines.get(&key)));
     let mut original_conflict_rows = Vec::new();
     let mut remaining_conflict_rows = Vec::new();
-    let stats = match table.name {
-      "GachaRecords" => &mut result.gacha_records,
-      "SpiralAbyss" => &mut result.spiral_abyss,
-      "RoleCombat" => &mut result.role_combat,
-      "HardChallenge" => &mut result.hard_challenge,
-      _ => return Err(INVALID.into()),
+    let stats = match table.kind {
+      TableKind::GachaRecords => &mut result.gacha_records,
+      TableKind::SpiralAbyss => &mut result.spiral_abyss,
+      TableKind::RoleCombat => &mut result.role_combat,
+      TableKind::HardChallenge => &mut result.hard_challenge,
     };
-    for row in &records[index] {
+    for row in rows {
       budget.check_time()?;
       let existing = existing_row(tx, table, projection, row).await?;
       budget.check_time()?;

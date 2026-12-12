@@ -1,6 +1,7 @@
 //! 业务语义比对、受限冲突明细与完整冲突基线。
 //! @since Beta v0.14.2
 
+use super::TableKind;
 use super::decode::parse_nested;
 use super::normalize::{missing_wish_name, normalize_export_record, wish_missing_text};
 use super::schema::SchemaProjection;
@@ -39,11 +40,11 @@ fn same_projected_field(
   incoming_json: &mut BTreeMap<&'static str, Option<Value>>,
 ) -> bool {
   a == b
-    || (table.name == "GachaRecords"
+    || (table.kind == TableKind::GachaRecords
       && column.name == "name"
       && missing_wish_name(a)
       && missing_wish_name(b))
-    || (table.name == "SpiralAbyss"
+    || (table.kind == TableKind::SpiralAbyss
       && column.name == "skippedFloor"
       && no_skipped_floor(a)
       && no_skipped_floor(b))
@@ -57,7 +58,7 @@ fn same_projected_field(
       else {
         return false;
       };
-      if table.name == "RoleCombat" && column.name == "detail" {
+      if table.kind == TableKind::RoleCombat && column.name == "detail" {
         // 阵容外链不在同步范围内，本机已有外链不构成业务冲突；不修改缓存原树。
         let mut incoming = (*incoming).clone();
         for value in [&mut local, &mut incoming] {
@@ -109,7 +110,8 @@ pub(super) fn same_snapshot_row(
   left: &Map<String, Value>,
   right: &Map<String, Value>,
 ) -> bool {
-  let shifted = table.name == "HardChallenge" && compatible_challenge_period_shift(left, right);
+  let shifted =
+    table.kind == TableKind::HardChallenge && compatible_challenge_period_shift(left, right);
   let mut cache = BTreeMap::new();
   table.columns.iter().all(|column| {
     column.name == "updated"
@@ -150,7 +152,7 @@ pub(super) fn business_differences(
     return raw;
   }
   let shifted =
-    table.name == "HardChallenge" && compatible_challenge_period_shift(&local, incoming);
+    table.kind == TableKind::HardChallenge && compatible_challenge_period_shift(&local, incoming);
   // 候选平移必须检查全部剩余业务字段，不能因为明细已满就把真实差异略过。
   let mut fields = differing(&local, if shifted { table.columns.len() } else { limit });
   if shifted && fields.iter().all(|column| matches!(column.name, "startTime" | "endTime")) {
@@ -188,17 +190,19 @@ fn conflict_value(table: &Table, column: &Column, value: &Value) -> Option<SyncC
   use SyncConflictValue::{Boolean, Integer, Text, Unset};
   let text = || value.as_str().map(|s| Text(s.to_owned()));
   let bounded_int = |max| value.as_i64().filter(|n| (0..=max).contains(n)).map(Integer);
-  match (table.name, column.name) {
-    ("GachaRecords", "uid") if digits(value, 20) => text(),
-    ("GachaRecords", "gachaType" | "uigfType" | "count") if digits(value, 12) => text(),
-    ("GachaRecords", "itemId") if digits(value, 16) => text(),
-    ("GachaRecords", "name") if value.as_str().is_some_and(is_catalog_wish_name) => text(),
-    ("GachaRecords", "type") if matches!(value.as_str(), Some("角色" | "武器")) => text(),
-    ("GachaRecords", "rank") if matches!(value.as_str(), Some("3" | "4" | "5")) => text(),
-    ("GachaRecords", "time") | (_, "startTime" | "endTime") if date(value) => text(),
-    ("SpiralAbyss", "totalBattleTimes" | "totalWinTimes") => bounded_int(1_000_000),
-    ("SpiralAbyss", "totalStar") => bounded_int(1_000),
-    ("SpiralAbyss", "maxFloor" | "skippedFloor")
+  match (table.kind, column.name) {
+    (TableKind::GachaRecords, "uid") if digits(value, 20) => text(),
+    (TableKind::GachaRecords, "gachaType" | "uigfType" | "count") if digits(value, 12) => text(),
+    (TableKind::GachaRecords, "itemId") if digits(value, 16) => text(),
+    (TableKind::GachaRecords, "name") if value.as_str().is_some_and(is_catalog_wish_name) => text(),
+    (TableKind::GachaRecords, "type") if matches!(value.as_str(), Some("角色" | "武器")) => {
+      text()
+    }
+    (TableKind::GachaRecords, "rank") if matches!(value.as_str(), Some("3" | "4" | "5")) => text(),
+    (TableKind::GachaRecords, "time") | (_, "startTime" | "endTime") if date(value) => text(),
+    (TableKind::SpiralAbyss, "totalBattleTimes" | "totalWinTimes") => bounded_int(1_000_000),
+    (TableKind::SpiralAbyss, "totalStar") => bounded_int(1_000),
+    (TableKind::SpiralAbyss, "maxFloor" | "skippedFloor")
       if value.as_str().is_some_and(|s| {
         s.is_empty()
           || (s.len() <= 8
@@ -209,14 +213,15 @@ fn conflict_value(table: &Table, column: &Column, value: &Value) -> Option<SyncC
     {
       text()
     }
-    ("SpiralAbyss", "isUnlock") | ("RoleCombat", "hasData" | "hasDetailData") => {
+    (TableKind::SpiralAbyss, "isUnlock") | (TableKind::RoleCombat, "hasData" | "hasDetailData") => {
       match value.as_i64() {
         Some(0) => Some(Boolean(false)),
         Some(1) => Some(Boolean(true)),
         _ => None,
       }
     }
-    ("GachaRecords", "itemId" | "type" | "rank") | ("SpiralAbyss", "skippedFloor")
+    (TableKind::GachaRecords, "itemId" | "type" | "rank")
+    | (TableKind::SpiralAbyss, "skippedFloor")
       if value.is_null()
         || wish_missing_text(table, column.name)
           .is_some_and(|missing| value.as_str() == Some(missing)) =>
@@ -235,7 +240,7 @@ pub(super) fn conflict_detail(
   existing: &Map<String, Value>,
   incoming: &Map<String, Value>,
 ) -> SyncConflictDetail {
-  let is_wish = table.name == "GachaRecords";
+  let is_wish = table.kind == TableKind::GachaRecords;
   let changes = fields
     .iter()
     .map(|field| SyncConflictChange {
@@ -265,7 +270,7 @@ pub(super) fn conflict_detail(
 /// @since Beta v0.14.2
 pub(super) fn conflict_record_baseline(table: &Table, existing: &Map<String, Value>) -> String {
   let uid = existing.get("uid").and_then(Value::as_str).unwrap_or_default();
-  let id = if table.name == "GachaRecords" {
+  let id = if table.kind == TableKind::GachaRecords {
     existing.get("id").and_then(Value::as_str).unwrap_or_default().to_owned()
   } else {
     existing.get("id").and_then(Value::as_i64).unwrap_or_default().to_string()
