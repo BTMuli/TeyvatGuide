@@ -30,6 +30,9 @@ strip = "none"
 cc = "1.12.0"
 tauri-build = { version = "2.8.0", features = [] }
 
+[dev-dependencies]
+tempfile = "3.27.0"
+
 [dependencies]
 chrono = "0.4.45"
 fs2 = "0.4.3"
@@ -53,7 +56,6 @@ tauri = { version = "2.13.0", features = ["tray-icon"] }
 tauri-utils = "2.11.0"
 tauri-plugin-connector = { version = "0.17.12", default-features = false, features = ["xcap"] }
 tauri-plugin-machine-uid = "0.1.3"
-tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["fs", "io-util", "rt", "sync", "time"] }
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
