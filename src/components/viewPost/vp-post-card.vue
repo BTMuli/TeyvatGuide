@@ -169,6 +169,7 @@ import { str2Color } from "@utils/display/colorFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import { reportPostShare } from "@utils/share/reportPostShare.js";
 import TGShare from "@utils/share/TGShare.js";
+import { waitForImage } from "@utils/share/waitForImage.js";
 import { storeToRefs } from "pinia";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
@@ -333,28 +334,6 @@ async function openTopic(tag: PostCardTag): Promise<void> {
   await emit("active_deep_link", `router?path=/posts/topic/${post.post.game_id}/${tag.topicId}`);
 }
 
-/**
- * 等待封面切换到原图并完成加载，避免分享图仍截到缩略图或空白。
- * @since Beta v0.14.1
- * @returns 无返回值
- */
-function waitCoverImage(): Promise<void> {
-  const image = coverImg.value;
-  if (!image || image.complete) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    let timeout = 0;
-    const finish = (): void => {
-      image.removeEventListener("load", finish);
-      image.removeEventListener("error", finish);
-      window.clearTimeout(timeout);
-      resolve();
-    };
-    timeout = window.setTimeout(finish, 8000);
-    image.addEventListener("load", finish);
-    image.addEventListener("error", finish);
-  });
-}
-
 async function shareCard(): Promise<void> {
   const card = cardEl.value;
   if (!card || sharing.value) return;
@@ -364,7 +343,7 @@ async function shareCard(): Promise<void> {
   void reportPostShare(post.post.post_id);
   try {
     await nextTick();
-    await waitCoverImage();
+    await waitForImage(coverImg.value);
     await nextTick();
     await TGShare.modern("PostCard_" + post.post.post_id, card, 2.5, false, {
       backdropBlurScale: 0.7,
