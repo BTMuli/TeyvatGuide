@@ -149,14 +149,16 @@ function registerWatchers(context: WebdavSyncContext): void {
       closeCredentialSession();
       endpointVersion.value += 1;
       resetResult();
-      // 地址或账号改变后，清除原服务器的目录编码和手输密码。
-      context.directoryPath.value = "";
       password.value = "";
       pendingCredentialSave.value = false;
       compatibilityMode.value = false;
       invalidateDirectoryScan();
       directoryListing.value = null;
-      if (currentAddress !== previousAddress) unsafeHttp.value = false;
+      // 同一服务器切换账号时保留目录的原始编码，避免重新编码后指向其他目录。
+      if (currentAddress !== previousAddress) {
+        context.directoryPath.value = "";
+        unsafeHttp.value = false;
+      }
     },
     { flush: "sync" },
   );
