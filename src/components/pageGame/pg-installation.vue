@@ -371,11 +371,9 @@
 <script lang="ts" setup>
 import TMiImg from "@comp/app/t-mi-img.vue";
 import showDialog from "@comp/func/dialog.js";
-import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import gameEnum from "@enum/game.js";
 import useBBSStore from "@store/bbs.js";
-import { listen } from "@tauri-apps/api/event";
 import { openPath } from "@tauri-apps/plugin-opener";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import {
@@ -385,6 +383,7 @@ import {
   uninstallGameInstallation,
   unregisterGameInstallation,
 } from "@utils/game/TGGameLauncher.js";
+import { withProgressListener } from "@utils/game/withProgressListener.js";
 import { storeToRefs } from "pinia";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 
@@ -703,26 +702,23 @@ async function handleUninstall(): Promise<void> {
   });
   if (confirmed !== true) return;
   uninstalling.value = true;
-  const unlisten = await listen<TGApp.Game.Installation.UninstallProgress>(
-    "game-uninstall://progress",
-    (event) => {
-      const { completed, total } = event.payload;
-      void showLoading.update(total > 0 ? `正在卸载 ${completed}/${total}…` : "正在卸载…");
-    },
-  );
-  await showLoading.start("正在卸载游戏", "正在统计文件…");
   try {
-    const summary = await uninstallGameInstallation(props.installation.id);
-    await showLoading.end();
+    const summary = await withProgressListener(
+      {
+        event: "game-uninstall://progress",
+        title: "正在卸载游戏",
+        subtitle: "正在统计文件…",
+        progressLabel: "正在卸载",
+      },
+      () => uninstallGameInstallation(props.installation.id),
+    );
     showSnackbar.success(
       `卸载完成：删除 ${summary.removedFiles} 个文件、${summary.removedDirs} 个目录`,
     );
     emit("updated");
   } catch (error) {
-    await showLoading.end();
     showSnackbar.error(`卸载失败：${error}`);
   } finally {
-    unlisten();
     uninstalling.value = false;
   }
 }
