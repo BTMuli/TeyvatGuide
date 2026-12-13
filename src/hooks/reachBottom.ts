@@ -1,9 +1,9 @@
 /**
  * 触底检测
- * @since Beta v0.7.7
+ * @since Beta v0.14.2
  */
 
-import { onMounted, onUnmounted, ref, Ref, TemplateRef, watch } from "vue";
+import { onMounted, onUnmounted, ref, type Ref, type TemplateRef, watch } from "vue";
 
 type ReachBottomReturn = {
   isReachBottom: Ref<boolean>;
@@ -40,35 +40,29 @@ export function usePageReachBottom(): ReachBottomReturn {
 
 /**
  * 元素触底检测
- * @since Beta v0.7.7
+ * @since Beta v0.14.2
  * @param boxRef - 需要检测的元素引用
  * @returns ReachBottomReturn
  */
 export function useBoxReachBottom(boxRef: TemplateRef<HTMLElement>): ReachBottomReturn {
   const isReachBottom = ref<boolean>(false);
 
-  const handleScroll = () => {
-    if (!boxRef.value) return;
-    const scrollTop = boxRef.value.scrollTop;
-    const clientHeight = boxRef.value.clientHeight;
-    const scrollHeight = boxRef.value.scrollHeight;
-
-    // 检测是否触底
-    isReachBottom.value = scrollTop + clientHeight >= scrollHeight - 1; // 减1是为了避免浮点数误差
-  };
   watch(
-    () => boxRef.value,
-    () => {
-      if (!boxRef.value) return;
-      boxRef.value.addEventListener("scroll", handleScroll);
+    boxRef,
+    (box, _previous, onCleanup) => {
+      if (box === null) {
+        isReachBottom.value = false;
+        return;
+      }
+      const handleScroll = (): void => {
+        isReachBottom.value = box.scrollTop + box.clientHeight >= box.scrollHeight - 1;
+      };
+      box.addEventListener("scroll", handleScroll);
+      onCleanup(() => box.removeEventListener("scroll", handleScroll));
       handleScroll();
     },
-    { immediate: true },
+    { immediate: true, flush: "post" },
   );
-
-  onUnmounted(() => {
-    boxRef.value?.removeEventListener("scroll", handleScroll);
-  });
 
   return { isReachBottom };
 }
