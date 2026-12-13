@@ -1,5 +1,5 @@
 // 结合屏幕分辨率获取窗口大小
-// @since Beta v0.11.3
+// @since Beta v0.14.2
 
 use crate::utils;
 use tauri::{AppHandle, Manager, Monitor, WebviewWindow};
@@ -25,7 +25,7 @@ pub fn get_window_size(app: &AppHandle, width: f64, height: f64) -> (f64, f64) {
 
 /// 根据指定窗口所在显示器计算适配后的窗口尺寸。
 ///
-/// @since Beta v0.11.3
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `window`: 目标窗口。
@@ -35,10 +35,12 @@ pub fn get_window_size(app: &AppHandle, width: f64, height: f64) -> (f64, f64) {
 /// # 返回
 /// 适配后的逻辑宽度与高度。
 pub fn get_window_size_for_window(window: &WebviewWindow, width: f64, height: f64) -> (f64, f64) {
-  let monitor =
-    window.primary_monitor().ok().flatten().or_else(|| {
-      window.available_monitors().ok().and_then(|monitors| monitors.into_iter().next())
-    });
+  let monitor = window
+    .current_monitor()
+    .ok()
+    .flatten()
+    .or_else(|| window.primary_monitor().ok().flatten())
+    .or_else(|| window.available_monitors().ok().and_then(|monitors| monitors.into_iter().next()));
   get_window_size_from_monitor(monitor, width, height)
 }
 
@@ -85,7 +87,7 @@ pub fn get_window_size2(monitor: Monitor, width: f64, height: f64) -> (f64, f64)
 
 /// 根据显示器尺寸、缩放因子与文本缩放计算适配后的窗口逻辑尺寸。
 ///
-/// @since Beta v0.11.3
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `monitor_size`: 显示器物理尺寸（宽、高）。
@@ -127,7 +129,10 @@ pub fn calculate_window_size(
     (height * height_scale / (monitor_scale * text_scale)).round(),
   );
   #[cfg(target_os = "macos")]
-  let size = ((width * width_scale).round(), (height * height_scale).round());
+  let size = (
+    (width * width_scale / monitor_scale).round(),
+    (height * height_scale / monitor_scale).round(),
+  );
 
   if size.0.is_finite() && size.1.is_finite() && size.0 > 0.0 && size.1 > 0.0 {
     size
