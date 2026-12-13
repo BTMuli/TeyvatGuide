@@ -75,7 +75,7 @@ const { uid, briefInfo, account, cookie } = storeToRefs(userStore);
 
 const isMain = ref<boolean>(false);
 const track = useTauriListeners();
-const windowResize = useWindowResize(isMain, needResize);
+const showAndWatchWindow = useWindowResize(isMain, needResize);
 
 /**
  * 托盘复用的米游社页面入口。
@@ -91,6 +91,7 @@ let databaseAppVersion: string | undefined;
 watch(
   vuetifyTheme,
   (value) => {
+    document.documentElement.className = theme.value;
     void vuetifyThemeApi.change(value);
   },
   { immediate: true },
@@ -112,6 +113,11 @@ watch([isMain, isLogin, cookie], async ([main, loggedIn, currentCookie]) => {
 onMounted(async () => {
   const win = getCurrentWindow();
   isMain.value = win.label === "TeyvatGuide";
+  await track(
+    event.listen("readTheme", ({ payload }: Event<string>) => {
+      theme.value = payload === "default" ? "default" : "dark";
+    }),
+  );
   try {
     await appStore.initializePaths();
   } catch (error) {
@@ -131,10 +137,7 @@ onMounted(async () => {
     await nextTick();
     await core.invoke("init_app", { cacheCleanupThresholdMib: cacheCleanupThresholdMib.value });
   }
-  await windowResize.prepare();
-  document.documentElement.className = theme.value;
-  await track(event.listen<string>("readTheme", handleThemeListen));
-  await windowResize.showAndWatch(win);
+  await showAndWatchWindow(win);
   if (showFeedback.value) {
     void addSentryFeedbackIntegration(getSentryFeedbackOptions());
   }
@@ -427,16 +430,6 @@ async function loadYaeAvatar(uid: string, data: TGApp.Plugins.Yae.AvatarListRes)
     console.error(error);
     await TGLogger.Error(`[App][loadYaeAvatar] 角色数据导入失败：${error}`);
   }
-}
-
-/**
- * 主题监听处理
- * @param {Event<string>} event - 事件
- * @returns {void}
- */
-function handleThemeListen(event: Event<string>): void {
-  theme.value = event.payload;
-  document.documentElement.className = theme.value;
 }
 
 /**

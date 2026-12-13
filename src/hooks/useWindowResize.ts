@@ -20,16 +20,16 @@ type ResizeRequest = "monitor" | "textScale" | "preference";
 const priority: Record<ResizeRequest, number> = { monitor: 1, textScale: 2, preference: 3 };
 
 /**
- * 管理当前窗口的适配任务，首次调整和显示之间由根组件应用主题。
+ * 管理窗口首次显示前的尺寸适配和后续显示器变化。
  * @since Beta v0.14.2
  * @param isMain - 当前是否为主窗口
  * @param needResize - 主窗口保存的回正偏好
- * @returns 启动时的尺寸准备和窗口显示操作
+ * @returns 调整并显示当前窗口、启动监听的函数
  */
 export function useWindowResize(
   isMain: Readonly<Ref<boolean>>,
   needResize: Readonly<Ref<string>>,
-): { prepare: () => Promise<void>; showAndWatch: (win: TauriWindow) => Promise<void> } {
+): (win: TauriWindow) => Promise<void> {
   const track = useTauriListeners();
   let localPreference: boolean | null = null;
   let pending: ResizeRequest | null = null;
@@ -111,19 +111,13 @@ export function useWindowResize(
   }
 
   /**
-   * 在应用主题前完成初始自动适配。
-   * @since Beta v0.14.2
-   */
-  async function prepare(): Promise<void> {
-    if (!disposed && enabled()) await resizeWindow();
-  }
-
-  /**
-   * 显示隐藏的窗口，并在初始定位后监听显示器变化。
+   * 首次适配并显示窗口，完成初始定位后监听显示器变化。
    * @since Beta v0.14.2
    * @param win - 当前窗口
    */
   async function showAndWatch(win: TauriWindow): Promise<void> {
+    if (disposed) return;
+    if (enabled()) await resizeWindow();
     if (disposed) return;
     await track(
       listen("needResize", ({ payload }: Event<string>) => {
@@ -152,5 +146,5 @@ export function useWindowResize(
     schedule("monitor");
   }
 
-  return { prepare, showAndWatch };
+  return showAndWatch;
 }

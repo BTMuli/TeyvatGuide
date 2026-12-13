@@ -5,7 +5,7 @@
 
 import bbsEnum from "@enum/bbs.js";
 import gameEnum from "@enum/game.js";
-import { path } from "@tauri-apps/api";
+import { event, path } from "@tauri-apps/api";
 import { postLayout } from "@utils/bbs/postLayout.js";
 import type { PostLayout } from "@utils/bbs/postLayout.js";
 import { getInitDeviceInfo } from "@utils/common/toolFunc.js";
@@ -163,13 +163,13 @@ const useAppStore = defineStore(
     }
 
     /**
-     * 切换应用主题
-     * @since Beta v0.9.1
-     * @returns 无返回值
+     * 切换当前窗口主题并通知其他窗口
+     * @since Beta v0.14.2
+     * @returns 主题事件发送完成
      */
-    function changeTheme(): void {
-      if (theme.value === "default") theme.value = "dark";
-      else theme.value = "default";
+    async function changeTheme(): Promise<void> {
+      theme.value = theme.value === "default" ? "dark" : "default";
+      await event.emit("readTheme", theme.value);
     }
 
     /**

@@ -514,7 +514,7 @@
         <v-list-item
           :prepend-icon="theme === 'default' ? 'mdi-weather-night' : 'mdi-weather-sunny'"
           :title.attr="themeTitle"
-          @click="switchTheme()"
+          @click="appStore.changeTheme()"
         >
           <template #title>{{ themeTitle }}</template>
         </v-list-item>
@@ -533,15 +533,13 @@
 </template>
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
-import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
 import useAppStore from "@store/app.js";
 import useBBSStore from "@store/bbs.js";
 import useCommunityBrowsingStore from "@store/communityBrowsing.js";
 import useUserStore from "@store/user.js";
-import { event, webviewWindow } from "@tauri-apps/api";
+import { webviewWindow } from "@tauri-apps/api";
 import { invoke } from "@tauri-apps/api/core";
-import type { Event } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
 import { SIDEBAR_RAIL_WIDTH, SIDEBAR_WIDTH } from "@utils/app/TGSidebar.js";
 import { defaultCommunityGid } from "@utils/bbs/browsing.js";
@@ -552,11 +550,11 @@ import { storeToRefs } from "pinia";
 import { computed, defineAsyncComponent, onMounted, ref, shallowRef, watch } from "vue";
 
 const userStore = useUserStore();
-const { sidebar, theme, isLogin } = storeToRefs(useAppStore());
+const appStore = useAppStore();
+const { sidebar, theme, isLogin } = storeToRefs(appStore);
 const { gameList } = storeToRefs(useBBSStore());
 const { recentGid } = storeToRefs(useCommunityBrowsingStore());
 const { uid, briefInfo, account } = storeToRefs(userStore);
-const track = useTauriListeners();
 const newsGid = computed<number>(() => {
   const rememberedGid =
     Number.isSafeInteger(recentGid.value) && recentGid.value > 0 ? recentGid.value : undefined;
@@ -670,11 +668,6 @@ const userInfo = computed<TGApp.App.Account.BriefInfo>(() => {
 const themeTitle = computed<string>(() => (theme.value === "default" ? "深色模式" : "浅色模式"));
 
 onMounted(async () => {
-  await track(
-    event.listen<string>("readTheme", (e: Event<string>) => {
-      theme.value = e.payload === "default" ? "default" : "dark";
-    }),
-  );
   if (webviewWindow.getCurrentWebviewWindow().label === "TeyvatGuide") {
     const { default: mhyClient } = await import("@utils/app/TGClient.js");
     await mhyClient.run();
@@ -708,10 +701,6 @@ async function trySwitchGameAccount(ac: TGApp.Sqlite.Account.Game): Promise<void
     showSnackbar.error(`切换游戏账户失败：${errMsg}`);
     await TGLogger.Error(`[ToSwitchAc] 切换游戏UID${ac.gameUid}失败：${errMsg}`);
   }
-}
-
-async function switchTheme(): Promise<void> {
-  await event.emit("readTheme", theme.value === "default" ? "dark" : "default");
 }
 
 async function tryImportBag(): Promise<void> {

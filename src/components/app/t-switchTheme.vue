@@ -1,37 +1,25 @@
 <template>
-  <div class="switch-box" :title="isDefault ? '切换到深色模式' : '切换到浅色模式'">
-    <div class="switch-btn" :class="{ 'is-dark': !isDefault }" @click="switchTheme()">
-      <v-icon size="20">
+  <button
+    class="switch-box"
+    :aria-label="themeTitle"
+    :title="themeTitle"
+    type="button"
+    @click="appStore.changeTheme()"
+  >
+    <span class="switch-btn" :class="{ 'is-dark': !isDefault }">
+      <v-icon aria-hidden="true" size="20">
         {{ isDefault ? "mdi-weather-night" : "mdi-weather-sunny" }}
       </v-icon>
-    </div>
-  </div>
+    </span>
+  </button>
 </template>
 <script lang="ts" setup>
-import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import useAppStore from "@store/app.js";
-import { event } from "@tauri-apps/api";
-import type { Event } from "@tauri-apps/api/event";
-import { storeToRefs } from "pinia";
-import { computed, onMounted } from "vue";
+import { computed } from "vue";
 
 const appStore = useAppStore();
-const { theme } = storeToRefs(appStore);
-const isDefault = computed<boolean>(() => theme.value === "default");
-const track = useTauriListeners();
-
-onMounted(async () => {
-  await track(
-    event.listen<string>("readTheme", (e: Event<string>) => {
-      theme.value = e.payload === "default" ? "default" : "dark";
-    }),
-  );
-});
-
-async function switchTheme(): Promise<void> {
-  appStore.changeTheme();
-  await event.emit("readTheme", theme.value);
-}
+const isDefault = computed<boolean>(() => appStore.theme === "default");
+const themeTitle = computed<string>(() => (isDefault.value ? "切换到深色模式" : "切换到浅色模式"));
 </script>
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
