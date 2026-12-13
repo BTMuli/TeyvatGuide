@@ -20,7 +20,8 @@
 
 <script lang="ts" setup>
 import gameEnum from "@enum/game.js";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useNow } from "@hooks/useNow.js";
+import { computed, ref, watch } from "vue";
 
 import PgTaskProgressRows from "./pg-task-progress-rows.vue";
 import PgUpdateThroughput from "./pg-update-throughput.vue";
@@ -44,19 +45,8 @@ type ProgressRow = {
 
 const { task, targetPublished, embedded = false } = defineProps<Props>();
 defineSlots<{ actions?: () => unknown }>();
-const clock = ref<number>(Date.now());
+const clock = useNow();
 const throughputVisibleUntil = ref<number | null>(null);
-let clockTimer: ReturnType<typeof setInterval> | null = null;
-
-onMounted(() => {
-  clockTimer = setInterval(() => {
-    clock.value = Date.now();
-  }, 1000);
-});
-
-onUnmounted(() => {
-  if (clockTimer !== null) clearInterval(clockTimer);
-});
 
 const isPreDownload = computed<boolean>(
   () => task.target === gameEnum.package.planTarget.PRE_DOWNLOAD,

@@ -20,7 +20,8 @@
 
 <script lang="ts" setup>
 import gameEnum from "@enum/game.js";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useNow } from "@hooks/useNow.js";
+import { computed } from "vue";
 
 import PgAudioThroughput from "./pg-audio-throughput.vue";
 import PgTaskProgressRows from "./pg-task-progress-rows.vue";
@@ -43,18 +44,7 @@ type ProgressRow = {
 
 const { task, embedded = false } = defineProps<Props>();
 defineSlots<{ actions?: () => unknown }>();
-const clock = ref<number>(Date.now());
-let clockTimer: ReturnType<typeof setInterval> | null = null;
-
-onMounted(() => {
-  clockTimer = setInterval(() => {
-    clock.value = Date.now();
-  }, 1000);
-});
-
-onUnmounted(() => {
-  if (clockTimer !== null) clearInterval(clockTimer);
-});
+const clock = useNow();
 
 const active = computed<boolean>(() => gameEnum.package.taskActive(task.state));
 const failed = computed<boolean>(() => task.state === gameEnum.package.taskState.FAILED);
