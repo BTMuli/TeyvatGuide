@@ -133,17 +133,9 @@
 import TMaterialStarChip from "@comp/app/t-material-star-chip.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import TwoMaterial from "@comp/pageWiki/two-material.vue";
+import { useIntersectionLoadMore } from "@hooks/useIntersectionLoadMore.js";
 import { getBagTypeOrder } from "@Sqlm/userBagMaterial.js";
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  shallowRef,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import { WikiMaterialData } from "@/data/index.js";
 
@@ -151,7 +143,6 @@ type MaterialType = { cType: string; number: number };
 
 const ALL_MATERIAL_TYPE = "all";
 const DEFAULT_MATERIAL_TYPE = "默认";
-const MATERIAL_RENDER_SIZE: Readonly<number> = 100;
 const allMaterialCount: number = WikiMaterialData.length;
 
 const curIndex = ref<number>(0);
@@ -163,15 +154,11 @@ const lastMaterialType = ref<string>(DEFAULT_MATERIAL_TYPE);
 const materialTypes = shallowRef<Array<MaterialType>>([]);
 const curMaterial = shallowRef<TGApp.App.Material.WikiItem | undefined>();
 const sortMaterialsData = shallowRef<Array<TGApp.App.Material.WikiItem>>([]);
-const renderedCount = ref<number>(MATERIAL_RENDER_SIZE);
 const loadMoreRef = useTemplateRef<HTMLElement>("loadMoreRef");
-let loadMoreObserver: IntersectionObserver | undefined;
 
-const visibleMaterials = computed<Array<TGApp.App.Material.WikiItem>>(() =>
-  sortMaterialsData.value.slice(0, renderedCount.value),
-);
-const hasMoreMaterials = computed<boolean>(
-  () => renderedCount.value < sortMaterialsData.value.length,
+const { visibleItems: visibleMaterials, hasMore: hasMoreMaterials } = useIntersectionLoadMore(
+  sortMaterialsData,
+  loadMoreRef,
 );
 
 onMounted(() => {
@@ -187,13 +174,8 @@ onMounted(() => {
   }
   tmpData.sort((a, b) => compareMaterialTypes(a.cType, b.cType));
   materialTypes.value = tmpData;
-  initLoadMoreObserver();
   sortData(getSelectMaterials());
   showSnackbar.success(`成功获取${sortMaterialsData.value.length}条数据`);
-});
-
-onBeforeUnmount(() => {
-  loadMoreObserver?.disconnect();
 });
 
 watch(
@@ -235,7 +217,6 @@ function sortData(data: Array<TGApp.App.Material.WikiItem>): void {
   );
   curIndex.value = 0;
   curMaterial.value = sortMaterialsData.value[curIndex.value];
-  resetRenderedMaterials();
 }
 
 function compareBookMaterials(
@@ -295,35 +276,6 @@ function searchMaterial(): void {
   }
   sortData(selectData);
   showSnackbar.success(`找到${selectData.length}条符合条件的材料`);
-}
-
-function resetRenderedMaterials(): void {
-  renderedCount.value = Math.min(MATERIAL_RENDER_SIZE, sortMaterialsData.value.length);
-  nextTick(() => observeLoadMore());
-}
-
-function loadMoreMaterials(): void {
-  if (!hasMoreMaterials.value) return;
-  renderedCount.value = Math.min(
-    renderedCount.value + MATERIAL_RENDER_SIZE,
-    sortMaterialsData.value.length,
-  );
-}
-
-function initLoadMoreObserver(): void {
-  loadMoreObserver = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) loadMoreMaterials();
-    },
-    { rootMargin: "360px" },
-  );
-  observeLoadMore();
-}
-
-function observeLoadMore(): void {
-  if (!loadMoreObserver || !loadMoreRef.value) return;
-  loadMoreObserver.disconnect();
-  loadMoreObserver.observe(loadMoreRef.value);
 }
 </script>
 <style lang="scss" scoped>

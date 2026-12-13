@@ -168,6 +168,7 @@ import showDialog from "@comp/func/dialog.js";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import PboMaterial from "@comp/pageBag/pbo-material.vue";
+import { useIntersectionLoadMore } from "@hooks/useIntersectionLoadMore.js";
 import TSUserBagMaterial, {
   getBagTypeOrder,
   isTrackableBagMaterial,
@@ -177,17 +178,7 @@ import useUserStore from "@store/user.js";
 import { maskUid, maskUidTail, uidItemTitle, uidItemValue } from "@utils/display/TGUid.js";
 import { tryCallYae } from "@utils/game/TGGame.js";
 import { storeToRefs } from "pinia";
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  shallowRef,
-  triggerRef,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import { WikiMaterialData } from "@/data/index.js";
 
@@ -234,7 +225,6 @@ const sortList: Array<MaterialSort> = [
 
 const ALL_MATERIAL_TYPE = "all";
 const DEFAULT_MATERIAL_TYPE = "默认";
-const MATERIAL_RENDER_SIZE: Readonly<number> = 100;
 
 const curUid = ref<number>(0);
 const selectType = ref<string>(DEFAULT_MATERIAL_TYPE);
@@ -250,25 +240,18 @@ const materialTypes = shallowRef<Array<MaterialType>>([]);
 const curMaterial = shallowRef<MaterialInfo>();
 const materialList = shallowRef<Array<MaterialInfo>>([]);
 const materialShow = shallowRef<Array<MaterialInfo>>([]);
-const renderedCount = ref<number>(MATERIAL_RENDER_SIZE);
 const loadMoreRef = useTemplateRef<HTMLElement>("loadMoreRef");
 let materialLoadVersion = 0;
-let loadMoreObserver: IntersectionObserver | undefined;
 
-const visibleMaterials = computed<Array<MaterialInfo>>(() =>
-  materialShow.value.slice(0, renderedCount.value),
+const { visibleItems: visibleMaterials, hasMore: hasMoreMaterials } = useIntersectionLoadMore(
+  materialShow,
+  loadMoreRef,
 );
-const hasMoreMaterials = computed<boolean>(() => renderedCount.value < materialShow.value.length);
 
 onMounted(async () => {
-  initLoadMoreObserver();
   await showLoading.start("正在获取存档列表...");
   await reloadUid();
   await showLoading.end();
-});
-
-onBeforeUnmount(() => {
-  loadMoreObserver?.disconnect();
 });
 
 watch(
@@ -357,8 +340,6 @@ function sortMaterials(data: Array<MaterialInfo>): Array<MaterialInfo> {
 
 function updateMaterialShow(data: Array<MaterialInfo> = getSelectMaterials()): void {
   materialShow.value = sortMaterials(data);
-  triggerRef(materialShow);
-  resetRenderedMaterials();
 }
 
 /**
@@ -456,35 +437,6 @@ function searchMaterial(): void {
   }
   updateMaterialShow(selectData);
   showSnackbar.success(`找到${selectData.length}条符合条件的材料`);
-}
-
-function resetRenderedMaterials(): void {
-  renderedCount.value = Math.min(MATERIAL_RENDER_SIZE, materialShow.value.length);
-  nextTick(() => observeLoadMore());
-}
-
-function loadMoreMaterials(): void {
-  if (!hasMoreMaterials.value) return;
-  renderedCount.value = Math.min(
-    renderedCount.value + MATERIAL_RENDER_SIZE,
-    materialShow.value.length,
-  );
-}
-
-function initLoadMoreObserver(): void {
-  loadMoreObserver = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) loadMoreMaterials();
-    },
-    { rootMargin: "360px" },
-  );
-  observeLoadMore();
-}
-
-function observeLoadMore(): void {
-  if (!loadMoreObserver || !loadMoreRef.value) return;
-  loadMoreObserver.disconnect();
-  loadMoreObserver.observe(loadMoreRef.value);
 }
 
 function handleUpdate(info: MaterialInfo): void {
