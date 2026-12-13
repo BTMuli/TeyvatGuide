@@ -48,11 +48,13 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { getPostVodResolutions, pickPostVodResolution } from "@utils/bbs/postVod.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import TGHttps from "@utils/network/TGHttps.js";
-import { saveBufferFile, saveImgBlob } from "@utils/share/TGShare.js";
+import { saveBufferFile } from "@utils/share/TGShare.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import Artplayer, { type Option } from "artplayer";
 import { storeToRefs } from "pinia";
 import { computed, onMounted, onUnmounted, ref, shallowRef, toRaw, watch } from "vue";
+
+import useImageObjectUrl from "@/hooks/useImageObjectUrl.js";
 
 /** 帖子视频组件数据类型。 @since Beta v0.13.0 */
 type TpVod = {
@@ -76,7 +78,8 @@ const isPreview = usePostPreview();
 
 const { postViewWide } = storeToRefs(appStore);
 
-const coverLocal = ref<string>();
+const imageUrl = useImageObjectUrl();
+const coverLocal = imageUrl.url;
 const coverLink = ref<string>(getCoverLink());
 const vodAspectRatio = ref<number>(DEFAULT_VOD_ASPECT_RATIO);
 const coverBuffer = shallowRef<ArrayBuffer | null>(null);
@@ -104,12 +107,8 @@ onMounted(async () => {
   coverLink.value = getCoverLink();
   const resolution = highestResolution.value;
   if (isPreview || resolution === undefined) return;
-  const cover = await saveImgBlob(coverLink.value);
-  if (!active) {
-    if (cover !== coverLink.value) URL.revokeObjectURL(cover);
-    return;
-  }
-  coverLocal.value = cover;
+  await imageUrl.load(coverLink.value);
+  if (!active) return;
   const option: Option = {
     id: props.data.insert.vod.id,
     container: `#tp-vod-${props.data.insert.vod.id}`,
@@ -214,9 +213,6 @@ onUnmounted(() => {
   active = false;
   container.value?.destroy();
   if (coverBuffer.value) coverBuffer.value = null;
-  if (coverLocal.value && coverLocal.value !== coverLink.value) {
-    URL.revokeObjectURL(coverLocal.value);
-  }
 });
 </script>
 <style lang="css" scoped>
