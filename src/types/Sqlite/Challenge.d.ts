@@ -1,22 +1,30 @@
 /**
  * 幽境危战类型定义文件
- * @since Beta v0.11.3
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.Sqlite.Challenge {
   /**
-   * 幽静危战表数据
-   * @since Beta v0.11.3
-   * @remarks HardChallenge 表
+   * 幽境危战表原始数据
+   * @since Beta v0.14.2
+   * @remarks
+   * HardChallenge 表的原始行，`startTime`/`endTime` 保留数据库中的原字符串或 `null`。
+   * 页面解析与同步校验沿用各自的现有规则，类型本身不保证日期格式或起止组合有效。
    */
   type TableRaw = {
     /** 用户UID */
     uid: string | null;
     /** 数据 ID */
     id: number | null;
-    /** 开始时间 */
+    /**
+     * 期次开始时间；当前 API 按写入设备的本机时间保存 `yyyy-MM-dd HH:mm:ss` 字符串。
+     * 原始行可为 `null`；类型不保证日期格式或起止组合有效。
+     */
     startTime: string | null;
-    /** 结束时间 */
+    /**
+     * 期次结束时间；当前 API 按写入设备的本机时间保存 `yyyy-MM-dd HH:mm:ss` 字符串。
+     * 原始行可为 `null`；类型不保证日期格式或起止组合有效。
+     */
     endTime: string | null;
     /** 挑战名称 */
     name: string | null;
@@ -40,18 +48,20 @@ declare namespace TGApp.Sqlite.Challenge {
   };
 
   /**
-   * 幽境危战数据
-   * @since Beta v0.9.1
-   * @remarks 从 {@link TableRaw} 解析过来的数据
+   * 幽境危战解析数据
+   * @since Beta v0.14.2
+   * @remarks
+   * 从 {@link TableRaw} 解析而来的数据，`startTime`/`endTime` 原样传递。
+   * 保留 `string` 以承载新旧数据，不表示日期格式或起止组合已经通过校验。
    */
   type TableTrans = {
     /** 用户UID */
     uid: string;
     /** 数据 ID */
     id: number;
-    /** 开始时间 */
+    /** 期次开始时间；新写入为本机时间字符串 */
     startTime: string;
-    /** 结束时间 */
+    /** 期次结束时间；新写入为本机时间字符串 */
     endTime: string;
     /** 挑战名称 */
     name: string;

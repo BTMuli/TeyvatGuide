@@ -13,39 +13,56 @@ import { transCharacterData, transFloorData } from "../utils/transAbyssData.js";
 
 /**
  * 直接插入数据
- * @since Beta v0.6.8
+ * @since Beta v0.14.2
  * @param tableData - 数据
- * @returns sql
+ * @returns SQL 语句与参数
  */
-function getRestoreSql(tableData: TGApp.Sqlite.Abyss.TableTrans): string {
+function getRestoreSql(tableData: TGApp.Sqlite.Abyss.TableTrans): TGApp.App.Sqlite.SqlStatement {
   const data = data2Raw(tableData);
   const timeNow = fmtUtil.dateTime(new Date().getTime());
-  return `
+  return {
+    query: `
       INSERT INTO SpiralAbyss (uid, id, startTime, endTime, totalBattleTimes, totalWinTimes,
                                maxFloor, totalStar, isUnlock, revealRank, defeatRank, damageRank,
                                takeDamageRank, normalSkillRank, energySkillRank, floors, updated)
-      VALUES ('${data.uid}', ${data.id}, '${data.startTime}', '${data.endTime}', ${data.totalBattleTimes},
-              ${data.totalWinTimes}, '${data.maxFloor}', ${data.totalStar},
-              ${data.isUnlock}, '${data.revealRank}', '${data.defeatRank}', '${data.damageRank}',
-              '${data.takeDamageRank}', '${data.normalSkillRank}', '${data.energySkillRank}', '${data.floors}',
-              '${timeNow}')
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       ON CONFLICT(uid, id) DO UPDATE
-          SET startTime        = '${data.startTime}',
-              endTime          = '${data.endTime}',
-              totalBattleTimes = ${data.totalBattleTimes},
-              totalWinTimes    = ${data.totalWinTimes},
-              maxFloor         = '${data.maxFloor}',
-              totalStar        = ${data.totalStar},
-              isUnlock         = ${data.isUnlock},
-              revealRank       = '${data.revealRank}',
-              defeatRank       = '${data.defeatRank}',
-              damageRank       = '${data.damageRank}',
-              takeDamageRank   = '${data.takeDamageRank}',
-              normalSkillRank  = '${data.normalSkillRank}',
-              energySkillRank  = '${data.energySkillRank}',
-              floors           = '${data.floors}',
-              updated          = '${timeNow}';
-  `;
+          SET startTime        = $3,
+              endTime          = $4,
+              totalBattleTimes = $5,
+              totalWinTimes    = $6,
+              maxFloor         = $7,
+              totalStar        = $8,
+              isUnlock         = $9,
+              revealRank       = $10,
+              defeatRank       = $11,
+              damageRank       = $12,
+              takeDamageRank   = $13,
+              normalSkillRank  = $14,
+              energySkillRank  = $15,
+              floors           = $16,
+              updated          = $17;
+  `,
+    values: [
+      data.uid,
+      data.id,
+      data.startTime,
+      data.endTime,
+      data.totalBattleTimes,
+      data.totalWinTimes,
+      data.maxFloor,
+      data.totalStar,
+      data.isUnlock,
+      data.revealRank,
+      data.defeatRank,
+      data.damageRank,
+      data.takeDamageRank,
+      data.normalSkillRank,
+      data.energySkillRank,
+      data.floors,
+      timeNow,
+    ],
+  };
 }
 
 /**
@@ -234,7 +251,7 @@ async function backupAbyss(dir: string): Promise<void> {
 
 /**
  * 恢复深渊数据
- * @since Beta v0.12.0
+ * @since Beta v0.14.2
  * @param dir - 备份文件目录
  * @returns 是否恢复成功
  */
@@ -247,7 +264,8 @@ async function restoreAbyss(dir: string): Promise<boolean> {
     );
     const db = await TGSqlite.getDB();
     for (const abyss of data) {
-      await db.execute(getRestoreSql(abyss));
+      const statement = getRestoreSql(abyss);
+      await db.execute(statement.query, statement.values);
     }
     return true;
   } catch (e) {

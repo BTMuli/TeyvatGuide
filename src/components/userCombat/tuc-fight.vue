@@ -22,21 +22,33 @@
 import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
 import { getWikiBrief } from "@utils/game/wikiBrief.js";
 
+import { AppCharacterData } from "@/data/index.js";
+
+/**
+ * 剧诗战斗摘要参数，保留历史缺失状态。
+ * @since Beta v0.14.2
+ */
 type TucFightProps = {
   label: string;
-  data: TGApp.Game.Combat.AvatarMini | Array<TGApp.Game.Combat.AvatarMini> | null;
+  data: TGApp.Sqlite.Combat.FightAvatar | Array<TGApp.Sqlite.Combat.FightAvatar> | null | undefined;
 };
 
 const props = defineProps<TucFightProps>();
 
-function getBox(role: TGApp.Game.Combat.AvatarMini): TItemBoxData {
+function getBackground(item: TGApp.Sqlite.Combat.FightAvatar): string {
+  const rarity =
+    item.rarity ?? AppCharacterData.find((character) => character.id === item.avatar_id)?.star;
+  return `/icon/bg/${rarity ?? 0}-BGC.webp`;
+}
+
+function getBox(role: TGApp.Sqlite.Combat.FightAvatar): TItemBoxData {
   return {
-    bg: `/icon/bg/${role.rarity}-BGC.webp`,
+    bg: getBackground(role),
     clickable: false,
     display: "inner",
     height: "60px",
     icon: `/WIKI/character/${role.avatar_id}.webp`,
-    innerText: role.value,
+    innerText: String(role.value),
     innerHeight: 20,
     innerBlur: "5px",
     lt: "",
@@ -45,10 +57,10 @@ function getBox(role: TGApp.Game.Combat.AvatarMini): TItemBoxData {
   };
 }
 
-function getBox2(item: TGApp.Game.Combat.AvatarMini): TItemBoxData {
+function getBox2(item: TGApp.Sqlite.Combat.FightAvatar): TItemBoxData {
   let findI = getWikiBrief(item.avatar_id);
   return {
-    bg: `/icon/bg/${item.rarity}-BGC.webp`,
+    bg: getBackground(item),
     clickable: false,
     display: "inner",
     height: "60px",

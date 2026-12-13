@@ -23,6 +23,12 @@
       </template>
     </TcConfigItem>
     <TcConfigItem
+      subtitle="通过 WebDAV 上传或拉取祈愿与高难记录"
+      title="跨设备同步"
+      icon="mdi-cloud-sync-outline"
+      @activate="showSync = true"
+    />
+    <TcConfigItem
       subtitle="更新数据库到最新版本"
       title="数据更新"
       icon="mdi-database-arrow-up"
@@ -103,6 +109,7 @@
   <TcoDeviceInfo v-model="showDeviceEditor" />
   <TcoHutaoImport v-model="showHutaoImport" />
   <TcoCacheSetting v-model="showCacheSettings" @cache-size-changed="cacheSize = $event" />
+  <TcoWebdavSync v-model="showSync" />
 </template>
 <script lang="ts" setup>
 import showDialog from "@comp/func/dialog.js";
@@ -131,6 +138,7 @@ import TcConfigSwitch from "./tc-config-switch.vue";
 import TcoCacheSetting from "./tco-cache-setting.vue";
 import TcoDeviceInfo from "./tco-device-info.vue";
 import TcoHutaoImport from "./tco-hutao-import.vue";
+import TcoWebdavSync from "./tco-webdav-sync.vue";
 
 const appStore = useAppStore();
 const { deviceInfo, userDir, buildTime, autoUpdateDatabase, cacheCleanupThresholdMib } =
@@ -153,6 +161,7 @@ const displayedDeviceFp = computed<string>(() =>
 const showDeviceEditor = ref<boolean>(false);
 const showHutaoImport = ref<boolean>(false);
 const showCacheSettings = ref<boolean>(false);
+const showSync = ref<boolean>(false);
 
 function getDisplayedDeviceValue(value: string): string {
   return deviceInfoVisible.value ? value : maskDeviceValue(value);
