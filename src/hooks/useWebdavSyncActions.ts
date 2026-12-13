@@ -402,28 +402,34 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
   }
 
   /**
-   * 最新拉取只验证当前快照。来源变化时保留拉取结果，刷新目录后再允许上传。
+   * 最新快照变化后清除旧上传条件，仍允许重新拉取，刷新目录后再允许上传。
    * @since Beta v0.14.2
-   * @param source - 本次拉取实际使用的快照
+   * @param source - 本次拉取的来源；采用时发现最新快照已变更但未知新来源时为 null
    */
-  function applyLatestPull(source: TGApp.App.RecordSync.ImportStats["source"]): void {
-    reconcileSnapshotResult(source);
+  function updateLatestSnapshot(source: TGApp.App.RecordSync.ImportStats["source"] | null): void {
     const scan = directoryScan.value;
-    if (!scan || (scan.snapshotId === source.snapshotId && scan.snapshotSha256 === source.sha256))
+    if (source) reconcileSnapshotResult(source);
+    if (
+      !scan ||
+      (source && scan.snapshotId === source.snapshotId && scan.snapshotSha256 === source.sha256)
+    )
       return;
     historySummaryCache.value = {};
     historyPage.value = 1;
     directoryScan.value = {
-      kind: "ready",
-      snapshotId: source.snapshotId,
-      snapshotSha256: source.sha256,
+      kind: source ? "ready" : "unverified",
+      snapshotId: source?.snapshotId ?? null,
+      snapshotSha256: source?.sha256 ?? null,
       historyVerified: false,
       historyListed: false,
-      historyIds: [source.snapshotId, ...scan.historyIds.filter((id) => id !== source.snapshotId)],
+      historyIds: source
+        ? [source.snapshotId, ...scan.historyIds.filter((id) => id !== source.snapshotId)]
+        : [],
       publishExpectation: null,
       canPull: true,
-      message: "已拉取新的当前快照，请刷新目录后再上传。",
+      message: source ? "已拉取新的当前快照，请刷新目录后再上传。" : "请刷新目录后再上传。",
     };
+    if (!source) reconcileSnapshotResult(directoryScan.value);
   }
 
   /**
@@ -736,6 +742,9 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         return;
       }
       resetPullResult();
+      if (code === "SYNC_SNAPSHOT_CHANGED" && pullSource.value === "latest") {
+        updateLatestSnapshot(null);
+      }
       pullError.value =
         code === "SYNC_CONFLICT_STALE" ||
         code === "SYNC_SNAPSHOT_CHANGED" ||
@@ -850,7 +859,7 @@ export function createWebdavSyncActions(state: WebdavSyncState) {
         );
         if (isCurrent()) {
           pullStats.value = stats;
-          if (source === "latest") applyLatestPull(stats.source);
+          if (source === "latest") updateLatestSnapshot(stats.source);
           setView("result");
         }
       }
