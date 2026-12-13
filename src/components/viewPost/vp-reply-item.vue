@@ -236,10 +236,11 @@ import TMiImg from "@comp/app/t-mi-img.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import { useReplyInteraction } from "@hooks/useReplyInteraction.js";
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import postReq from "@req/postReq.js";
 import useUserStore from "@store/user.js";
 import { event, path } from "@tauri-apps/api";
-import { emit, type Event, type UnlistenFn } from "@tauri-apps/api/event";
+import { emit, type Event } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { getLTokenCookie } from "@utils/account/accountCookie.js";
@@ -306,8 +307,7 @@ type WriteSnapshot = TGApp.BBS.Reply.AccountSnapshot & {
 const props = defineProps<TprReplyProps>();
 const emits = defineEmits<TprReplyEmits>();
 const replyLabel = `reply_${props.modelValue.reply.post_id}_${props.modelValue.reply.floor_id}_${props.modelValue.reply.reply_id}`;
-let subListener: UnlistenFn | null = null;
-let closeSubListener: UnlistenFn | null = null;
+const track = useTauriListeners();
 let subLoadGeneration = 0;
 let actionContextVersion = 0;
 let mounted = false;
@@ -439,31 +439,16 @@ function resetSubState(): void {
 onMounted(async () => {
   mounted = true;
   if (props.mode === "main" && !props.preview) {
-    const [nextSubListener, nextCloseSubListener] = await Promise.all([
-      listenSub(),
-      listenCloseSub(),
+    await Promise.all([
+      track(event.listen<string>("openReplySub", handleOpenReplySub)),
+      track(event.listen<void>("closeReplySub", handleCloseReplySub)),
     ]);
-    if (!mounted) {
-      nextSubListener();
-      nextCloseSubListener();
-      return;
-    }
-    subListener = nextSubListener;
-    closeSubListener = nextCloseSubListener;
   }
 });
 onUnmounted(() => {
   mounted = false;
   actionContextVersion += 1;
   subLoadGeneration += 1;
-  if (subListener !== null) {
-    subListener();
-    subListener = null;
-  }
-  if (closeSubListener !== null) {
-    closeSubListener();
-    closeSubListener = null;
-  }
 });
 
 watch(
@@ -498,17 +483,12 @@ watch(
   },
 );
 
-async function listenSub(): Promise<UnlistenFn> {
-  return await event.listen<string>("openReplySub", async (e: Event<string>) => {
-    if (e.payload !== props.modelValue.reply.reply_id) if (showSub.value) showSub.value = false;
-  });
+function handleOpenReplySub(e: Event<string>): void {
+  if (e.payload !== props.modelValue.reply.reply_id) showSub.value = false;
 }
 
-async function listenCloseSub(): Promise<UnlistenFn> {
-  return await event.listen<void>("closeReplySub", async () => {
-    if (interactionBusy.value) return;
-    if (showSub.value) showSub.value = false;
-  });
+function handleCloseReplySub(): void {
+  if (!interactionBusy.value) showSub.value = false;
 }
 
 function handleSubScroll(e: globalThis.Event): void {

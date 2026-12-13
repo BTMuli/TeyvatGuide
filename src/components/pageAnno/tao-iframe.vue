@@ -10,11 +10,12 @@
 <script lang="ts" setup>
 import TOverlay from "@comp/app/t-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import takumiReq from "@req/takumiReq.js";
 import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { event } from "@tauri-apps/api";
-import type { Event, UnlistenFn } from "@tauri-apps/api/event";
+import type { Event } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseLink, parsePost } from "@utils/app/linkParser.js";
 import { createPost } from "@utils/app/TGWindow.js";
@@ -31,20 +32,18 @@ const authkey = ref<string>("");
 const link = ref<string>("");
 const closeArmed = ref<boolean>(false);
 const annoIframe = useTemplateRef<HTMLIFrameElement>("annoIframe");
-let uniwebviewListener: UnlistenFn | null = null;
+const track = useTauriListeners();
+let disposed = false;
 
 onMounted(async () => {
   window.addEventListener("blur", handleWindowBlur);
-  uniwebviewListener = await event.listen<string>("uniwebview_scheme", handleUniwebviewScheme);
-  await refreshUrl();
+  await track(event.listen<string>("uniwebview_scheme", handleUniwebviewScheme));
+  if (!disposed) await refreshUrl();
 });
 
 onUnmounted(() => {
+  disposed = true;
   window.removeEventListener("blur", handleWindowBlur);
-  if (uniwebviewListener !== null) {
-    uniwebviewListener();
-    uniwebviewListener = null;
-  }
 });
 
 watch(
@@ -139,13 +138,13 @@ async function handleUniwebviewScheme(e: Event<string>): Promise<void> {
       await delay(0);
       armCloseIfIframeFocused();
     }
-    if (uniwebviewListener === null) return;
+    if (disposed) return;
     if (visible.value !== true || closeArmed.value !== true) {
       await TGLogger.Info(`[TaoIframe] 忽略公告自动关闭：${url}`);
       return;
     }
     await TGLogger.Info(`[TaoIframe] 关闭游戏内公告：${url}`);
-    visible.value = false;
+    if (!disposed) visible.value = false;
     return;
   }
   if (isUniwebviewOpen(url)) {

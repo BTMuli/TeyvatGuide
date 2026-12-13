@@ -138,11 +138,12 @@ import TuaAchiList from "@comp/userAchi/tua-achi-list.vue";
 import TuaOverview from "@comp/userAchi/tua-overview.vue";
 import TuaRecentMenu from "@comp/userAchi/tua-recent-menu.vue";
 import TuaSeries from "@comp/userAchi/tua-series.vue";
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import TSUserAchi from "@Sqlm/userAchi.js";
 import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { path } from "@tauri-apps/api";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import {
@@ -161,7 +162,7 @@ import {
 import { tryCallYae } from "@utils/game/TGGame.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { AppAchiData } from "@/data/index.js";
@@ -181,8 +182,8 @@ const route = useRoute();
 const router = useRouter();
 const { isLogin } = storeToRefs(useAppStore());
 const { account } = storeToRefs(useUserStore());
+const track = useTauriListeners();
 
-let achiListener: UnlistenFn | null = null;
 let overviewRequestId = 0;
 let recentRequestId = 0;
 let achievementRequestId = 0;
@@ -237,16 +238,11 @@ onMounted(async () => {
   if (route.query.app && typeof route.query.app === "string") {
     await handleImportOuter(route.query.app);
   }
-  achiListener = await listen<void>("updateAchi", async () => {
-    await Promise.all([refreshOverview(), refreshRecent()]);
-  });
-});
-
-onUnmounted(async () => {
-  if (achiListener !== null) {
-    achiListener();
-    achiListener = null;
-  }
+  await track(
+    listen<void>("updateAchi", async () => {
+      await Promise.all([refreshOverview(), refreshRecent()]);
+    }),
+  );
 });
 
 watch(

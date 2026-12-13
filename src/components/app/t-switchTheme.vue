@@ -8,35 +8,30 @@
   </div>
 </template>
 <script lang="ts" setup>
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import useAppStore from "@store/app.js";
 import { event } from "@tauri-apps/api";
-import type { Event, UnlistenFn } from "@tauri-apps/api/event";
+import type { Event } from "@tauri-apps/api/event";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, onUnmounted } from "vue";
+import { computed, onMounted } from "vue";
 
 const appStore = useAppStore();
 const { theme } = storeToRefs(appStore);
 const isDefault = computed<boolean>(() => theme.value === "default");
-
-let themeListener: UnlistenFn | null = null;
+const track = useTauriListeners();
 
 onMounted(async () => {
-  themeListener = await event.listen<string>("readTheme", (e: Event<string>) => {
-    theme.value = e.payload === "default" ? "default" : "dark";
-  });
+  await track(
+    event.listen<string>("readTheme", (e: Event<string>) => {
+      theme.value = e.payload === "default" ? "default" : "dark";
+    }),
+  );
 });
 
 async function switchTheme(): Promise<void> {
   appStore.changeTheme();
   await event.emit("readTheme", theme.value);
 }
-
-onUnmounted(() => {
-  if (themeListener !== null) {
-    themeListener();
-    themeListener = null;
-  }
-});
 </script>
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;

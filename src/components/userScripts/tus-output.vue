@@ -12,32 +12,28 @@
   </div>
 </template>
 <script lang="ts" setup>
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import { event } from "@tauri-apps/api";
-import type { Event, UnlistenFn } from "@tauri-apps/api/event";
-import { nextTick, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import type { Event } from "@tauri-apps/api/event";
+import { nextTick, onMounted, ref, useTemplateRef } from "vue";
 
-let logListener: UnlistenFn | null = null;
 const logs = ref<Array<string>>([]);
 const logEl = useTemplateRef<HTMLDivElement>("logRef");
+const track = useTauriListeners();
 
 onMounted(async () => {
-  logListener = await event.listen<string>("userScriptLog", async (e: Event<string>) => {
-    logs.value.push(e.payload);
-    await nextTick();
-    logEl.value?.scrollTo({ top: logEl.value.scrollHeight, behavior: "smooth" });
-  });
+  await track(
+    event.listen<string>("userScriptLog", async (e: Event<string>) => {
+      logs.value.push(e.payload);
+      await nextTick();
+      logEl.value?.scrollTo({ top: logEl.value.scrollHeight, behavior: "smooth" });
+    }),
+  );
 });
 
 function clearLog(): void {
   logs.value = [];
 }
-
-onUnmounted(() => {
-  if (logListener !== null) {
-    logListener();
-    logListener = null;
-  }
-});
 </script>
 <style lang="scss" scoped>
 .tuso-box {

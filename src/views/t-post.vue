@@ -204,6 +204,7 @@ import VpOverlayCollection from "@comp/viewPost/vp-overlay-collection.vue";
 import VpOverlayUser from "@comp/viewPost/vp-overlay-user.vue";
 import VpPostActions from "@comp/viewPost/vp-post-actions.vue";
 import bbsEnum from "@enum/bbs.js";
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import communityReq from "@req/communityReq.js";
 import miscReq from "@req/miscReq.js";
 import postReq from "@req/postReq.js";
@@ -211,7 +212,7 @@ import useAppStore from "@store/app.js";
 import useBBSStore from "@store/bbs.js";
 import useUserStore from "@store/user.js";
 import { app, webviewWindow } from "@tauri-apps/api";
-import { emit, type Event, listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emit, type Event, listen } from "@tauri-apps/api/event";
 import { getLTokenCookie } from "@utils/account/accountCookie.js";
 import { parseLink, parsePost } from "@utils/app/linkParser.js";
 import TGClient from "@utils/app/TGClient.js";
@@ -244,12 +245,10 @@ const shareTitle = computed<string>(() =>
   postViewWide.value ? `Post_${postId}` : `Post_Thin_${postId}`,
 );
 const isMiyousheCollect = computed<boolean>(() => !incognito.value && cookie.value !== undefined);
+const track = useTauriListeners();
 
 // eslint-disable-next-line no-undef
 let shareTimer: NodeJS.Timeout | null = null;
-let incognitoListener: UnlistenFn | null = null;
-let hideUidListener: UnlistenFn | null = null;
-let userListener: UnlistenFn | null = null;
 
 function getGameIcon(gameId: number): string {
   const find = gameList.value.find((item) => item.id === gameId);
@@ -258,15 +257,19 @@ function getGameIcon(gameId: number): string {
 }
 
 onBeforeMount(async () => {
-  incognitoListener = await listen<void>("switchIncognito", () => window.location.reload());
-  hideUidListener = await listen<boolean>("switchHideUid", (e: Event<boolean>) => {
-    appStore.setHideUid(e.payload);
-  });
-  userListener = await listen<string>("userMention", (e: Event<string>) => {
-    if (e.payload !== curUid.value) curUid.value = e.payload;
-    if (showCollection.value) showCollection.value = false;
-    showUser.value = true;
-  });
+  await track(listen<void>("switchIncognito", () => window.location.reload()));
+  await track(
+    listen<boolean>("switchHideUid", (e: Event<boolean>) => {
+      appStore.setHideUid(e.payload);
+    }),
+  );
+  await track(
+    listen<string>("userMention", (e: Event<string>) => {
+      if (e.payload !== curUid.value) curUid.value = e.payload;
+      if (showCollection.value) showCollection.value = false;
+      showUser.value = true;
+    }),
+  );
 });
 
 onMounted(async () => {
@@ -340,18 +343,6 @@ onUnmounted(() => {
   if (shareTimer !== null) {
     clearInterval(shareTimer);
     shareTimer = null;
-  }
-  if (incognitoListener !== null) {
-    incognitoListener();
-    incognitoListener = null;
-  }
-  if (hideUidListener !== null) {
-    hideUidListener();
-    hideUidListener = null;
-  }
-  if (userListener !== null) {
-    userListener();
-    userListener = null;
   }
 });
 

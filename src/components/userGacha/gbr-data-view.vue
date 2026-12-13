@@ -100,18 +100,9 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { UnlistenFn } from "@tauri-apps/api/event";
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  computed,
-  nextTick,
-  onMounted,
-  onUnmounted,
-  ref,
-  shallowRef,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import GbrDataLine, { type GbrDataLineProps } from "./gbr-data-line.vue";
 
@@ -125,7 +116,7 @@ const props = defineProps<GachaDataViewProps>();
 const isNormalPool = computed<boolean>(() => props.dataType === "normal");
 
 // 尺寸变化监听
-let resizeListener: UnlistenFn | null = null;
+const track = useTauriListeners();
 const headerEl = useTemplateRef<HTMLElement>("headerRef");
 
 // Dynamic heights
@@ -173,16 +164,7 @@ onMounted(async () => {
   loading.value = false;
   await nextTick();
   calculateHeights();
-  resizeListener = await getCurrentWindow().onResized(async () => {
-    await nextTick();
-    calculateHeights();
-  });
-});
-onUnmounted(() => {
-  if (resizeListener) {
-    resizeListener();
-    resizeListener = null;
-  }
+  await track(getCurrentWindow().onResized(() => nextTick(calculateHeights)));
 });
 
 watch(

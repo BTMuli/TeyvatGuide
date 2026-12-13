@@ -57,9 +57,10 @@
   </div>
 </template>
 <script lang="ts" setup>
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import TSUserAchi from "@Sqlm/userAchi.js";
-import { type Event, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { computed, onMounted, onUnmounted, shallowRef, watch } from "vue";
+import { type Event, listen } from "@tauri-apps/api/event";
+import { computed, onMounted, shallowRef, watch } from "vue";
 
 import { AppNameCardsData } from "@/data/index.js";
 
@@ -89,9 +90,9 @@ type TuaSeriesEmits = {
   "switch-hidden-filter": [];
 };
 
-let achiListener: UnlistenFn | null = null;
 const props = defineProps<TuaSeriesProps>();
 const emits = defineEmits<TuaSeriesEmits>();
+const track = useTauriListeners();
 
 const overview = shallowRef<TGApp.App.Achievement.Overview>({ fin: 0, total: 0 });
 const progress = computed<number>(() => {
@@ -121,7 +122,11 @@ const hiddenFilterTitle = computed<string>(() => {
 
 onMounted(async () => {
   await refreshOverview();
-  achiListener = await listenAchi();
+  await track(
+    listen<number>("updateAchi", async (e: Event<number>) => {
+      if (e.payload === props.series.id) await refreshOverview();
+    }),
+  );
 });
 
 watch(
@@ -132,19 +137,6 @@ watch(
 async function refreshOverview(): Promise<void> {
   overview.value = await TSUserAchi.getOverview(props.uid, props.series.id);
 }
-
-async function listenAchi(): Promise<UnlistenFn> {
-  return await listen<number>("updateAchi", async (e: Event<number>) => {
-    if (e.payload === props.series.id) await refreshOverview();
-  });
-}
-
-onUnmounted(async () => {
-  if (achiListener !== null) {
-    achiListener();
-    achiListener = null;
-  }
-});
 
 function selectSeries(): void {
   emits("selected", props.series.id);

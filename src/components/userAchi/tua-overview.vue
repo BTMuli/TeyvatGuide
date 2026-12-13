@@ -132,9 +132,10 @@
 <script lang="ts" setup>
 import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import TSUserAchi from "@Sqlm/userAchi.js";
 import { getVersion } from "@tauri-apps/api/app";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import { maskUid, maskUidName } from "@utils/display/TGUid.js";
 import TGShare from "@utils/share/TGShare.js";
@@ -166,7 +167,7 @@ const capturedDate = ref<string>("");
 const gameVersion = AppAchiData.gameVersion;
 let requestId = 0;
 let disposed = false;
-let unlisten: UnlistenFn | undefined;
+const track = useTauriListeners();
 
 const series = computed<Array<SeriesOverview>>(() => {
   const completed = new Set(
@@ -268,13 +269,10 @@ async function share(): Promise<void> {
 watch(() => uid, refresh, { immediate: true });
 onMounted(async () => {
   appVersion.value = await getVersion();
-  const stop = await listen("updateAchi", refresh);
-  if (disposed) stop();
-  else unlisten = stop;
+  await track(listen("updateAchi", refresh));
 });
 onUnmounted(() => {
   disposed = true;
-  unlisten?.();
 });
 </script>
 

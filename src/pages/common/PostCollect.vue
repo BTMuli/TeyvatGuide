@@ -138,21 +138,21 @@ import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import ToCollectPost from "@comp/pageCollect/to-collectPost.vue";
 import VpOverlayUser from "@comp/viewPost/vp-overlay-user.vue";
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import postReq from "@req/postReq.js";
 import TSUserCollection from "@Sqlm/userCollect.js";
 import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { event } from "@tauri-apps/api";
-import type { UnlistenFn } from "@tauri-apps/api/event";
 import { maskUid } from "@utils/display/TGUid.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 
 const { cookie, briefInfo } = storeToRefs(useUserStore());
 const { postGridMode } = storeToRefs(useAppStore());
-let collectListener: UnlistenFn | null = null;
+const track = useTauriListeners();
 
 const curSelect = ref<string>("未分类");
 const page = ref<number>(1);
@@ -174,14 +174,8 @@ const curPosts = computed<Array<TGApp.BBS.Post.FullData>>(() =>
 );
 
 onMounted(async () => {
-  collectListener = await event.listen<void>("refreshCollect", load);
+  await track(event.listen<void>("refreshCollect", load));
   await load();
-});
-onUnmounted(() => {
-  if (collectListener !== null) {
-    collectListener();
-    collectListener = null;
-  }
 });
 
 function handleSelected(v: string): void {
