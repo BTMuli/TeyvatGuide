@@ -25,6 +25,8 @@ import showDialog from "@comp/func/dialog.js";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import gameEnum from "@enum/game.js";
+import { useTauriListeners } from "@hooks/useTauriListeners.js";
+import { useWindowResize } from "@hooks/useWindowResize.js";
 import type { FeedbackInternalOptions } from "@sentry/core";
 import { commands } from "@skipperndt/plugin-machine-uid";
 import TGSqlite from "@Sql/index.js";
@@ -32,11 +34,10 @@ import TSUserAccount from "@Sqlm/userAccount.js";
 import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { app, core, event, webviewWindow } from "@tauri-apps/api";
-import type { Event, UnlistenFn } from "@tauri-apps/api/event";
+import type { Event } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type CliMatches, getMatches } from "@tauri-apps/plugin-cli";
 import { compareAppVersions } from "@utils/app/TGChangelog.js";
-import { resizeWindow, setWindowPos } from "@utils/app/TGWindow.js";
 import { maskUid } from "@utils/display/TGUid.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import {
@@ -45,7 +46,7 @@ import {
   reportSentryUser,
 } from "@utils/system/TGSentry.js";
 import { storeToRefs } from "pinia";
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useTheme } from "vuetify";
 
@@ -73,6 +74,8 @@ const userStore = useUserStore();
 const { uid, briefInfo, account, cookie } = storeToRefs(userStore);
 
 const isMain = ref<boolean>(false);
+const track = useTauriListeners();
+const windowResize = useWindowResize(isMain, needResize);
 
 /**
  * 托盘复用的米游社页面入口。
@@ -93,14 +96,6 @@ watch(
   { immediate: true },
 );
 
-let themeListener: UnlistenFn | null = null;
-let dpListener: UnlistenFn | null = null;
-let resizeListener: UnlistenFn | null = null;
-let yaeListener: UnlistenFn | null = null;
-let closeListener: UnlistenFn | null = null;
-let trayLaunchListener: UnlistenFn | null = null;
-let trayClientListener: UnlistenFn | null = null;
-let textScaleListener: UnlistenFn | null = null;
 let yaeFlag: Array<string> = [];
 
 watch([isMain, isLogin, cookie], async ([main, loggedIn, currentCookie]) => {
@@ -126,69 +121,22 @@ onMounted(async () => {
     await core.invoke("game_http_proxy_configure", { useSystemProxy: useProxy.value });
     const title = "Teyvat Guide v" + (await app.getVersion()) + " Beta";
     await win.setTitle(title);
-    await listenOnInit();
-    dpListener = await event.listen<string>("active_deep_link", handleDpListen);
-    yaeListener = await event.listen<TGApp.Plugins.Yae.RsEvent>("yae_read", handleYaeListen);
-    closeListener = await event.listen("main-window-close-requested", handleWindowClose);
-    trayLaunchListener = await event.listen("tray://launch-game", handleTrayLaunch);
-    trayClientListener = await event.listen<TrayClientAction>(
-      "tray://open-client",
-      handleTrayClient,
-    );
+    console.info("[App][listenOnInit] 监听初始化事件！");
+    await track(event.listen<void>("initApp", handleAppInit));
+    await track(event.listen<string>("active_deep_link", handleDpListen));
+    await track(event.listen<TGApp.Plugins.Yae.RsEvent>("yae_read", handleYaeListen));
+    await track(event.listen("main-window-close-requested", handleWindowClose));
+    await track(event.listen("tray://launch-game", handleTrayLaunch));
+    await track(event.listen<TrayClientAction>("tray://open-client", handleTrayClient));
     await nextTick();
     await core.invoke("init_app", { cacheCleanupThresholdMib: cacheCleanupThresholdMib.value });
   }
-  if (needResize.value !== "false") await resizeWindow();
+  await windowResize.prepare();
   document.documentElement.className = theme.value;
-  themeListener = await event.listen<string>("readTheme", handleThemeListen);
-  resizeListener = await event.listen<string>("needResize", handleResizeListen);
-  textScaleListener = await event.listen<void>("text_scale_change", resizeWindow);
-  const isShow = await win.isVisible();
-  if (!isShow) {
-    if (needResize.value === "false") {
-      await setWindowPos();
-    } else {
-      await win.center();
-    }
-    await win.show();
-  }
+  await track(event.listen<string>("readTheme", handleThemeListen));
+  await windowResize.showAndWatch(win);
   if (showFeedback.value) {
     void addSentryFeedbackIntegration(getSentryFeedbackOptions());
-  }
-});
-
-onUnmounted(() => {
-  if (dpListener !== null) {
-    dpListener();
-    dpListener = null;
-  }
-  if (yaeListener !== null) {
-    yaeListener();
-    yaeListener = null;
-  }
-  if (themeListener !== null) {
-    themeListener();
-    themeListener = null;
-  }
-  if (resizeListener !== null) {
-    resizeListener();
-    resizeListener = null;
-  }
-  if (closeListener !== null) {
-    closeListener();
-    closeListener = null;
-  }
-  if (trayLaunchListener !== null) {
-    trayLaunchListener();
-    trayLaunchListener = null;
-  }
-  if (trayClientListener !== null) {
-    trayClientListener();
-    trayClientListener = null;
-  }
-  if (textScaleListener !== null) {
-    textScaleListener();
-    textScaleListener = null;
   }
 });
 
@@ -492,44 +440,30 @@ function handleThemeListen(event: Event<string>): void {
 }
 
 /**
- * 窗口适配监听处理
- * @param {Event<string>} event 事件
- * @returns {Promise<void>}
+ * 收到主窗口初始化事件后检查本地数据、账户和启动参数。
+ * @since Beta v0.14.2
  */
-async function handleResizeListen(event: Event<string>): Promise<void> {
-  if (event.payload !== "false") {
-    await resizeWindow();
-    await getCurrentWindow().center();
-  } else {
-    await setWindowPos();
+async function handleAppInit(): Promise<void> {
+  void setSentryUser();
+  await captureDatabaseAppVersion();
+  await checkAppLoad();
+  const { migrateLegacyGameInstallation } = await import("@utils/game/TGGame.js");
+  await migrateLegacyGameInstallation(gameDir.value);
+  await checkDeviceFp();
+  try {
+    await checkUserLoad();
+  } catch (error) {
+    const message = error instanceof Error ? `${error.name}: ${error.message}` : `${error}`;
+    await TGLogger.Error(`[App][listenOnInit] ${message}`);
   }
-}
-
-// 启动后只执行一次的监听
-async function listenOnInit(): Promise<void> {
-  console.info("[App][listenOnInit] 监听初始化事件！");
-  await event.listen<void>("initApp", async () => {
-    void setSentryUser();
-    await captureDatabaseAppVersion();
-    await checkAppLoad();
-    const { migrateLegacyGameInstallation } = await import("@utils/game/TGGame.js");
-    await migrateLegacyGameInstallation(gameDir.value);
-    await checkDeviceFp();
-    try {
-      await checkUserLoad();
-    } catch (error) {
-      const message = error instanceof Error ? `${error.name}: ${error.message}` : `${error}`;
-      await TGLogger.Error(`[App][listenOnInit] ${message}`);
-    }
-    await checkUpdate();
-    try {
-      await handleCommands(await getMatches());
-    } catch (e) {
-      console.error("获取启动参数异常");
-      console.error(e);
-    }
-    void showChangelogIfNeeded();
-  });
+  await checkUpdate();
+  try {
+    await handleCommands(await getMatches());
+  } catch (e) {
+    console.error("获取启动参数异常");
+    console.error(e);
+  }
+  void showChangelogIfNeeded();
 }
 
 async function captureDatabaseAppVersion(): Promise<void> {
