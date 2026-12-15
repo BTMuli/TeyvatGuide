@@ -221,6 +221,23 @@
     "source": { "index": 8, "area": "至冬", "name": "默想" }
   },
   {
+    "id": 10000149,
+    "contentId": 510526,
+    "dropDays": [1, 4, 7],
+    "name": "安娜丝塔夏",
+    "itemType": "character",
+    "star": 5,
+    "weapon": "弓",
+    "element": "冰",
+    "release": "2026-12-15 00:00:00",
+    "materials": [
+      { "id": 104365, "name": "「慈爱」的教导", "star": 2 },
+      { "id": 104366, "name": "「慈爱」的指引", "star": 3 },
+      { "id": 104367, "name": "「慈爱」的哲学", "star": 4 }
+    ],
+    "source": { "index": 8, "area": "至冬", "name": "默想" }
+  },
+  {
     "id": 10000038,
     "contentId": 1360,
     "dropDays": [3, 6, 7],
@@ -1018,6 +1035,23 @@
       { "id": 104367, "name": "「慈爱」的哲学", "star": 4 }
     ],
     "source": { "index": 8, "area": "至冬", "name": "默想" }
+  },
+  {
+    "id": 10000147,
+    "contentId": 510525,
+    "dropDays": [3, 6, 7],
+    "name": "达妮卡",
+    "itemType": "character",
+    "star": 5,
+    "weapon": "双手剑",
+    "element": "雷",
+    "release": "2026-12-15 00:00:00",
+    "materials": [
+      { "id": 104371, "name": "「荣光」的教导", "star": 2 },
+      { "id": 104372, "name": "「荣光」的指引", "star": 3 },
+      { "id": 104373, "name": "「荣光」的哲学", "star": 4 }
+    ],
+    "source": { "index": 8, "area": "至冬", "name": "共观" }
   },
   {
     "id": 10000003,
@@ -2538,6 +2572,22 @@
     "source": { "index": 7, "area": "挪德卡莱", "name": "祭月" }
   },
   {
+    "id": 12517,
+    "contentId": 510715,
+    "dropDays": [1, 4, 7],
+    "name": "春潮",
+    "itemType": "weapon",
+    "star": 5,
+    "weapon": "双手剑",
+    "materials": [
+      { "id": 114085, "name": "苍星军势的始动", "star": 2 },
+      { "id": 114086, "name": "苍星军势的集结", "star": 3 },
+      { "id": 114087, "name": "苍星军势的鸣令", "star": 4 },
+      { "id": 114088, "name": "苍星军势的征服", "star": 5 }
+    ],
+    "source": { "index": 8, "area": "至冬", "name": "铸铁" }
+  },
+  {
     "id": 15501,
     "contentId": 323,
     "dropDays": [2, 5, 7],
@@ -2728,6 +2778,22 @@
       { "id": 114080, "name": "长夜燧火的烈辉", "star": 5 }
     ],
     "source": { "index": 7, "area": "挪德卡莱", "name": "祷颂" }
+  },
+  {
+    "id": 15517,
+    "contentId": 510714,
+    "dropDays": [3, 6, 7],
+    "name": "银昼",
+    "itemType": "weapon",
+    "star": 5,
+    "weapon": "弓",
+    "materials": [
+      { "id": 114093, "name": "凛雪帝皇的复生", "star": 2 },
+      { "id": 114094, "name": "凛雪帝皇的庆仪", "star": 3 },
+      { "id": 114095, "name": "凛雪帝皇的悲恤", "star": 4 },
+      { "id": 114096, "name": "凛雪帝皇的辞决", "star": 5 }
+    ],
+    "source": { "index": 8, "area": "至冬", "name": "断钢" }
   },
   {
     "id": 14501,
@@ -4184,6 +4250,22 @@
       { "id": 114068, "name": "谵妄圣主的神面", "star": 5 }
     ],
     "source": { "index": 6, "area": "纳塔", "name": "究观" }
+  },
+  {
+    "id": 12438,
+    "contentId": 0,
+    "dropDays": [1, 4, 7],
+    "name": "炎烈狮牙",
+    "itemType": "weapon",
+    "star": 4,
+    "weapon": "双手剑",
+    "materials": [
+      { "id": 114061, "name": "贡祭炽心的惶恐", "star": 2 },
+      { "id": 114062, "name": "贡祭炽心的踌躇", "star": 3 },
+      { "id": 114063, "name": "贡祭炽心的决绝", "star": 4 },
+      { "id": 114064, "name": "贡祭炽心的荣膺", "star": 5 }
+    ],
+    "source": { "index": 6, "area": "纳塔", "name": "冥见" }
   },
   {
     "id": 12433,

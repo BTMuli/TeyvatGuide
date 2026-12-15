@@ -3744,6 +3744,146 @@
     "icon": "UI_RelicIcon_15048_5",
     "pos": 3
   },
+  "23861": {
+    "set": 15049,
+    "star": 5,
+    "name": "坚贞之盏",
+    "icon": "UI_RelicIcon_15049_1",
+    "pos": 4
+  },
+  "23862": {
+    "set": 15049,
+    "star": 5,
+    "name": "承命之翎",
+    "icon": "UI_RelicIcon_15049_2",
+    "pos": 2
+  },
+  "23863": {
+    "set": 15049,
+    "star": 5,
+    "name": "公义之冕",
+    "icon": "UI_RelicIcon_15049_3",
+    "pos": 5
+  },
+  "23864": {
+    "set": 15049,
+    "star": 5,
+    "name": "恩典之华",
+    "icon": "UI_RelicIcon_15049_4",
+    "pos": 1
+  },
+  "23865": {
+    "set": 15049,
+    "star": 5,
+    "name": "含信之晷",
+    "icon": "UI_RelicIcon_15049_5",
+    "pos": 3
+  },
+  "23866": {
+    "set": 15049,
+    "star": 4,
+    "name": "坚贞之盏",
+    "icon": "UI_RelicIcon_15049_1",
+    "pos": 4
+  },
+  "23867": {
+    "set": 15049,
+    "star": 4,
+    "name": "承命之翎",
+    "icon": "UI_RelicIcon_15049_2",
+    "pos": 2
+  },
+  "23868": {
+    "set": 15049,
+    "star": 4,
+    "name": "公义之冕",
+    "icon": "UI_RelicIcon_15049_3",
+    "pos": 5
+  },
+  "23869": {
+    "set": 15049,
+    "star": 4,
+    "name": "恩典之华",
+    "icon": "UI_RelicIcon_15049_4",
+    "pos": 1
+  },
+  "23870": {
+    "set": 15049,
+    "star": 4,
+    "name": "含信之晷",
+    "icon": "UI_RelicIcon_15049_5",
+    "pos": 3
+  },
+  "23871": {
+    "set": 15050,
+    "star": 5,
+    "name": "韶景倾杯",
+    "icon": "UI_RelicIcon_15050_1",
+    "pos": 4
+  },
+  "23872": {
+    "set": 15050,
+    "star": 5,
+    "name": "清溪拾羽",
+    "icon": "UI_RelicIcon_15050_2",
+    "pos": 2
+  },
+  "23873": {
+    "set": 15050,
+    "star": 5,
+    "name": "晴云选冠",
+    "icon": "UI_RelicIcon_15050_3",
+    "pos": 5
+  },
+  "23874": {
+    "set": 15050,
+    "star": 5,
+    "name": "尘露一捻",
+    "icon": "UI_RelicIcon_15050_4",
+    "pos": 1
+  },
+  "23875": {
+    "set": 15050,
+    "star": 5,
+    "name": "玉漏眠迟",
+    "icon": "UI_RelicIcon_15050_5",
+    "pos": 3
+  },
+  "23876": {
+    "set": 15050,
+    "star": 4,
+    "name": "韶景倾杯",
+    "icon": "UI_RelicIcon_15050_1",
+    "pos": 4
+  },
+  "23877": {
+    "set": 15050,
+    "star": 4,
+    "name": "清溪拾羽",
+    "icon": "UI_RelicIcon_15050_2",
+    "pos": 2
+  },
+  "23878": {
+    "set": 15050,
+    "star": 5,
+    "name": "晴云选冠",
+    "icon": "UI_RelicIcon_15050_3",
+    "pos": 5
+  },
+  "23879": {
+    "set": 15050,
+    "star": 4,
+    "name": "尘露一捻",
+    "icon": "UI_RelicIcon_15050_4",
+    "pos": 1
+  },
+  "23880": {
+    "set": 15050,
+    "star": 5,
+    "name": "玉漏眠迟",
+    "icon": "UI_RelicIcon_15050_5",
+    "pos": 3
+  },
   "24101": {
     "set": 15001,
     "star": 5,
@@ -8572,6 +8712,286 @@
     "star": 5,
     "name": "熔铸者的计算",
     "icon": "UI_RelicIcon_15048_5",
+    "pos": 3
+  },
+  "49412": {
+    "set": 15049,
+    "star": 4,
+    "name": "坚贞之盏",
+    "icon": "UI_RelicIcon_15049_1",
+    "pos": 4
+  },
+  "49413": {
+    "set": 15049,
+    "star": 4,
+    "name": "坚贞之盏",
+    "icon": "UI_RelicIcon_15049_1",
+    "pos": 4
+  },
+  "49422": {
+    "set": 15049,
+    "star": 4,
+    "name": "承命之翎",
+    "icon": "UI_RelicIcon_15049_2",
+    "pos": 2
+  },
+  "49423": {
+    "set": 15049,
+    "star": 4,
+    "name": "承命之翎",
+    "icon": "UI_RelicIcon_15049_2",
+    "pos": 2
+  },
+  "49432": {
+    "set": 15049,
+    "star": 4,
+    "name": "公义之冕",
+    "icon": "UI_RelicIcon_15049_3",
+    "pos": 5
+  },
+  "49433": {
+    "set": 15049,
+    "star": 4,
+    "name": "公义之冕",
+    "icon": "UI_RelicIcon_15049_3",
+    "pos": 5
+  },
+  "49442": {
+    "set": 15049,
+    "star": 4,
+    "name": "恩典之华",
+    "icon": "UI_RelicIcon_15049_4",
+    "pos": 1
+  },
+  "49443": {
+    "set": 15049,
+    "star": 4,
+    "name": "恩典之华",
+    "icon": "UI_RelicIcon_15049_4",
+    "pos": 1
+  },
+  "49452": {
+    "set": 15049,
+    "star": 4,
+    "name": "含信之晷",
+    "icon": "UI_RelicIcon_15049_5",
+    "pos": 3
+  },
+  "49453": {
+    "set": 15049,
+    "star": 4,
+    "name": "含信之晷",
+    "icon": "UI_RelicIcon_15049_5",
+    "pos": 3
+  },
+  "49513": {
+    "set": 15049,
+    "star": 5,
+    "name": "坚贞之盏",
+    "icon": "UI_RelicIcon_15049_1",
+    "pos": 4
+  },
+  "49514": {
+    "set": 15049,
+    "star": 5,
+    "name": "坚贞之盏",
+    "icon": "UI_RelicIcon_15049_1",
+    "pos": 4
+  },
+  "49523": {
+    "set": 15049,
+    "star": 5,
+    "name": "承命之翎",
+    "icon": "UI_RelicIcon_15049_2",
+    "pos": 2
+  },
+  "49524": {
+    "set": 15049,
+    "star": 5,
+    "name": "承命之翎",
+    "icon": "UI_RelicIcon_15049_2",
+    "pos": 2
+  },
+  "49533": {
+    "set": 15049,
+    "star": 5,
+    "name": "公义之冕",
+    "icon": "UI_RelicIcon_15049_3",
+    "pos": 5
+  },
+  "49534": {
+    "set": 15049,
+    "star": 5,
+    "name": "公义之冕",
+    "icon": "UI_RelicIcon_15049_3",
+    "pos": 5
+  },
+  "49543": {
+    "set": 15049,
+    "star": 5,
+    "name": "恩典之华",
+    "icon": "UI_RelicIcon_15049_4",
+    "pos": 1
+  },
+  "49544": {
+    "set": 15049,
+    "star": 5,
+    "name": "恩典之华",
+    "icon": "UI_RelicIcon_15049_4",
+    "pos": 1
+  },
+  "49553": {
+    "set": 15049,
+    "star": 5,
+    "name": "含信之晷",
+    "icon": "UI_RelicIcon_15049_5",
+    "pos": 3
+  },
+  "49554": {
+    "set": 15049,
+    "star": 5,
+    "name": "含信之晷",
+    "icon": "UI_RelicIcon_15049_5",
+    "pos": 3
+  },
+  "50412": {
+    "set": 15050,
+    "star": 4,
+    "name": "韶景倾杯",
+    "icon": "UI_RelicIcon_15050_1",
+    "pos": 4
+  },
+  "50413": {
+    "set": 15050,
+    "star": 4,
+    "name": "韶景倾杯",
+    "icon": "UI_RelicIcon_15050_1",
+    "pos": 4
+  },
+  "50422": {
+    "set": 15050,
+    "star": 4,
+    "name": "清溪拾羽",
+    "icon": "UI_RelicIcon_15050_2",
+    "pos": 2
+  },
+  "50423": {
+    "set": 15050,
+    "star": 4,
+    "name": "清溪拾羽",
+    "icon": "UI_RelicIcon_15050_2",
+    "pos": 2
+  },
+  "50432": {
+    "set": 15050,
+    "star": 4,
+    "name": "晴云选冠",
+    "icon": "UI_RelicIcon_15050_3",
+    "pos": 5
+  },
+  "50433": {
+    "set": 15050,
+    "star": 4,
+    "name": "晴云选冠",
+    "icon": "UI_RelicIcon_15050_3",
+    "pos": 5
+  },
+  "50442": {
+    "set": 15050,
+    "star": 4,
+    "name": "尘露一捻",
+    "icon": "UI_RelicIcon_15050_4",
+    "pos": 1
+  },
+  "50443": {
+    "set": 15050,
+    "star": 4,
+    "name": "尘露一捻",
+    "icon": "UI_RelicIcon_15050_4",
+    "pos": 1
+  },
+  "50452": {
+    "set": 15050,
+    "star": 4,
+    "name": "玉漏眠迟",
+    "icon": "UI_RelicIcon_15050_5",
+    "pos": 3
+  },
+  "50453": {
+    "set": 15050,
+    "star": 4,
+    "name": "玉漏眠迟",
+    "icon": "UI_RelicIcon_15050_5",
+    "pos": 3
+  },
+  "50513": {
+    "set": 15050,
+    "star": 5,
+    "name": "韶景倾杯",
+    "icon": "UI_RelicIcon_15050_1",
+    "pos": 4
+  },
+  "50514": {
+    "set": 15050,
+    "star": 5,
+    "name": "韶景倾杯",
+    "icon": "UI_RelicIcon_15050_1",
+    "pos": 4
+  },
+  "50523": {
+    "set": 15050,
+    "star": 5,
+    "name": "清溪拾羽",
+    "icon": "UI_RelicIcon_15050_2",
+    "pos": 2
+  },
+  "50524": {
+    "set": 15050,
+    "star": 5,
+    "name": "清溪拾羽",
+    "icon": "UI_RelicIcon_15050_2",
+    "pos": 2
+  },
+  "50533": {
+    "set": 15050,
+    "star": 5,
+    "name": "晴云选冠",
+    "icon": "UI_RelicIcon_15050_3",
+    "pos": 5
+  },
+  "50534": {
+    "set": 15050,
+    "star": 5,
+    "name": "晴云选冠",
+    "icon": "UI_RelicIcon_15050_3",
+    "pos": 5
+  },
+  "50543": {
+    "set": 15050,
+    "star": 5,
+    "name": "尘露一捻",
+    "icon": "UI_RelicIcon_15050_4",
+    "pos": 1
+  },
+  "50544": {
+    "set": 15050,
+    "star": 5,
+    "name": "尘露一捻",
+    "icon": "UI_RelicIcon_15050_4",
+    "pos": 1
+  },
+  "50553": {
+    "set": 15050,
+    "star": 5,
+    "name": "玉漏眠迟",
+    "icon": "UI_RelicIcon_15050_5",
+    "pos": 3
+  },
+  "50554": {
+    "set": 15050,
+    "star": 5,
+    "name": "玉漏眠迟",
+    "icon": "UI_RelicIcon_15050_5",
     "pos": 3
   },
   "51310": {

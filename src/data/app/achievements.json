@@ -5,8 +5,8 @@
       "key": "wonders_of_the_world",
       "order": 1,
       "name": "天地万象",
-      "version": "7.2",
-      "totalReward": 5790,
+      "version": "7.3",
+      "totalReward": 5870,
       "namecardId": null,
       "icon": "UI_AchievementIcon_O001",
       "achievements": [
@@ -11459,6 +11459,22 @@
           "partials": []
         },
         {
+          "id": 81757,
+          "categoryId": 0,
+          "order": 1757,
+          "name": "女皇的棋局",
+          "description": "完成「冰宫密令·其三」。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": true,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_PARENT_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
           "id": 82008,
           "categoryId": 0,
           "order": 2008,
@@ -13138,6 +13154,54 @@
           "target": 1,
           "trigger": {
             "type": "COMBAT_CONFIG_COMMON",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 82314,
+          "categoryId": 0,
+          "order": 2314,
+          "name": "不要轻易发怒…",
+          "description": "在嵌合海盘兽进入「极怒态」前，将其击败。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_COMBAT_CONFIG_COMMON",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 82315,
+          "categoryId": 0,
+          "order": 2315,
+          "name": "404 Not Found",
+          "description": "在永恒超验统辖矩阵启动协议前，破坏所有光塑立方。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_COMBAT_CONFIG_COMMON",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 82316,
+          "categoryId": 0,
+          "order": 2316,
+          "name": "我的名字叫无人…",
+          "description": "在完成一次挑战的过程中，不曾让永恒超验统辖矩阵成功降下惩罚。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_COMBAT_CONFIG_COMMON",
             "tasks": []
           },
           "partials": []
@@ -19899,6 +19963,166 @@
                 "name": "叩响终幕之门"
               }
             ]
+          },
+          "partials": []
+        },
+        {
+          "id": 84422,
+          "categoryId": 0,
+          "order": 5191,
+          "name": "武装列车在前进",
+          "description": "击退袭击至冬全境的兽潮。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84423,
+          "categoryId": 0,
+          "order": 5192,
+          "name": "叽里咕噜大作战",
+          "description": "留给我们的时间不多了…",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84424,
+          "categoryId": 0,
+          "order": 5193,
+          "name": "神圣的牺牲",
+          "description": "那将是为了整个至冬的愿望。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84425,
+          "categoryId": 0,
+          "order": 5194,
+          "name": "致无垢的黎明",
+          "description": "完成「致无垢的黎明」。",
+          "reward": 10,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84416,
+          "categoryId": 0,
+          "order": 5195,
+          "name": "他走过的道路",
+          "description": "通过第三降临者的视角知晓了真相。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84417,
+          "categoryId": 0,
+          "order": 5196,
+          "name": "「另一种命运」",
+          "description": "见证命运的另一种可能…",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84418,
+          "categoryId": 0,
+          "order": 5197,
+          "name": "不再被神离弃的人们",
+          "description": "「慈爱」的力量会超越一切诅咒。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84419,
+          "categoryId": 0,
+          "order": 5198,
+          "name": "神明亦会流血",
+          "description": "以弑神的箭矢击落神明。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84420,
+          "categoryId": 0,
+          "order": 5199,
+          "name": "自新世界",
+          "description": "在新的旅途再会吧。",
+          "reward": 5,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
+          },
+          "partials": []
+        },
+        {
+          "id": 84421,
+          "categoryId": 0,
+          "order": 5200,
+          "name": "她所眷爱的世界",
+          "description": "完成「她所眷爱的世界」。",
+          "reward": 10,
+          "version": "7.3",
+          "hidden": false,
+          "target": 1,
+          "trigger": {
+            "type": "TRIGGER_FINISH_QUEST_AND",
+            "tasks": []
           },
           "partials": []
         },
@@ -35524,7 +35748,7 @@
           "reward": 5,
           "version": "7.2",
           "hidden": false,
-          "target": 40,
+          "target": 41,
           "trigger": {
             "type": "UNLOCK_TRANS_POINT",
             "tasks": []
@@ -36157,6 +36381,6 @@
       ]
     }
   ],
-  "gameVersion": "7.2",
+  "gameVersion": "7.3",
   "schemaVersion": 2
 }

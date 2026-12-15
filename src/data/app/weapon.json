@@ -1,4 +1,5 @@
 [
+  { "id": 15517, "contentId": 510714, "name": "银昼", "star": 5, "weapon": "弓" },
   { "id": 15516, "contentId": 508253, "name": "霜结的誓金枝", "star": 5, "weapon": "弓" },
   { "id": 15515, "contentId": 507353, "name": "黎明破晓之史", "star": 5, "weapon": "弓" },
   { "id": 15514, "contentId": 503390, "name": "星鹫赤羽", "star": 5, "weapon": "弓" },
@@ -45,6 +46,7 @@
   { "id": 13504, "contentId": 1289, "name": "贯虹之槊", "star": 5, "weapon": "长柄武器" },
   { "id": 13502, "contentId": 1077, "name": "天空之脊", "star": 5, "weapon": "长柄武器" },
   { "id": 13501, "contentId": 1612, "name": "护摩之杖", "star": 5, "weapon": "长柄武器" },
+  { "id": 12517, "contentId": 510715, "name": "春潮", "star": 5, "weapon": "双手剑" },
   { "id": 12516, "contentId": 508913, "name": "超越之匙", "star": 5, "weapon": "双手剑" },
   { "id": 12515, "contentId": 508005, "name": "狼的武功歌", "star": 5, "weapon": "双手剑" },
   { "id": 12514, "contentId": 503949, "name": "焚曜千阳", "star": 5, "weapon": "双手剑" },
@@ -159,6 +161,7 @@
   { "id": 13403, "contentId": 321, "name": "流月针", "star": 4, "weapon": "长柄武器" },
   { "id": 13402, "contentId": 393, "name": "试作星镰", "star": 4, "weapon": "长柄武器" },
   { "id": 13401, "contentId": 171, "name": "匣里灭辰", "star": 4, "weapon": "长柄武器" },
+  { "id": 12438, "contentId": 0, "name": "炎烈狮牙", "star": 4, "weapon": "双手剑" },
   { "id": 12436, "contentId": 509219, "name": "救赎之斩", "star": 4, "weapon": "双手剑" },
   { "id": 12435, "contentId": 509215, "name": "金律铸影", "star": 4, "weapon": "双手剑" },
   { "id": 12433, "contentId": 506376, "name": "万能钥匙", "star": 4, "weapon": "双手剑" },

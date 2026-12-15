@@ -7528,6 +7528,80 @@
     "effect": ["队伍中所有角色攻击力提高228点，持续300秒。多人游戏时，仅对自己的角色生效。"]
   },
   {
+    "id": 132061,
+    "effect": [
+      "队伍中所有角色防御力提高369点，治疗效果提升14%，持续300秒。多人游戏时，仅对自己的角色生效。"
+    ],
+    "effectIcon": "UI_Buff_Item_Def_Add",
+    "recipeId": 132028,
+    "kind": "special"
+  },
+  {
+    "id": 132062,
+    "effect": ["队伍中所有角色攻击力提高274点，持续300秒。多人游戏时，仅对自己的角色生效。"],
+    "effectIcon": "UI_Buff_Item_Atk_Add",
+    "recipeId": 132044,
+    "kind": "special"
+  },
+  {
+    "id": 132063,
+    "effect": [
+      "队伍中所有角色护盾强效提升25%，防御力提高165点，持续300秒。多人游戏时，仅对自己的角色生效。"
+    ],
+    "recipeId": 132064,
+    "kind": "strange"
+  },
+  {
+    "id": 132064,
+    "effect": [
+      "队伍中所有角色护盾强效提升30%，防御力提高200点，持续300秒。多人游戏时，仅对自己的角色生效。"
+    ],
+    "recipeId": 132064,
+    "kind": "normal"
+  },
+  {
+    "id": 132065,
+    "effect": [
+      "队伍中所有角色护盾强效提升<color=#3399CCFF>25%-35%</color>，防御力提高<color=#3399CCFF>165-235</color>点，持续300秒。",
+      "多人游戏时，仅对自己的角色生效。"
+    ],
+    "effectIcon": "UI_Buff_Item_Def_Add",
+    "recipeId": 132064,
+    "kind": "delicious"
+  },
+  {
+    "id": 132066,
+    "effect": ["好看又好吃，但是几乎没什么用。"],
+    "effectIcon": "UI_Buff_Item_SpecialEffect"
+  },
+  {
+    "id": 132067,
+    "effect": ["好看又好吃，但是几乎没什么用。"],
+    "effectIcon": "UI_Buff_Item_SpecialEffect"
+  },
+  {
+    "id": 132068,
+    "effect": ["立即为选中的角色恢复生命值上限的26%，并在之后的30秒内，每5秒恢复450点生命值。"],
+    "recipeId": 132069,
+    "kind": "strange"
+  },
+  {
+    "id": 132069,
+    "effect": ["立即为选中的角色恢复生命值上限的28%，并在之后的30秒内，每5秒恢复620点生命值。"],
+    "recipeId": 132069,
+    "kind": "normal"
+  },
+  {
+    "id": 132070,
+    "effect": [
+      "为选中的角色恢复生命值上限的<color=#3399CCFF>26%-30%</color>。",
+      "并在之后的30秒内，每5秒恢复<color=#3399CCFF>450-790</color>点生命值。"
+    ],
+    "effectIcon": "UI_Buff_Item_Recovery_HpAddAll",
+    "recipeId": 132069,
+    "kind": "delicious"
+  },
+  {
     "id": 111029,
     "effect": [
       "队伍中所有角色攻击力提高320点，暴击率提升10%，受到的伤害提升20%，持续30秒。多人游戏时，仅对自己的角色生效。"
