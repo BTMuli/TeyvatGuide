@@ -80,6 +80,25 @@ fn window_event_handler(app: &Window, event: &WindowEvent) {
   }
 }
 
+/// 允许普通权限进程通过单例消息投递协议参数。
+///
+/// 管理员终端启动开发实例时，浏览器唤起的协议进程是普通权限，单例插件的
+/// `WM_COPYDATA` 默认会被 UIPI 拦截，导致 deep link 无法到达已经运行的应用。
+///
+/// @since Beta v0.14.2
+#[cfg(all(target_os = "windows", debug_assertions))]
+fn allow_lower_integrity_single_instance_messages() {
+  use windows_sys::Win32::UI::WindowsAndMessaging::{
+    ChangeWindowMessageFilter, MSGFLT_ALLOW, WM_COPYDATA,
+  };
+
+  // SAFETY: 无参数指针，仅放宽当前开发进程接收 WM_COPYDATA 的 UIPI 过滤。
+  let changed = unsafe { ChangeWindowMessageFilter(WM_COPYDATA, MSGFLT_ALLOW) };
+  if changed == 0 {
+    log::warn!("[deep-link] 无法允许普通权限进程投递单例参数：{}", std::io::Error::last_os_error());
+  }
+}
+
 /// 配置并启动 Tauri 应用。
 ///
 /// @since Beta v0.14.2
@@ -109,6 +128,8 @@ pub fn run() {
 
   // 正常应用实例：加载单例插件，防止多实例
   let mut builder = tauri::Builder::default();
+  #[cfg(all(target_os = "windows", debug_assertions))]
+  allow_lower_integrity_single_instance_messages();
 
   #[cfg(debug_assertions)]
   {
@@ -142,6 +163,14 @@ pub fn run() {
     .plugin(tauri_plugin_machine_uid::init())
     .plugin(plugins::custom_log::build_log_plugin())
     .setup(|_app| {
+      // 开发模式不会经过安装器，需要主动把协议关联到当前调试可执行文件。
+      #[cfg(all(debug_assertions, any(target_os = "windows", target_os = "linux")))]
+      {
+        use tauri_plugin_deep_link::DeepLinkExt;
+        if let Err(error) = _app.deep_link().register_all() {
+          log::warn!("[deep-link] 开发模式注册协议失败：{error}");
+        }
+      }
       // 创建系统托盘图标
       tray::create_tray(_app.handle())
         .expect("Failed to initialize system tray icon. Please check if the tray icon file exists and the system supports tray icons.");

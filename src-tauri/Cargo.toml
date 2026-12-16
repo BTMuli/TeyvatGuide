@@ -112,6 +112,7 @@ features = [
     "Win32_Storage_Packaging_Appx",
     "Win32_Storage_FileSystem",
     "Win32_System_WindowsProgramming",
+    "Win32_UI_WindowsAndMessaging",
 ]
 [target.'cfg(windows)'.dependencies.windows-core]
 # 与 Tauri/Wry、webview2-com 的 COM 类型保持同一版本。

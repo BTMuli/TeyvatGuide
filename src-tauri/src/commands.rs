@@ -267,6 +267,17 @@ pub async fn init_app(app_handle: AppHandle, cache_cleanup_threshold_mib: Option
   #[cfg(not(target_os = "windows"))]
   let _ = cache_cleanup_threshold_mib;
   app_handle.emit("initApp", ()).unwrap();
+  #[cfg(any(target_os = "windows", target_os = "linux"))]
+  {
+    use tauri_plugin_deep_link::DeepLinkExt;
+    if let Ok(Some(urls)) = app_handle.deep_link().get_current() {
+      for url in urls {
+        if !crate::hutao::handle_callback(&app_handle, url.as_str()) {
+          let _ = app_handle.emit("active_deep_link", url.as_str());
+        }
+      }
+    }
+  }
 }
 
 /// 创建或复用指定 label 的窗口。
