@@ -11,6 +11,7 @@
 
     <Swiper
       v-else
+      :key="entries[0].projectId"
       :modules="swiperModules"
       :navigation="true"
       :prevent-clicks="false"
@@ -18,21 +19,28 @@
       :slides-per-view="'auto'"
       :space-between="12"
       :watch-overflow="true"
+      :watchSlidesProgress="true"
       class="ucpt-swiper"
+      @progress="revealCards"
     >
-      <SwiperSlide v-for="entry in sortedEntries" :key="entry.id" class="ucpt-slide">
+      <SwiperSlide
+        v-for="(entryView, index) in sortedEntryViews"
+        :key="entryView.entry.id"
+        class="ucpt-slide"
+      >
         <UcPlanTargetCard
-          :can-move-down="canMoveEntry(entry, 1)"
-          :can-move-up="canMoveEntry(entry, -1)"
-          :entry
-          :fulfilled="isEntryFulfilled(entry)"
-          :has-today-material="hasTodayMaterial(entry)"
-          :materials="entryMaterialResults.get(entry.id) ?? []"
-          :conversionOptions="getEntryConversionOptions(entry)"
-          :priority="entryPriority(entry)"
-          :progress="entryProgress(entry)"
+          v-if="index < mountedCardCount"
+          :can-move-down="entryView.canMoveDown"
+          :can-move-up="entryView.canMoveUp"
+          :entry="entryView.entry"
+          :fulfilled="entryView.fulfilled"
+          :has-today-material="entryView.hasTodayMaterial"
+          :materials="entryMaterialResults.get(entryView.entry.id) ?? []"
+          :conversionOptions="getEntryConversionOptions(entryView.entry)"
+          :priority="entryView.priority"
+          :progress="entryView.progress"
           @edit="emits('edit', $event)"
-          @material="(materialId) => openMaterial(entry, materialId)"
+          @material="(materialId) => openMaterial(entryView.entry, materialId)"
           @move="moveEntry"
           @remove="emits('remove', $event)"
           @status="emitStatus"
@@ -113,9 +121,10 @@ import {
   getServerDay,
   isMaterialAvailableToday,
 } from "@utils/game/cultivationPlan.js";
+import type { Swiper as SwiperInstance } from "swiper";
 import { A11y, Navigation } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/vue";
-import { computed, nextTick, ref, shallowRef } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 
 import { WikiMaterialData } from "@/data/index.js";
 import type { MaterialInfo } from "@/pages/common/PageBagMaterial.vue";
@@ -151,9 +160,25 @@ type UcPlanTargetListEmits = {
   ];
 };
 
+/**
+ * 养成目标卡片的派生展示状态。
+ * @since Beta v0.14.2
+ */
+type EntryViewState = {
+  canMoveDown: boolean;
+  canMoveUp: boolean;
+  entry: TGApp.Sqlite.Cultivation.EntryWithItems;
+  fulfilled: boolean;
+  hasTodayMaterial: boolean;
+  priority: number;
+  progress: number;
+  sortRank: number;
+};
+
 const props = defineProps<UcPlanTargetListProps>();
 const emits = defineEmits<UcPlanTargetListEmits>();
 const swiperModules = [A11y, Navigation];
+const mountedCardCount = ref<number>(1);
 const materialOverlayVisible = ref<boolean>(false);
 const summaryOverlayVisible = ref<boolean>(false);
 const currentMaterial = shallowRef<MaterialInfo>();
@@ -162,9 +187,54 @@ const overlayMaterials = shallowRef<Array<MaterialInfo>>([]);
 const currentSummaryEntry = shallowRef<TGApp.Sqlite.Cultivation.EntryWithItems>();
 const currentMaterialIndex = ref<number>(0);
 
+watch(
+  () => props.entries[0]?.projectId,
+  () => {
+    mountedCardCount.value = 1;
+  },
+);
+
+// 保留所有滑块用于测量和导航，只挂载到可见区域的下一张，回滑时复用已展开的卡片。
+function revealCards(swiper: SwiperInstance): void {
+  const lastVisible = swiper.visibleSlidesIndexes?.at(-1);
+  if (lastVisible === undefined) return;
+  mountedCardCount.value = Math.max(mountedCardCount.value, lastVisible + 2);
+}
+
 const entryMaterialResults = computed<
   ReadonlyMap<string, Array<TGApp.App.UserCalc.ResultMaterial>>
 >(() => props.entryMaterials);
+const activeEntries = computed<Array<TGApp.Sqlite.Cultivation.EntryWithItems>>(() =>
+  props.entries.filter((entry) => entry.status === "active").sort(comparePersistentEntries),
+);
+const sortedEntryViews = computed<Array<EntryViewState>>(() => {
+  const serverDay = getServerDay(props.timezone);
+  const activeEntryIndexes = new Map(activeEntries.value.map((entry, index) => [entry.id, index]));
+  return props.entries
+    .map((entry) => {
+      const materials = entryMaterialResults.value.get(entry.id) ?? [];
+      const progress = calculateEntryProgress(entry, materials);
+      const fulfilled = entry.status === "completed" || progress >= 100;
+      const hasTodayMaterial = materials.some(
+        (material) =>
+          material.missing > 0 &&
+          isMaterialAvailableToday(material.id, serverDay, WikiMaterialData),
+      );
+      const sortRank = entry.status === "completed" ? 2 : fulfilled ? 1 : 0;
+      const activeIndex = activeEntryIndexes.get(entry.id) ?? -1;
+      return {
+        canMoveDown: activeIndex >= 0 && activeIndex < activeEntries.value.length - 1,
+        canMoveUp: activeIndex > 0,
+        entry,
+        fulfilled,
+        hasTodayMaterial,
+        priority: activeIndex >= 0 ? activeIndex + 1 : 0,
+        progress,
+        sortRank,
+      };
+    })
+    .sort(compareEntryViews);
+});
 function getEntryConversionOptions(
   entry: TGApp.Sqlite.Cultivation.EntryWithItems,
 ): Array<TGApp.App.UserCalc.ConversionOption> {
@@ -191,7 +261,7 @@ const currentMaterialResult = computed<TGApp.App.UserCalc.ResultMaterial | undef
 });
 
 const sortedEntries = computed<Array<TGApp.Sqlite.Cultivation.EntryWithItems>>(() =>
-  [...props.entries].sort(compareEntries),
+  sortedEntryViews.value.map(({ entry }) => entry),
 );
 const materialShareCaption = computed<string>(() => {
   const material = currentMaterial.value;
@@ -199,44 +269,25 @@ const materialShareCaption = computed<string>(() => {
   return `${material.info.name} · 第 ${currentMaterialIndex.value + 1} / ${overlayMaterials.value.length} 项 · UID ${maskUid(props.uid)}`;
 });
 
-function entryProgress(entry: TGApp.Sqlite.Cultivation.EntryWithItems): number {
+function calculateEntryProgress(
+  entry: TGApp.Sqlite.Cultivation.EntryWithItems,
+  materials: ReadonlyArray<TGApp.App.UserCalc.ResultMaterial>,
+): number {
   if (entry.status === "completed") return 100;
   if (entry.items.length === 0) return 100;
-  const materials = entryMaterialResults.value.get(entry.id) ?? [];
   if (materials.length === 0) return 0;
   const progress = materials.reduce((total, material) => total + material.progress, 0);
   return Math.min(progress / materials.length, 100);
 }
 
-function isEntryFulfilled(entry: TGApp.Sqlite.Cultivation.EntryWithItems): boolean {
-  return entry.status === "completed" || entryProgress(entry) >= 100;
-}
-
-function entrySortRank(entry: TGApp.Sqlite.Cultivation.EntryWithItems): number {
-  if (entry.status === "completed") return 2;
-  return isEntryFulfilled(entry) ? 1 : 0;
-}
-
-function hasTodayMaterial(entry: TGApp.Sqlite.Cultivation.EntryWithItems): boolean {
-  const serverDay = getServerDay(props.timezone);
-  return (entryMaterialResults.value.get(entry.id) ?? []).some(
-    (material) =>
-      material.missing > 0 && isMaterialAvailableToday(material.id, serverDay, WikiMaterialData),
-  );
-}
-
-function compareEntries(
-  a: TGApp.Sqlite.Cultivation.EntryWithItems,
-  b: TGApp.Sqlite.Cultivation.EntryWithItems,
-): number {
-  const aRank = entrySortRank(a);
-  const rankDiff = aRank - entrySortRank(b);
+function compareEntryViews(a: EntryViewState, b: EntryViewState): number {
+  const rankDiff = a.sortRank - b.sortRank;
   if (rankDiff !== 0) return rankDiff;
-  if (aRank === 0) {
-    const availabilityDiff = Number(hasTodayMaterial(b)) - Number(hasTodayMaterial(a));
+  if (a.sortRank === 0) {
+    const availabilityDiff = Number(b.hasTodayMaterial) - Number(a.hasTodayMaterial);
     if (availabilityDiff !== 0) return availabilityDiff;
   }
-  return comparePersistentEntries(a, b);
+  return comparePersistentEntries(a.entry, b.entry);
 }
 
 function comparePersistentEntries(
@@ -250,23 +301,6 @@ function comparePersistentEntries(
   return a.id.localeCompare(b.id);
 }
 
-function getActiveEntries(): Array<TGApp.Sqlite.Cultivation.EntryWithItems> {
-  return props.entries.filter((entry) => entry.status === "active").sort(comparePersistentEntries);
-}
-
-function entryPriority(entry: TGApp.Sqlite.Cultivation.EntryWithItems): number {
-  if (entry.status !== "active") return 0;
-  return getActiveEntries().findIndex((item) => item.id === entry.id) + 1;
-}
-
-function canMoveEntry(entry: TGApp.Sqlite.Cultivation.EntryWithItems, offset: number): boolean {
-  if (entry.status !== "active") return false;
-  const entries = getActiveEntries();
-  const currentIndex = entries.findIndex((item) => item.id === entry.id);
-  const nextIndex = currentIndex + offset;
-  return currentIndex >= 0 && nextIndex >= 0 && nextIndex < entries.length;
-}
-
 function emitOrder(entries: Array<TGApp.Sqlite.Cultivation.EntryWithItems>): void {
   emits(
     "reorder",
@@ -277,8 +311,8 @@ function emitOrder(entries: Array<TGApp.Sqlite.Cultivation.EntryWithItems>): voi
 function moveEntry(entryId: string, position: -1 | 1 | "bottom" | "top"): void {
   const entry = props.entries.find((item) => item.id === entryId);
   if (!entry || entry.status !== "active") return;
-  const entries = getActiveEntries();
-  const currentIndex = entries.findIndex((entry) => entry.id === entryId);
+  const entries = [...activeEntries.value];
+  const currentIndex = entries.findIndex((item) => item.id === entryId);
   const nextIndex =
     position === "top" ? 0 : position === "bottom" ? entries.length - 1 : currentIndex + position;
   if (currentIndex < 0 || nextIndex < 0 || nextIndex >= entries.length) return;
