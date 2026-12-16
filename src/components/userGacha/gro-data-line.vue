@@ -239,6 +239,7 @@ const progressWidth = computed<string>(() => {
 
 .gro-dl-box--grid .gro-dl-name {
   width: 100%;
+  font-size: 12px;
   text-align: center;
 }
 
