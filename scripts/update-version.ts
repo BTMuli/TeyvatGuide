@@ -1,6 +1,6 @@
 /**
  * 抬升版本号
- * @since Beta v0.13.2
+ * @since Beta v0.14.2
  */
 import { execSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -114,8 +114,8 @@ logStep(2, 5, "更新 src-tauri/Cargo.toml");
 const tauriDir = resolve(rootDir, "src-tauri");
 const cargoPath = resolve(tauriDir, "Cargo.toml");
 const cargoLines = fs.readFileSync(cargoPath, "utf-8").split("\n");
-const cargoOldVersion = cargoLines[2].match(/version = "([^"]+)"/)?.[1] ?? "unknown";
-cargoLines[2] = `version = "${version}"`;
+const cargoOldVersion = cargoLines[4].match(/version = "([^"]+)"/)?.[1] ?? "unknown";
+cargoLines[4] = `version = "${version}"`;
 fs.writeFileSync(cargoPath, cargoLines.join("\n"));
 logOk(
   `Cargo.toml     ${color.dim}${cargoOldVersion}${color.reset} → ${color.green}${version}${color.reset}`,
