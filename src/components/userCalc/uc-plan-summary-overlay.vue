@@ -95,47 +95,16 @@
       </div>
 
       <div v-if="materialGroups.length > 0" class="ucps-material-groups">
-        <section
-          v-for="(group, groupIndex) in materialGroups"
+        <UcMaterialGroup
+          v-for="group in materialGroups"
           :key="group.key"
-          class="ucps-material-group"
-        >
-          <button
-            :id="getMaterialGroupTriggerId(groupIndex)"
-            :aria-controls="getMaterialGroupContentId(groupIndex)"
-            :aria-expanded="expandedGroupKeys.has(group.key)"
-            class="ucps-material-group-toggle"
-            type="button"
-            @click="toggleMaterialGroup(group.key)"
-          >
-            <span class="ucps-material-group-title">
-              <v-icon
-                :icon="expandedGroupKeys.has(group.key) ? 'mdi-chevron-down' : 'mdi-chevron-right'"
-                size="18"
-              />
-              <strong>{{ group.label }}</strong>
-            </span>
-            <span class="ucps-material-group-meta">
-              {{ group.materials.length }} 种 · {{ group.missingCount }} 种不足
-            </span>
-          </button>
-          <div
-            v-show="expandedGroupKeys.has(group.key)"
-            :id="getMaterialGroupContentId(groupIndex)"
-            :aria-labelledby="getMaterialGroupTriggerId(groupIndex)"
-            class="ucps-material-group-content"
-            role="region"
-          >
-            <div class="ucps-material-list">
-              <UcMaterialReq
-                v-for="material in group.materials"
-                :key="material.id"
-                :material
-                @select="openMaterialInfo(material)"
-              />
-            </div>
-          </div>
-        </section>
+          :expanded="expandedGroupKeys.has(group.key)"
+          :label="group.label"
+          :materials="group.materials"
+          :missingCount="group.missingCount"
+          @select="openMaterialInfo"
+          @toggle="toggleMaterialGroup(group.key)"
+        />
       </div>
       <div v-else class="ucps-empty">
         <v-icon size="48">mdi-package-variant-closed-check</v-icon>
@@ -215,12 +184,12 @@ import showSnackbar from "@comp/func/snackbar.js";
 import UcConversionRecommendations from "@comp/userCalc/uc-conversion-recommendations.vue";
 import UcCraftingSummary from "@comp/userCalc/uc-crafting-summary.vue";
 import UcMaterialDetail from "@comp/userCalc/uc-material-detail.vue";
-import UcMaterialReq from "@comp/userCalc/uc-material-req.vue";
+import UcMaterialGroup from "@comp/userCalc/uc-material-group.vue";
 import { maskUid, maskUidName } from "@utils/display/TGUid.js";
 import { getCultivationEntryKey } from "@utils/game/cultivationPlan.js";
 import { generateShareImg } from "@utils/share/TGShare.js";
 import TGLogger from "@utils/system/TGLogger.js";
-import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import { getWikiMaterialById, WikiMaterialData } from "@/data/index.js";
 
@@ -272,7 +241,6 @@ const currentMaterialIndex = ref<number>(0);
 const currentMaterial = shallowRef<TGApp.App.UserCalc.ResultMaterial>();
 const currentWiki = shallowRef<TGApp.App.Material.WikiItem>();
 const overlayPanel = useTemplateRef<InstanceType<typeof TopOverlay>>("overlayPanel");
-const materialGroupId = useId();
 
 const conversionEntryBoxes = computed<ReadonlyMap<string, TItemBoxData>>(
   () =>
@@ -349,14 +317,6 @@ const planStateLabel = computed<string>(() => {
 const emptyText = computed<string>(() =>
   totalTargetCount.value === 0 ? "添加养成目标后即可查看材料汇总" : "当前计划没有待收集材料",
 );
-
-function getMaterialGroupTriggerId(groupIndex: number): string {
-  return `${materialGroupId}-trigger-${groupIndex}`;
-}
-
-function getMaterialGroupContentId(groupIndex: number): string {
-  return `${materialGroupId}-content-${groupIndex}`;
-}
 
 function toggleMaterialGroup(groupKey: string): void {
   const nextExpandedGroupKeys = new Set(expandedGroupKeys.value);
@@ -612,66 +572,6 @@ async function shareSummary(): Promise<void> {
   gap: 8px;
 }
 
-.ucps-material-group {
-  overflow: hidden;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 4px;
-}
-
-.ucps-material-group-toggle {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  border: 0;
-  background: var(--common-shadow-t-1);
-  color: var(--box-text-1);
-  cursor: pointer;
-  font: inherit;
-  gap: 12px;
-  text-align: left;
-
-  &:hover {
-    background: var(--common-shadow-t-2);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--tgc-od-blue);
-    outline-offset: -2px;
-  }
-}
-
-.ucps-material-group-title {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-
-  strong {
-    overflow: hidden;
-    color: var(--common-text-title);
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 20px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
-.ucps-material-group-meta {
-  flex-shrink: 0;
-  color: var(--common-text-sub);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.ucps-material-group-content {
-  padding: 8px;
-  border-top: 1px solid var(--common-shadow-1);
-}
-
 .ucps-section-header {
   display: flex;
   align-items: center;
@@ -691,13 +591,6 @@ async function shareSummary(): Promise<void> {
     font-weight: 600;
     line-height: 22px;
   }
-}
-
-.ucps-material-list {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .ucps-empty {
@@ -732,8 +625,7 @@ async function shareSummary(): Promise<void> {
 }
 
 @media (width <= 720px) {
-  .ucps-stats,
-  .ucps-material-list {
+  .ucps-stats {
     grid-template-columns: 1fr;
   }
 
