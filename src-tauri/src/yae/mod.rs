@@ -1,5 +1,5 @@
 //! Yae 相关处理
-//! @since Beta v0.13.2
+//! @since Beta v0.14.2
 #![cfg(target_os = "windows")]
 
 pub mod cmd_parse;
@@ -20,9 +20,9 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, IntoRawHandle, OwnedHandle, RawHandle};
-use std::sync::Arc;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
 use tauri::{AppHandle, Manager};
+use windows_sys::Win32::Foundation::ERROR_PIPE_CONNECTED;
 use windows_sys::Win32::System::Pipes::ConnectNamedPipe;
 
 /// 读取 `nativeConfig.methodRva.chinese` 下指定键的 RVA 配置值。
@@ -66,7 +66,7 @@ pub fn read_conf(path: &str) -> i32 {
 
 /// 启动游戏并注入 Yae DLL，通过现有命名管道处理 DLL 通知。
 ///
-/// @since Beta v0.13.0
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `app_handle`: Tauri 应用句柄，用于解析 DLL 路径。
@@ -77,7 +77,7 @@ pub fn read_conf(path: &str) -> i32 {
 ///
 /// # 返回
 /// 成功启动注入流程时返回 `Ok(())`，路径、进程、注入或管道资源失败时返回可读错误。
-#[tauri::command]
+#[tauri::command(async)]
 pub fn call_yae_dll(
   app_handle: AppHandle,
   game_path: String,
@@ -141,79 +141,64 @@ pub fn call_yae_dll(
   }
   dbg!("YaeMain 调用完成");
 
-  // 根据句柄等待命名管道连接
-  let retry_count = 50;
-  for _ in 0..retry_count {
-    let result =
-      unsafe { ConnectNamedPipe(pipe_handle.as_raw_handle() as _, std::ptr::null_mut()) };
-    if result != 0 {
-      dbg!("命名管道连接成功");
-      break;
-    } else {
-      std::thread::sleep(std::time::Duration::from_secs(1));
+  // 客户端可能在 ConnectNamedPipe 之前就已连上，此时无需等待或重试。
+  let connected =
+    unsafe { ConnectNamedPipe(pipe_handle.as_raw_handle() as _, std::ptr::null_mut()) };
+  if connected == 0 {
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() != Some(ERROR_PIPE_CONNECTED as i32) {
+      close_process_handles(&pi);
+      return Err(format!("连接 Yae 命名管道失败：{error}"));
     }
   }
-  // 5. 读取命名管道数据,循环读取，根据接受字节进行通信
-  let file = unsafe { File::from_raw_handle(pipe_handle.into_raw_handle()) };
-  let file = Arc::new(file);
 
-  // No raw HANDLE captured in the closure. Only Arc<File>.
-  let reader_result = std::thread::Builder::new().name("yae-pipe-reader".to_string()).spawn({
-    let file = file.clone();
-    move || {
-      let mut file = match file.try_clone() {
-        Ok(file) => file,
-        Err(error) => {
-          log::error!("克隆 YAE 命名管道失败：{error}");
-          return;
-        }
-      };
-      let mut cmd = [0u8; 1];
-      // 处理Prop
-      let mut prop_map: HashMap<u32, f64> = HashMap::new();
-      loop {
-        match file.read_exact(&mut cmd) {
-          // 输出命令字节
-          Ok(_) => {
-            println!("收到命令: {}", cmd[0]);
-            match cmd[0] {
-              0x03 => handle_prop_notify(&mut file, &mut prop_map),
-              0x04 => handle_packet_notify(&mut file, &app_handle, &uid),
-              0xFA => {
-                if let Err(e) = handle_packet_tasks_write(&mut file) {
-                  println!("写入网络包任务失败: {:?}", e);
-                  break;
-                }
-              }
-              0xFB => {
-                if let Err(e) = handle_prop_tasks_write(&mut file) {
-                  println!("写入玩家属性任务失败: {:?}", e);
-                  break;
-                }
-              }
-              0xFD => handle_rva_write(&mut file),
-              0xFE => {
-                dbg!("DLL 已请求恢复游戏主线程");
-              }
-              0xFF => {
-                handle_prop_list(&mut file, &app_handle, &uid, &prop_map);
-                break;
-              }
-              _ => println!("收到未知命令: {}", cmd[0]),
-            }
-          }
-          Err(e) => {
-            println!("读取失败: {:?}", e);
-            break;
-          }
-        }
+  let mut file = File::from(pipe_handle);
+  let reader_result =
+    std::thread::Builder::new().name("yae-pipe-reader".to_string()).spawn(move || {
+      if let Err(error) = read_notifications(&mut file, &app_handle, &uid) {
+        log::error!("Yae 命名管道异常中断：{error}");
       }
-    }
-  });
+    });
   if let Err(error) = reader_result {
     close_process_handles(&pi);
     return Err(format!("启动 YAE 命名管道读取线程失败：{error}"));
   }
   close_process_handles(&pi);
   Ok(())
+}
+
+/// 处理单次导入的管道通知，直到收到结束标记或读写失败。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `file`: 已连接的命名管道。
+/// - `app`: 事件发送句柄。
+/// - `uid`: 存档 UID。
+///
+/// # 返回
+/// 管道读写结果。
+fn read_notifications(file: &mut File, app: &AppHandle, uid: &str) -> std::io::Result<()> {
+  let mut props = HashMap::new();
+  let mut cmd = [0u8; 1];
+  loop {
+    file.read_exact(&mut cmd)?;
+    match cmd[0] {
+      0x03 => handle_prop_notify(file, &mut props).map_err(|error| {
+        std::io::Error::new(error.kind(), format!("处理 0x03 玩家属性通知失败：{error}"))
+      })?,
+      0x04 => {
+        handle_packet_notify(file, app, uid)?;
+      }
+      0xFA => handle_packet_tasks_write(file)?,
+      0xFB => handle_prop_tasks_write(file)?,
+      0xFD => handle_rva_write(file),
+      0xFE => {}
+      0xFF => {
+        handle_prop_list(file, app, uid, &props);
+        return Ok(());
+      }
+      _ => {}
+    }
+  }
 }

@@ -1,5 +1,5 @@
 //! DLL 注入相关功能
-//! @since Beta v0.13.0
+//! @since Beta v0.14.2
 #![cfg(target_os = "windows")]
 
 use std::ptr;
@@ -23,7 +23,7 @@ use windows_sys::Win32::System::Memory::{
   MEM_COMMIT, MEM_RELEASE, PAGE_READWRITE, VirtualAllocEx, VirtualFreeEx,
 };
 use windows_sys::Win32::System::Pipes::{
-  CreateNamedPipeW, PIPE_READMODE_MESSAGE, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+  CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
 use windows_sys::Win32::System::Threading::{
   CreateProcessW, CreateRemoteThread, INFINITE, PROCESS_INFORMATION, STARTUPINFOW,
@@ -53,9 +53,9 @@ pub(super) fn close_process_handles(pi: &PROCESS_INFORMATION) {
   }
 }
 
-/// 创建命名管道，失败时返回 Windows 错误码和描述。
+/// 创建与 Yae 上游一致的字节流命名管道，由读取端按协议字段长度分帧。
 ///
-/// @since Beta v0.13.0
+/// @since Beta v0.14.2
 pub fn create_named_pipe(pipe_name: &str) -> Result<HANDLE, String> {
   let full_pipe_name = format!(r"\\.\pipe\{}", pipe_name);
   let wide = U16CString::from_str(&full_pipe_name)
@@ -65,7 +65,7 @@ pub fn create_named_pipe(pipe_name: &str) -> Result<HANDLE, String> {
     let handle = CreateNamedPipeW(
       wide.as_ptr(),
       PIPE_ACCESS_DUPLEX,
-      PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT,
+      PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
       PIPE_UNLIMITED_INSTANCES,
       512,
       512,

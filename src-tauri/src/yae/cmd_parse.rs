@@ -1,12 +1,11 @@
 //! Yae 命令解析处理
-//! @since Beta v0.12.0
+//! @since Beta v0.14.2
 
 use crate::yae::pt_ac::parse_achi_list;
 use crate::yae::pt_avatar::parse_avatar_list;
 use crate::yae::pt_store::parse_store_list;
 use crate::yae::read_conf;
 use crate::yae::read_rva;
-use serde_json;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Write};
@@ -84,187 +83,112 @@ fn read_exact_vec<R: Read>(r: &mut R, len: usize) -> std::io::Result<Vec<u8>> {
   }
 }
 
-/// 处理成就通知，解析成就列表并向前端发送 `yae_read` 事件。
+/// 序列化并分发导入数据，发送失败时保留事件类型和错误信息。
 ///
-/// @since Beta v0.12.0
-///
-/// # 参数
-/// - `file`: 命名管道文件句柄。
-/// - `app_handle`: Tauri 应用句柄。
-/// - `uid`: 玩家 UID。
+/// @since Beta v0.14.2
 ///
 /// # 返回
-/// 是否成功解析并发送。
-pub fn handle_achievement_notify(file: &mut File, app_handle: &AppHandle, uid: &str) -> bool {
-  println!("AchievementNotify");
-  match read_u32_le(file) {
-    Ok(len) => {
-      // 再读数据
-      match read_exact_vec(file, len as usize) {
-        Ok(data) => {
-          println!("长度: {}", len);
-          // 解码成 AchievementInfo
-          match parse_achi_list(&data) {
-            Ok(list) => {
-              println!("解码成功，成就列表长度: {}", list.len());
-              let json = serde_json::to_string_pretty(&list).unwrap();
-              let payload = serde_json::json!({"type":"achievement","data":json,"uid":&uid});
-              let _ = app_handle.emit("yae_read", payload);
-              return true;
-            }
-            Err(e) => println!("解析失败: {:?}", e),
-          }
-        }
-        Err(e) => println!("读取数据失败: {:?}", e),
-      }
-    }
-    Err(e) => println!("读取长度失败: {:?}", e),
-  }
-  false
-}
-
-/// 处理背包通知，解析物品列表并向前端发送 `yae_read` 事件。
-///
-/// @since Beta v0.12.0
-///
-/// # 参数
-/// - `file`: 命名管道文件句柄。
-/// - `app_handle`: Tauri 应用句柄。
-/// - `uid`: 玩家 UID。
-///
-/// # 返回
-/// 是否成功解析并发送。
-pub fn handle_store_notify(file: &mut File, app_handle: &AppHandle, uid: &str) -> bool {
-  println!("PlayerStoreNotify");
-  // 读取剩余数据
-  match read_u32_le(file) {
-    Ok(len) => match read_exact_vec(file, len as usize) {
-      Ok(_data) => {
-        println!("长度: {}", len);
-        match parse_store_list(&_data) {
-          Ok(list) => {
-            println!("解码成功，物品列表长度: {}", list.len());
-            let json = serde_json::to_string_pretty(&list).unwrap();
-            let payload = serde_json::json!({"type":"store","data":json,"uid":&uid});
-            let _ = app_handle.emit("yae_read", payload);
-            return true;
-          }
-          Err(e) => println!("解析失败: {:?}", e),
-        }
-      }
-      Err(e) => println!("读取数据失败: {:?}", e),
-    },
-    Err(e) => println!("读取长度失败: {:?}", e),
-  }
-  false
-}
-
-/// 处理角色通知，解析角色列表并向前端发送 `yae_read` 事件。
-///
-/// @since Beta v0.12.0
-///
-/// # 参数
-/// - `file`: 命名管道文件句柄。
-/// - `app_handle`: Tauri 应用句柄。
-/// - `uid`: 玩家 UID。
-///
-/// # 返回
-/// 是否成功解析并发送。
-pub fn handle_avatar_notify(file: &mut File, app_handle: &AppHandle, uid: &str) -> bool {
-  println!("AvatarDataNotify");
-  match read_u32_le(file) {
-    Ok(len) => match read_exact_vec(file, len as usize) {
-      Ok(data) => {
-        println!("长度: {}", len);
-        match parse_avatar_list(&data) {
-          Ok(list) => {
-            println!("解码成功，角色列表长度: {}", list.len());
-            let json = serde_json::to_string_pretty(&list).unwrap();
-            let payload = serde_json::json!({"type":"avatar","data":json,"uid":&uid});
-            let _ = app_handle.emit("yae_read", payload);
-            return true;
-          }
-          Err(e) => println!("解析失败: {:?}", e),
-        }
-      }
-      Err(e) => println!("读取数据失败: {:?}", e),
-    },
-    Err(e) => println!("读取长度失败: {:?}", e),
-  }
-  false
-}
-
-/// 根据网络包命令 ID 分发到成就、背包或角色通知处理。
-///
-/// @since Beta v0.12.0
-///
-/// # 参数
-/// - `file`: 命名管道文件句柄。
-/// - `app_handle`: Tauri 应用句柄。
-/// - `uid`: 玩家 UID。
-pub fn handle_packet_notify(file: &mut File, app_handle: &AppHandle, uid: &str) {
-  let handled = match read_u16_le(file) {
-    Ok(cmd_id) if cmd_id == read_conf("nativeConfig.achievementCmdId") as u16 => {
-      handle_achievement_notify(file, app_handle, uid)
-    }
-    Ok(cmd_id) if cmd_id == read_conf("nativeConfig.storeCmdId") as u16 => {
-      handle_store_notify(file, app_handle, uid)
-    }
-    Ok(cmd_id) if cmd_id == read_conf("nativeConfig.avatarCmdId") as u16 => {
-      handle_avatar_notify(file, app_handle, uid)
-    }
-    Ok(cmd_id) => {
-      println!("收到未配置的网络包: {}", cmd_id);
-      match read_u32_le(file) {
-        Ok(len) => {
-          if let Err(e) = read_exact_vec(file, len as usize) {
-            println!("读取未知网络包失败: {:?}", e);
-          }
-        }
-        Err(e) => println!("读取未知网络包长度失败: {:?}", e),
-      }
-      false
-    }
-    Err(e) => {
-      println!("读取网络包命令 ID 失败: {:?}", e);
-      false
+/// 数据是否已成功交给 Tauri 事件系统。
+fn emit_yae_data(app: &AppHandle, uid: &str, kind: &str, data: &impl serde::Serialize) -> bool {
+  let json = match serde_json::to_string(data) {
+    Ok(json) => json,
+    Err(error) => {
+      log::error!("yae_read {kind} 序列化失败：{error}");
+      return false;
     }
   };
-  let _ = file.write_all(&[u8::from(handled)]);
+  let payload = serde_json::json!({"type": kind, "data": json, "uid": uid});
+  if let Err(error) = app.emit("yae_read", payload) {
+    log::error!("yae_read {kind} 发送失败：{error}");
+    return false;
+  }
+  true
 }
 
-/// 处理玩家属性通知，将属性类型与数值写入属性映射。
+/// 解析网络包并发送列表，记录各类型的解析结果。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.2
+///
+/// # 返回
+/// 成功发送的事件类型。
+fn emit_packet<T: serde::Serialize, E: std::fmt::Display>(
+  app: &AppHandle,
+  uid: &str,
+  kind: &'static str,
+  result: Result<Vec<T>, E>,
+) -> Option<&'static str> {
+  match result {
+    Ok(list) => emit_yae_data(app, uid, kind, &list).then_some(kind),
+    Err(error) => {
+      log::error!("Yae {kind} 解析失败：{error}");
+      None
+    }
+  }
+}
+
+/// 读取完整网络包，按命令 ID 分发并向管道回写处理结果。
+///
+/// @since Beta v0.14.2
+///
+/// # 参数
+/// - `file`: 命名管道文件句柄。
+/// - `app`: Tauri 应用句柄。
+/// - `uid`: 玩家 UID。
+///
+/// # 返回
+/// 本次成功发送的事件类型，读取或回写失败时返回 I/O 错误。
+pub fn handle_packet_notify(
+  file: &mut File,
+  app: &AppHandle,
+  uid: &str,
+) -> std::io::Result<Option<&'static str>> {
+  let cmd_id = read_u16_le(file).map_err(|error| {
+    std::io::Error::new(error.kind(), format!("读取 0x04 命令 ID 失败：{error}"))
+  })?;
+  let len = read_u32_le(file)
+    .map_err(|error| std::io::Error::new(error.kind(), format!("读取 0x04 包长度失败：{error}")))?
+    as usize;
+  let data = read_exact_vec(file, len).map_err(|error| {
+    std::io::Error::new(error.kind(), format!("读取 0x04 包体失败，预期 {len} 字节：{error}"))
+  })?;
+  let kind = if cmd_id != 0 && cmd_id == read_conf("nativeConfig.achievementCmdId") as u16 {
+    emit_packet(app, uid, "achievement", parse_achi_list(&data))
+  } else if cmd_id != 0 && cmd_id == read_conf("nativeConfig.storeCmdId") as u16 {
+    emit_packet(app, uid, "store", parse_store_list(&data))
+  } else if cmd_id != 0 && cmd_id == read_conf("nativeConfig.avatarCmdId") as u16 {
+    emit_packet(app, uid, "avatar", parse_avatar_list(&data))
+  } else {
+    None
+  };
+  file.write_all(&[u8::from(kind.is_some())]).map_err(|error| {
+    std::io::Error::new(error.kind(), format!("写入 0x04 处理结果失败：{error}"))
+  })?;
+  Ok(kind)
+}
+
+/// 记录玩家属性并回写确认。
+///
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `file`: 命名管道文件句柄。
 /// - `prop_map`: 待更新的属性映射。
-pub fn handle_prop_notify(file: &mut File, prop_map: &mut HashMap<u32, f64>) {
-  println!("PlayerPropNotify");
-  // 读取剩余数据
-  let handled = match read_u32_le(file) {
-    Ok(prop_type) => match read_f64_le(file) {
-      Ok(value) => {
-        prop_map.insert(prop_type, value);
-        true
-      }
-      Err(e) => {
-        println!("读取值失败: {:?}", e);
-        false
-      }
-    },
-    Err(e) => {
-      println!("读取类型失败: {:?}", e);
-      false
-    }
-  };
-  let _ = file.write_all(&[u8::from(handled)]);
+///
+/// # 返回
+/// 读取属性和回写确认的结果。
+pub fn handle_prop_notify(
+  file: &mut File,
+  prop_map: &mut HashMap<u32, f64>,
+) -> std::io::Result<()> {
+  let prop_type = read_u32_le(file)?;
+  let value = read_f64_le(file)?;
+  prop_map.insert(prop_type, value);
+  file.write_all(&[1])
 }
 
 /// 向 DLL 写入需要回传的网络包命令 ID 列表。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `file`: 命名管道文件句柄。
@@ -277,14 +201,18 @@ pub fn handle_packet_tasks_write(file: &mut File) -> std::io::Result<()> {
     if cmd_id == 0 {
       continue;
     }
-    file.write_all(&cmd_id.to_le_bytes())?;
+    file.write_all(&cmd_id.to_le_bytes()).inspect_err(|error| {
+      log::error!("Yae 0xFA 写入 {key} 失败：{error}");
+    })?;
   }
-  file.write_all(&u32::MAX.to_le_bytes())
+  file.write_all(&u32::MAX.to_le_bytes()).inspect_err(|error| {
+    log::error!("Yae 0xFA 写入任务结束标记失败：{error}");
+  })
 }
 
 /// 向 DLL 写入需要回传的玩家属性类型列表。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `file`: 命名管道文件句柄。
@@ -293,19 +221,28 @@ pub fn handle_packet_tasks_write(file: &mut File) -> std::io::Result<()> {
 /// I/O 写入结果。
 pub fn handle_prop_tasks_write(file: &mut File) -> std::io::Result<()> {
   for prop_type in REQUIRED_PLAYER_PROPERTIES {
-    file.write_all(&prop_type.to_le_bytes())?;
+    file.write_all(&prop_type.to_le_bytes()).inspect_err(|error| {
+      log::error!("Yae 0xFB 写入属性 {prop_type} 失败：{error}");
+    })?;
   }
-  file.write_all(&u32::MAX.to_le_bytes())
+  file.write_all(&u32::MAX.to_le_bytes()).inspect_err(|error| {
+    log::error!("Yae 0xFB 写入属性任务结束标记失败：{error}");
+  })
 }
 
 /// 向 DLL 写入配置的 RVA 偏移值。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `file`: 命名管道文件句柄。
 pub fn handle_rva_write(file: &mut File) {
-  let _ = file.write_all(&0x12345678_u32.to_le_bytes());
+  let mut write_word = |bytes: [u8; 4]| {
+    if let Err(error) = file.write_all(&bytes) {
+      log::error!("Yae 0xFD 初始化配置写入失败：{error}");
+    }
+  };
+  write_word(0x12345678_u32.to_le_bytes());
   for key in [
     "updateNormalProp",
     "newString",
@@ -317,13 +254,13 @@ pub fn handle_rva_write(file: &mut File) {
     "sharedInfoPtr",
     "decompress",
   ] {
-    let _ = file.write_all(&read_rva(key).to_le_bytes());
+    write_word(read_rva(key).to_le_bytes());
   }
 }
 
 /// 汇总玩家属性为常用货币并向前端发送 `yae_read` 事件。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.2
 ///
 /// # 参数
 /// - `file`: 命名管道文件句柄。
@@ -337,11 +274,8 @@ pub fn handle_prop_list(
   prop_map: &HashMap<u32, f64>,
 ) {
   if read_conf("nativeConfig.avatarCmdId") == 0 {
-    println!("avatarCmdId 未配置，返回空角色列表");
-    let payload = serde_json::json!({"type":"avatar","data":"[]","uid":uid});
-    let _ = app_handle.emit("yae_read", payload);
+    emit_yae_data(app_handle, uid, "avatar", &serde_json::json!([]));
   }
-  println!("处理 Prop 列表，长度: {}", prop_map.len());
   let mut new_data: HashMap<u32, f64> = HashMap::new();
   // 201 = 10015 - 10022 原石
   let v1 = prop_map.get(&10015).copied().unwrap_or(0.0);
@@ -365,9 +299,8 @@ pub fn handle_prop_list(
   // 207 = 10058 千音币
   let va = prop_map.get(&10058).copied().unwrap_or(0.0);
   new_data.insert(207, va);
-  // 转成 JSON 输出
-  let json = serde_json::to_string_pretty(&new_data).unwrap();
-  let payload = serde_json::json!({ "type": "prop", "data": json, "uid": uid });
-  let _ = app_handle.emit("yae_read", payload);
-  let _ = file.write_all(&[1]);
+  emit_yae_data(app_handle, uid, "prop", &new_data);
+  if let Err(error) = file.write_all(&[1]) {
+    log::error!("Yae 结束确认写入失败：{error}");
+  }
 }
