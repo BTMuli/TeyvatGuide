@@ -34,9 +34,11 @@ tauri-build = { version = "2.8.0", features = [] }
 tempfile = "3.27.0"
 
 [dependencies]
+base64 = "0.22.1"
 chrono = "0.4.45"
 fs2 = "0.4.3"
 futures-util = "0.3.34"
+getrandom = "0.4.3"
 hex = "0.4.3"
 image = "0.25.10"
 log = "0.4.35"

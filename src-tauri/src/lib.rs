@@ -4,6 +4,7 @@
 mod client;
 mod commands;
 mod game;
+mod hutao;
 #[cfg(target_os = "windows")]
 mod loopback;
 mod plugins;
@@ -138,6 +139,9 @@ pub fn run() {
 
   // 只有在正常/管理员实例下才加载单例插件；看门狗不加载
   builder = builder.plugin(tauri_plugin_single_instance::init(move |app, argv, _cwd| {
+    if argv.iter().skip(1).any(|arg| hutao::handle_callback(app, arg)) {
+      return;
+    }
     if let Err(e) = app.emit("active_deep_link", argv) {
       eprintln!("emit active_deep_link failed: {}", e);
     }
@@ -147,6 +151,7 @@ pub fn run() {
     builder = builder.plugin(tauri_plugin_clipboard_manager::init());
   }
   builder
+    .manage(hutao::DesktopAuth::default())
     .manage(GamePackageManager::new())
     .on_window_event(move |app, event| window_event_handler(app, event))
     .plugin(tauri_plugin_notification::init())
@@ -163,6 +168,16 @@ pub fn run() {
     .plugin(tauri_plugin_machine_uid::init())
     .plugin(plugins::custom_log::build_log_plugin())
     .setup(|_app| {
+      #[cfg(target_os = "macos")]
+      {
+        use tauri_plugin_deep_link::DeepLinkExt;
+        let handle = _app.handle().clone();
+        _app.deep_link().on_open_url(move |event| {
+          for url in event.urls() {
+            hutao::handle_callback(&handle, url.as_str());
+          }
+        });
+      }
       // 开发模式不会经过安装器，需要主动把协议关联到当前调试可执行文件。
       #[cfg(all(debug_assertions, any(target_os = "windows", target_os = "linux")))]
       {
@@ -186,6 +201,10 @@ pub fn run() {
       Ok(())
     })
     .invoke_handler(generate_handler![
+      hutao::hutao_request,
+      hutao::login::hutao_login,
+      hutao::login::hutao_cancel_login,
+      hutao::hutao_refresh,
       tray::sync_tray_login,
       init_app,
       create_window,

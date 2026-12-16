@@ -242,6 +242,7 @@ function getSentryFeedbackOptions(): FeedbackInternalOptions {
 
 /**
  * 自定义URL协议监听处理
+ * @since Beta v0.14.2
  * @param {Event<string>} event - 事件
  * @returns {Promise<void>}
  */
@@ -253,10 +254,9 @@ async function handleDpListen(event: Event<string>): Promise<void> {
   const payload = await parseDeepLink(event.payload);
   if (payload === false) {
     showSnackbar.error("无效的 deep link！", 3000);
-    await TGLogger.Error(`[App][getDeepLink] 无效的 deep link！ ${JSON.stringify(event.payload)}`);
+    await TGLogger.Error("[App][getDeepLink] 无效的 deep link！");
     return;
   }
-  await TGLogger.Info(`[App][getDeepLink] ${event.payload}`);
   await handleDeepLink(payload);
 }
 
@@ -455,9 +455,9 @@ async function handleAppInit(): Promise<void> {
   await checkUpdate();
   try {
     await handleCommands(await getMatches());
-  } catch (e) {
+  } catch {
+    // 冷启动的协议参数可能包含一次性授权码，不输出 CLI 错误正文。
     console.error("获取启动参数异常");
-    console.error(e);
   }
   void showChangelogIfNeeded();
 }
@@ -688,7 +688,7 @@ async function handleWindowClose(): Promise<void> {
 // 处理命令行参数
 async function handleCommands(cmds: CliMatches): Promise<void> {
   if (cmds.subcommand === null) return;
-  void logSentryInfo(`捕获到启动参数:${JSON.stringify(cmds)}`);
+  void logSentryInfo(`捕获到启动命令 ${cmds.subcommand.name}`);
   // 用户脚本
   if (cmds.subcommand.name === "us") {
     const usMatch = cmds.subcommand.matches;

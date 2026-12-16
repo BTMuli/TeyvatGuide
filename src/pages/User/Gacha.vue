@@ -129,9 +129,12 @@
     <template #append>
       <div class="gacha-top-append">
         <div class="gacha-hutao-box">
-          <div class="gacha-hutao-account" title="胡桃云" @click="tryLoginHutao()">
-            <img alt="hutao" src="/platforms/other/hutao.webp" />
-            <span>{{ userName ?? "登录胡桃云" }}</span>
+          <div class="gacha-hutao-account">
+            <template v-if="isLoginHutao">
+              <img alt="胡桃云" src="/platforms/other/hutao.webp" />
+              <span>{{ userName }}</span>
+            </template>
+            <THutaoLogin v-else />
           </div>
           <v-btn
             :disabled="!isLoginHutao"
@@ -152,6 +155,7 @@
             下载
           </v-btn>
           <v-btn
+            v-if="HUTAO_DELETE_ENABLED"
             :disabled="!isLoginHutao"
             class="gacha-top-btn danger-btn"
             prepend-icon="mdi-delete"
@@ -272,6 +276,7 @@
   <UgoHutaoDu v-model="hutaoShow" :mode="htMode" @selected="handleHutaoDu" />
 </template>
 <script lang="ts" setup>
+import THutaoLogin from "@comp/app/t-hutao-login.vue";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import GroEcharts from "@comp/userGacha/gro-echarts.vue";
@@ -286,6 +291,7 @@ import { useGachaPeriodFilter } from "@hooks/useGachaPeriodFilter.js";
 import { useGachaRefresh } from "@hooks/useGachaRefresh.js";
 import { useGachaUigfFiles } from "@hooks/useGachaUigfFiles.js";
 import { useHutaoGachaSync } from "@hooks/useHutaoGachaSync.js";
+import { HUTAO_DELETE_ENABLED } from "@Hutao/request/desktop.js";
 import TSUserGacha from "@Sqlm/userGacha.js";
 import useUserStore from "@store/user.js";
 import { maskUid, maskUidTail, uidItemTitle, uidItemValue } from "@utils/display/TGUid.js";
@@ -370,12 +376,16 @@ const {
   htMode,
   userName,
   isLoginHutao,
-  tryLoginHutao,
+  tryDeleteGacha,
   tryUploadGacha,
   tryDownloadGacha,
-  tryDeleteGacha,
   handleHutaoDu,
-} = useHutaoGachaSync({ yattaData, loadYatta });
+} = useHutaoGachaSync({ yattaData, loadYatta, refreshRecords: refreshHutaoRecords });
+
+async function refreshHutaoRecords(): Promise<void> {
+  await reloadUid(uidCur.value);
+  if (uidCur.value) gachaListCur.value = await TSUserGacha.record.all(uidCur.value);
+}
 
 onMounted(async () => {
   await showLoading.start("正在加载祈愿数据", "正在获取祈愿 UID 列表");
@@ -483,7 +493,6 @@ async function toBeyond(): Promise<void> {
   justify-content: center;
   color: var(--tgc-od-red);
   column-gap: 4px;
-  cursor: pointer;
 
   img {
     width: 20px;

@@ -398,6 +398,12 @@ async function clearUser(user: TGApp.App.Account.User): Promise<void> {
   color: var(--tgc-white-1);
 }
 
+.tcu-box :deep(.v-card-title) {
+  font-family: var(--font-title);
+  font-size: 18px;
+  line-height: 24px;
+}
+
 .tcu-btn {
   margin-left: 5px;
 }

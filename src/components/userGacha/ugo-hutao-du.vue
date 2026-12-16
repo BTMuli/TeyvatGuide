@@ -1,234 +1,181 @@
-<!-- 胡桃悬浮层 -->
+<!-- 胡桃云祈愿备份选择 -->
 <template>
-  <TOverlay v-model="visible" blur-val="5px">
-    <div class="ugo-hutao-du">
-      <div class="ugo-hd-title">请选择要{{ title }}的数据</div>
+  <TopOverlay
+    v-model="visible"
+    :titleId
+    :showShare="false"
+    panelWidth="420px"
+    closeAriaLabel="关闭胡桃云祈愿记录选择"
+  >
+    <template #icon>
+      <img alt="" class="hutao-icon" src="/platforms/other/hutao.webp" />
+    </template>
+    <template #header>
+      <h2 :id="titleId" class="hutao-title">{{ title }}祈愿记录</h2>
+    </template>
+    <div class="hutao-list">
       <v-progress-circular v-if="loading" color="var(--tgc-od-blue)" indeterminate />
-      <v-item-group v-else v-model="selectedUid" :multiple="true" class="ugo-hd-list">
-        <v-item
-          v-for="(item, idx) in uidList"
-          :key="idx"
-          v-slot="{ isSelected, toggle }"
+      <span v-else-if="uidList.length === 0">
+        {{ mode === "upload" ? "本地暂无祈愿记录" : "胡桃云暂无祈愿备份" }}
+      </span>
+      <label v-for="item in uidList" :key="item.uid" class="hutao-uid">
+        <input
+          v-model="selectedUid"
+          type="checkbox"
           :value="item.uid"
-        >
-          <div class="ugo-hd-item" @click="toggle">
-            <div class="ugo-hdi-check">
-              <v-btn :class="{ active: isSelected }" class="ugo-hdi-btn" variant="elevated">
-                <v-icon>{{ isSelected ? "mdi-check" : "mdi-checkbox-blank-outline" }}</v-icon>
-              </v-btn>
-            </div>
-            <div class="ugo-hdi-info">
-              <span>UID:{{ maskUidTail(item.uid) }}</span>
-              <span>{{ item.cnt }}条</span>
-            </div>
-          </div>
-        </v-item>
-      </v-item-group>
-      <div class="ugo-hd-acts">
-        <v-btn :rounded="true" class="ugo-hdi-btn" @click="visible = false">取消</v-btn>
-        <v-btn
-          :rounded="true"
-          :class="{ 'danger-btn': props.mode === 'delete' }"
-          class="ugo-hdi-btn"
-          @click="handleSelected()"
-        >
-          确定
-        </v-btn>
-      </div>
+          @change="handleUidChange(item.uid)"
+        />
+        <span>UID {{ maskUidTail(item.uid) }}</span>
+        <span>{{ item.cnt }} 条</span>
+      </label>
     </div>
-  </TOverlay>
+    <template #footer>
+      <v-btn variant="text" @click="visible = false">取消</v-btn>
+      <v-btn
+        :disabled="
+          loading || !selectedUid.length || (mode === 'delete' && selectedUid.length !== 1)
+        "
+        :class="{ 'danger-btn': mode === 'delete' }"
+        variant="flat"
+        @click="handleSelected"
+      >
+        {{ title }}
+      </v-btn>
+    </template>
+  </TopOverlay>
 </template>
+
 <script lang="ts" setup>
-import TOverlay from "@comp/app/t-overlay.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
-import hutao from "@Hutao/index.js";
+import DesktopGachaReq from "@Hutao/request/desktopGachaReq.js";
 import TSUserGacha from "@Sqlm/userGacha.js";
 import useHutaoStore from "@store/hutao.js";
 import { maskUidTail } from "@utils/display/TGUid.js";
 import TGHttps from "@utils/network/TGHttps.js";
-import TGLogger from "@utils/system/TGLogger.js";
-import { storeToRefs } from "pinia";
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, ref, shallowRef, useId, watch } from "vue";
 
+/**
+ * 胡桃云同步操作。
+ * @since Beta v0.14.2
+ */
 export type UgoHutaoMode = "download" | "upload" | "delete";
 type UgoHutaoDuUid = { uid: string; cnt: number };
-
-type UgoHutaoDuProps = { mode: UgoHutaoMode };
 type UgoHutaoDuEmits = { selected: [uids: Array<string>, mode: UgoHutaoMode] };
 
-const visible = defineModel<boolean>();
+const visible = defineModel<boolean>({ required: true });
 const emits = defineEmits<UgoHutaoDuEmits>();
-const props = defineProps<UgoHutaoDuProps>();
-
+const { mode } = defineProps<{ mode: UgoHutaoMode }>();
+const titleId = useId();
+const account = useHutaoStore();
+const title = computed<string>(() => ({ upload: "上传", download: "下载", delete: "删除" })[mode]);
 const loading = ref<boolean>(false);
 const uidList = shallowRef<Array<UgoHutaoDuUid>>([]);
-const selectedUid = shallowRef<Array<string>>([]);
-const title = computed<string>(() => {
-  switch (props.mode) {
-    case "upload":
-      return "上传";
-    case "download":
-      return "下载";
-    case "delete":
-      return "删除";
-    default:
-      return "";
+const selectedUid = ref<Array<string>>([]);
+
+watch([visible, () => mode], async ([open, action], _, onCleanup) => {
+  if (!open) return;
+  let active = true;
+  onCleanup(() => {
+    active = false;
+  });
+  loading.value = true;
+  selectedUid.value = [];
+  uidList.value = [];
+  try {
+    const list =
+      action === "upload"
+        ? await loadLocal()
+        : (await loadCloud()).map(({ Uid, ItemCount }) => ({ uid: Uid, cnt: ItemCount }));
+    if (active) uidList.value = list;
+  } catch (error) {
+    if (!active) return;
+    visible.value = false;
+    showSnackbar.error(`获取祈愿记录失败：${TGHttps.getErrMsg(error)}`, 3000);
+  } finally {
+    if (active) loading.value = false;
   }
 });
 
-const hutaoStore = useHutaoStore();
-const { accessToken, isLogin } = storeToRefs(hutaoStore);
-
-watch(
-  () => [visible.value, props.mode],
-  async () => {
-    if (visible.value) {
-      loading.value = true;
-      selectedUid.value = [];
-      uidList.value = [];
-      if (props.mode == "upload") {
-        await loadUpload();
-      } else {
-        await loadDownload();
-      }
-      loading.value = false;
-    }
-  },
-  { immediate: true },
-);
-
-async function loadUpload(): Promise<void> {
-  const uids = await TSUserGacha.getUidList();
-  const tmpData: Array<UgoHutaoDuUid> = [];
-  for (const uid of uids) {
-    const dataRaw = await TSUserGacha.record.all(uid);
-    tmpData.push({ uid: uid, cnt: dataRaw.length });
-  }
-  uidList.value = tmpData;
+async function loadCloud(): Promise<TGApp.Plugins.Hutao.DesktopGacha.EntryRes> {
+  if (!account.isLogin) throw new Error("请先登录胡桃云");
+  return await DesktopGachaReq.entry();
 }
 
-async function loadDownload(): Promise<void> {
-  if (!isLogin.value) return;
-  if (!hutaoStore.checkIsValid()) await hutaoStore.tryRefreshToken();
-  if (!accessToken.value) return;
-  try {
-    const info = await hutao.Gacha.entry(accessToken.value);
-    if (info.retcode !== 0) {
-      showSnackbar.warn(`[${info.retcode}] ${info.message}`);
-      await TGLogger.Warn(
-        `[ugo-hutao-du][loadDownload] 获取入口数据失败：${info.retcode} ${info.message}`,
-      );
-      return;
-    }
-    if (!info.data) {
-      showSnackbar.warn("获取入口数据返回为空");
-      await TGLogger.Warn(`[ugo-hutao-du][loadDownload] 获取入口数据返回为空`);
-      return;
-    }
-    uidList.value = info.data.map((i) => ({ uid: i.Uid, cnt: i.ItemCount }));
-  } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
-    showSnackbar.error(`获取入口数据失败：${errMsg}`);
-    await TGLogger.Error(`[ugo-hutao-du][loadDownload] 获取入口数据异常：${errMsg}`);
+async function loadLocal(): Promise<Array<UgoHutaoDuUid>> {
+  const list: Array<UgoHutaoDuUid> = [];
+  for (const uid of await TSUserGacha.getUidList()) {
+    const records = await TSUserGacha.record.all(uid);
+    list.push({ uid, cnt: records.length });
   }
+  return list;
 }
 
 function handleSelected(): void {
-  if (!selectedUid.value || selectedUid.value.length == 0) {
-    showSnackbar.warn("请选择至少一个UID");
+  if (
+    loading.value ||
+    !selectedUid.value.length ||
+    (mode === "delete" && selectedUid.value.length !== 1)
+  )
     return;
-  }
-  emits("selected", selectedUid.value, props.mode);
+  emits("selected", selectedUid.value, mode);
   visible.value = false;
 }
+
+function handleUidChange(uid: string): void {
+  if (mode !== "delete") return;
+  selectedUid.value = selectedUid.value.includes(uid) ? [uid] : [];
+}
 </script>
+
 <style lang="scss" scoped>
-.ugo-hutao-du {
-  position: relative;
-  display: flex;
-  width: 400px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 8px;
-  border: 1px solid var(--common-shadow-2);
-  border-radius: 4px;
-  background: var(--app-page-bg);
-  row-gap: 8px;
+.hutao-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: contain;
 }
 
-.ugo-hd-title {
-  position: relative;
+.hutao-title {
+  margin: 0;
   color: var(--common-text-title);
   font-family: var(--font-title);
-  font-size: 18px;
+  font-size: 20px;
+  font-weight: normal;
+  line-height: 26px;
+  white-space: nowrap;
 }
 
-.ugo-hd-list {
-  position: relative;
+.hutao-list {
   display: flex;
-  width: 100%;
-  height: 100%;
-  max-height: 360px;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
   gap: 8px;
-  overflow-y: auto;
 }
 
-.ugo-hd-item {
-  position: relative;
+.hutao-uid {
   display: flex;
   width: 100%;
-  height: 100%;
-  box-sizing: border-box;
   align-items: center;
-  justify-content: flex-start;
-  column-gap: 8px;
-}
+  padding: 12px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  cursor: pointer;
+  gap: 12px;
 
-.ugo-hdi-info {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
+  &:has(input:checked) {
+    border-color: var(--tgc-od-blue);
+  }
 
-  span:first-child {
-    font-family: var(--font-title);
-    font-size: 14px;
-    line-height: 16px;
+  input {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
   }
 
   span:last-child {
-    font-size: 12px;
-    line-height: 16px;
+    margin-left: auto;
   }
-}
-
-.ugo-hdi-btn {
-  height: 40px;
-  border: 1px solid var(--common-shadow-2);
-  background: var(--tgc-btn-1);
-  color: var(--btn-text);
-  font-family: var(--font-title);
-
-  &.active {
-    color: var(--tgc-od-green);
-  }
-}
-
-.ugo-hd-acts {
-  position: relative;
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.danger-btn {
-  color: var(--tgc-od-red);
 }
 </style>

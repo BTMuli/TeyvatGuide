@@ -77,9 +77,12 @@
           </v-btn>
         </div>
         <div class="uct-extension-right">
-          <div class="uct-hutao-account" title="胡桃云" @click="tryLoginHutao()">
-            <img alt="hutao" src="/platforms/other/hutao.webp" />
-            <span>{{ userName ?? "登录胡桃云" }}</span>
+          <div class="uct-hutao-account">
+            <template v-if="isLoginHutao">
+              <img alt="胡桃云" src="/platforms/other/hutao.webp" />
+              <span>{{ userName }}</span>
+            </template>
+            <THutaoLogin v-else />
           </div>
           <v-btn
             class="uc-btn"
@@ -175,6 +178,7 @@
 </template>
 <script lang="ts" setup>
 import TFloatingToc, { type FloatingTocItem } from "@comp/app/t-floating-toc.vue";
+import THutaoLogin from "@comp/app/t-hutao-login.vue";
 import showDialog from "@comp/func/dialog.js";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
@@ -211,7 +215,7 @@ const router = useRouter();
 const hutaoStore = useHutaoStore();
 
 const { account, cookie } = storeToRefs(useUserStore());
-const { userName } = storeToRefs(hutaoStore);
+const { userName, isLogin: isLoginHutao } = storeToRefs(hutaoStore);
 
 const userTab = ref<number>(0);
 const version = ref<string>();
@@ -332,10 +336,6 @@ async function loadCombat(): Promise<void> {
   if (uidCur.value === undefined || uidCur.value === "") return;
   localCombat.value = await TSUserCombat.getCombat(uidCur.value);
   if (localCombat.value.length > 0) userTab.value = localCombat.value[0].id;
-}
-
-async function tryLoginHutao(): Promise<void> {
-  if (!userName.value) await hutaoStore.tryLogin();
 }
 
 async function refreshCombat(): Promise<void> {
@@ -621,7 +621,6 @@ async function uploadCombat(): Promise<void> {
   justify-content: center;
   color: var(--tgc-od-red);
   column-gap: 4px;
-  cursor: pointer;
 
   img {
     width: 20px;

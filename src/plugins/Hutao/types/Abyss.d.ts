@@ -1,6 +1,6 @@
 /**
  * 深境螺旋
- * @since Beta v0.11.3
+ * @since Beta v0.14.2
  */
 
 declare namespace TGApp.Plugins.Hutao.Abyss {
@@ -21,7 +21,7 @@ declare namespace TGApp.Plugins.Hutao.Abyss {
   };
   /**
    * 深渊记录上传数据
-   * @since Alpha v0.2.1
+   * @since Beta v0.14.2
    * @see HutaoRequest.Abyss.postData
    */
   type RecordUpload = {
@@ -33,8 +33,8 @@ declare namespace TGApp.Plugins.Hutao.Abyss {
     SpiralAbyss: RecordData;
     /** 角色信息 */
     Avatars: Array<Avatar>;
-    /** 保留用户名 */
-    ReservedUserName: string;
+    /** 用于领取祈愿服务时长的胡桃云账号邮箱，可省略 */
+    ReservedUserName?: string | null;
   };
 
   /**

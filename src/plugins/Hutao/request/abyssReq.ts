@@ -1,6 +1,6 @@
 /**
  * 深渊相关请求
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  */
 import TGHttps from "@utils/network/TGHttps.js";
 
@@ -124,7 +124,7 @@ async function uploadData(
 
 /**
  * 将本地数据转为上传用的数据
- * @since Beta v0.6.3
+ * @since Beta v0.14.2
  * @param data - 本地数据
  * @returns 上传用的数据
  */
@@ -134,7 +134,7 @@ function transData(data: TGApp.Sqlite.Abyss.TableTrans): TGApp.Plugins.Hutao.Aby
     Identity: "TeyvatGuide",
     SpiralAbyss: transAbyssData(data),
     Avatars: [],
-    ReservedUserName: "",
+    ReservedUserName: null,
   };
 }
 

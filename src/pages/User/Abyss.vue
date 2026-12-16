@@ -62,9 +62,12 @@
           <span>统计数据</span>
         </v-btn>
         <div class="uat-extension-right">
-          <div class="uat-hutao-account" title="胡桃云" @click="tryLoginHutao()">
-            <img alt="hutao" src="/platforms/other/hutao.webp" />
-            <span>{{ userName ?? "登录胡桃云" }}</span>
+          <div class="uat-hutao-account">
+            <template v-if="isLoginHutao">
+              <img alt="胡桃云" src="/platforms/other/hutao.webp" />
+              <span>{{ userName }}</span>
+            </template>
+            <THutaoLogin v-else />
           </div>
           <v-btn class="ua-btn" prepend-icon="mdi-upload" variant="elevated" @click="uploadAbyss()">
             上传
@@ -158,6 +161,7 @@
 </template>
 <script lang="ts" setup>
 import TFloatingToc, { type FloatingTocItem } from "@comp/app/t-floating-toc.vue";
+import THutaoLogin from "@comp/app/t-hutao-login.vue";
 import TSubLine from "@comp/app/t-subline.vue";
 import showDialog from "@comp/func/dialog.js";
 import showLoading from "@comp/func/loading.js";
@@ -192,7 +196,7 @@ const router = useRouter();
 const hutaoStore = useHutaoStore();
 
 const { account, cookie } = storeToRefs(useUserStore());
-const { userName } = storeToRefs(hutaoStore);
+const { userName, isLogin: isLoginHutao, rewardEmail, maskedRewardEmail } = storeToRefs(hutaoStore);
 const userTab = ref<number>(0);
 const version = ref<string>();
 const uidCur = ref<string>();
@@ -257,10 +261,6 @@ async function toCombat(): Promise<void> {
 
 async function toChallenge(): Promise<void> {
   await router.push({ name: "幽境危战" });
-}
-
-async function tryLoginHutao(): Promise<void> {
-  if (!userName.value) await hutaoStore.tryLogin();
 }
 
 async function loadAbyss(): Promise<void> {
@@ -377,11 +377,74 @@ async function deleteAbyss(): Promise<void> {
   await loadAbyss();
 }
 
-async function uploadAbyss(): Promise<void> {
-  if (!userName.value || userName.value === "") {
-    const check = await showDialog.check("确定上传？", "未设置胡桃云账号");
-    if (!check) return;
+type RewardEmailSelection = string | null | false;
+
+async function selectRewardEmail(): Promise<RewardEmailSelection> {
+  let selectedEmail = rewardEmail.value.trim();
+  while (true) {
+    if (selectedEmail === "") {
+      const confirmed = await showDialog.checkF({
+        title: "未设置深渊奖励邮箱",
+        text: isLoginHutao.value
+          ? "本期首次上传深渊数据可获赠3天祈愿服务时长。未填写邮箱会放弃本次奖励，之后重复上传无法补领。"
+          : "本期首次上传深渊数据可获赠3天祈愿服务时长。未登录或未填写邮箱会放弃本次奖励，之后重复上传无法补领。",
+        confirmLabel: "继续上传",
+        cancelLabel: isLoginHutao.value ? "设置邮箱" : "取消",
+        otcancel: true,
+      });
+      if (confirmed === true) return null;
+      if (confirmed !== false || !isLoginHutao.value) {
+        showSnackbar.cancel("已取消上传");
+        return false;
+      }
+      const sessionId = hutaoStore.sessionId;
+      await hutaoStore.editRewardEmail();
+      if (sessionId !== hutaoStore.sessionId) return false;
+      selectedEmail = rewardEmail.value.trim();
+      if (selectedEmail === "") {
+        showSnackbar.cancel("未设置奖励邮箱，已取消上传");
+        return false;
+      }
+      continue;
+    }
+
+    const confirmed = await showDialog.checkF({
+      title: "确认深渊奖励邮箱",
+      text: `本次上传将关联 ${maskedRewardEmail.value}，请确认该邮箱属于当前胡桃通行证。`,
+      confirmLabel: "确认上传",
+      cancelLabel: "修改邮箱",
+      otcancel: true,
+    });
+    if (confirmed === true) {
+      if (rewardEmail.value.trim() === selectedEmail) return selectedEmail;
+      showSnackbar.warn("奖励邮箱已变更，请重新确认后上传");
+      return false;
+    }
+    if (confirmed === undefined) {
+      showSnackbar.cancel("已取消上传");
+      return false;
+    }
+    if (!isLoginHutao.value) {
+      showSnackbar.cancel("未确认奖励邮箱，已取消上传");
+      return false;
+    }
+    const sessionId = hutaoStore.sessionId;
+    await hutaoStore.editRewardEmail();
+    if (sessionId !== hutaoStore.sessionId) return false;
+    const updatedEmail = rewardEmail.value.trim();
+    if (updatedEmail === selectedEmail) {
+      showSnackbar.cancel("奖励邮箱未修改，已取消上传");
+      return false;
+    }
+    if (updatedEmail === "") {
+      showSnackbar.cancel("未设置奖励邮箱，已取消上传");
+      return false;
+    }
+    selectedEmail = updatedEmail;
   }
+}
+
+async function uploadAbyss(): Promise<void> {
   await TGLogger.Info("[Abyss][uploadAbyss] 上传深渊数据");
   const maxId = Math.max(...localAbyss.value.map((i) => i.id));
   const abyssData = localAbyss.value.find((item) => item.id === maxId);
@@ -419,12 +482,14 @@ async function uploadAbyss(): Promise<void> {
     showSnackbar.warn(`未找到 ${maskUid(uidCur.value)} 对应 CK，无法刷新角色数据进行上传`);
     return;
   }
+  const uploadSessionId = hutaoStore.sessionId;
+  const selectedRewardEmail = await selectRewardEmail();
+  if (selectedRewardEmail === false) return;
   await showLoading.start(
     `正在上传 ${maskUid(gcFind.gameUid)} 的深渊数据`,
     `期数：${abyssData.id}`,
   );
   const transAbyss = Hutao.Abyss.utils.transData(abyssData);
-  if (userName.value) transAbyss.ReservedUserName = userName.value;
   const check = await refreshAvatars(acFind.cookie!, gcFind);
   if (!check) {
     await showLoading.end();
@@ -448,6 +513,15 @@ async function uploadAbyss(): Promise<void> {
   await showLoading.update("正在转换角色数据");
   transAbyss.Avatars = Hutao.Abyss.utils.transAvatars(roles);
   await showLoading.update("正在上传深渊数据");
+  if (
+    uploadSessionId !== hutaoStore.sessionId ||
+    (selectedRewardEmail ?? "") !== rewardEmail.value.trim()
+  ) {
+    await showLoading.end();
+    showSnackbar.warn("胡桃云账号或奖励邮箱已变更，请重新确认后上传");
+    return;
+  }
+  transAbyss.ReservedUserName = selectedRewardEmail;
   try {
     const res = await Hutao.Abyss.upload(transAbyss);
     if (res.retcode !== 0) {
@@ -456,9 +530,8 @@ async function uploadAbyss(): Promise<void> {
       await TGLogger.Warn(`[Abyss][uploadAbyss] 上传深渊数据失败：${res.retcode} ${res.message}`);
       return;
     }
-    showSnackbar.success(res.message ?? "上传深渊数据成功，即将刷新祈愿时长");
+    showSnackbar.success(res.message ?? "上传深渊数据成功");
     await TGLogger.Info("[Abyss][uploadAbyss] 上传深渊数据成功");
-    await TGLogger.Info(`[${res.retcode}] ${res.message}`);
   } catch (e) {
     const errMsg = TGHttps.getErrMsg(e);
     await showLoading.end();
@@ -466,14 +539,16 @@ async function uploadAbyss(): Promise<void> {
     await TGLogger.Error(`[Abyss][uploadAbyss] 上传深渊数据异常：${errMsg}`);
     return;
   }
-  await showLoading.update("正在刷新胡桃云数据");
-  await new Promise<void>((resolve) => setTimeout(resolve, 5000));
-  try {
-    await hutaoStore.tryRefreshInfo();
-  } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
-    showSnackbar.error(`刷新胡桃云数据失败：${errMsg}`);
-    await TGLogger.Error(`[Abyss][uploadAbyss] 刷新胡桃云数据异常：${errMsg}`);
+  if (selectedRewardEmail !== null && isLoginHutao.value) {
+    await showLoading.update("正在刷新胡桃云数据");
+    await new Promise<void>((resolve) => setTimeout(resolve, 5000));
+    try {
+      await hutaoStore.tryRefreshInfo();
+    } catch (e) {
+      const errMsg = TGHttps.getErrMsg(e);
+      showSnackbar.error(`刷新胡桃云数据失败：${errMsg}`);
+      await TGLogger.Error(`[Abyss][uploadAbyss] 刷新胡桃云数据异常：${errMsg}`);
+    }
   }
   await showLoading.end();
 }
@@ -634,7 +709,6 @@ async function refreshAvatars(
   justify-content: center;
   color: var(--tgc-od-red);
   column-gap: 4px;
-  cursor: pointer;
 
   img {
     width: 20px;
