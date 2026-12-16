@@ -49,6 +49,12 @@ Consequences:
 ## Preview workflow
 
 1. Inspect `src-tauri/tauri.conf.json`, `src-tauri/src/lib.rs`, and the target UI before starting.
+   From the repository root, prepare a directory for this run's [temporary files](../testing/SKILL.md#temporary-files).
+
+   ```powershell
+   $runDir = New-Item -ItemType Directory -Path "temp/preview-$([guid]::NewGuid())"
+   ```
+
 2. Check for an already-running debug instance:
 
    ```powershell
@@ -57,9 +63,9 @@ Consequences:
    ```
 
 3. If `status` reports a live candidate, reuse it and skip starting a new process. Only when nothing is running,
-   start `pnpm tauri dev --exit-on-panic` as a hidden background process. Redirect stdout and stderr to explicit
-   files under `$env:TEMP`, retain the returned process ID, and report build progress when it takes longer than one
-   turn.
+   start `pnpm tauri dev --exit-on-panic` as a hidden background process. Redirect stdout and stderr to separate
+   files in `$runDir.FullName`, retain the returned process ID, and report build progress when it takes longer
+   than one turn.
 4. Verify the setup and connection before interacting:
 
    ```powershell
@@ -85,10 +91,11 @@ Consequences:
    tauri-connector --window-id TeyvatGuide runtime -l error
    ```
 
-7. Save screenshots to an explicit temporary path and inspect the image visually. The command prints the resolved
+7. Save screenshots in the same run directory and inspect each image visually. The command prints the resolved
    path and `sha256` as JSON; a requested path is not overwritten unless `--overwrite` is passed:
 
    ```powershell
+   $shotPath = Join-Path $runDir.FullName "preview-$([guid]::NewGuid()).png"
    tauri-connector --window-id TeyvatGuide screenshot $shotPath -f png -m 1600 --name-hint preview
    ```
 
@@ -110,7 +117,7 @@ Execute serializable inspection scripts and act-then-verify in one call:
 
 ```powershell
 tauri-connector --window-id TeyvatGuide eval "JSON.stringify({ href: location.href, title: document.title })"
-tauri-connector --window-id TeyvatGuide act click "@e7" --wait-selector ".uc-box" --screenshot --logs
+tauri-connector --window-id TeyvatGuide act click "@e7" --wait-selector ".uc-box" --logs
 ```
 
 Locators are the fallback when refs are stale or unavailable:

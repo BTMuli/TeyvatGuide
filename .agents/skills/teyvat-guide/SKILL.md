@@ -19,6 +19,8 @@ missing function comments. Use `package.json.since` for version markers and foll
 6. Only use the desktop connector when the user explicitly requests tauri-connector screenshot recognition. Follow
    `../tauri-connector/SKILL.md` and reuse the running debug instance.
 7. Make the smallest coherent change and avoid unrelated cleanup, bulk data rewrites, or generated artifacts.
+   Keep temporary work in a dedicated subdirectory of the repository root's `temp/`. Follow the
+   [temporary file guidelines](../testing/SKILL.md#temporary-files) for tool output and cleanup.
 8. Use [testing and delivery checks](../testing/SKILL.md) to select validation proportional to the change. Add focused
    regression coverage when it protects changed behavior, and report the exact checks and any gaps. `pnpm lint`
    alone does not run type checking, unit tests, or Rust checks.

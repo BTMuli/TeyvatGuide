@@ -43,15 +43,23 @@ still needed without starting the app solely for validation.
 `pnpm lint` currently runs the non-fix `lint:*` scripts (code and style). It does **not** include `lint-vue`, Rust
 formatting, Rust compilation, or desktop behavior. Re-read the scripts when they change.
 
+## Temporary files
+
+- When verification needs temporary files, create a dedicated subdirectory under the repository root's Git-ignored
+  `temp/`. Resolve the path from the repository root. Do not fall back to the system temp directory.
+- Keep temporary scripts, fixtures, logs, screenshots, and other outputs there. Pass explicit paths to tools,
+  including `--user-data-dir` for a temporary browser profile.
+- After verification, wait for temporary processes to release their files before cleanup. Remove only this run's
+  temporary files. Preserve requested deliverables and unrelated contents of `temp/`.
+
 ## Behavior verification without tests
 
-- Reproduce the changed flow with the smallest practical manual check: dev server interaction, a desktop run, or a
-  focused Node/tsx script kept outside the repository when possible. Do not add a permanent test harness for it.
+- Reproduce the changed flow with a dev server interaction, a desktop run, or a focused temporary Node/tsx script.
+  Do not add a permanent test harness for it.
 - For request-layer or boundary-validation changes, inspect the guard and exercise success, business-error, and
   malformed-payload paths with a temporary script or captured payload; see
   [boundary validation rules](../../rules/boundary-validation-rules.md).
 - State the exact scenario exercised and the observed result. A type check or lint pass is not behavior evidence.
-- Clean up temporary scripts and outputs after verification; keep them under a purpose-named OS temporary directory.
 
 ## Builds, failures, and delivery
 
