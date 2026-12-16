@@ -50,14 +50,18 @@
       />
     </div>
     <div class="tpc-body">
-      <div
+      <button
+        :aria-label="selectMode ? card.title : '生成分享图：' + card.title"
+        :aria-pressed="selectMode ? isSelected : undefined"
         :class="{ 'tpc-title-empty': isUntitled }"
+        :disabled="sharing"
         :title="card.title"
         class="tpc-title"
-        @click="toPost()"
+        type="button"
+        @click.stop="selectMode ? trySelect() : shareCard()"
       >
         <TpTitle :singleLine="listMode || isUntitled" :text="card.title" />
-      </div>
+      </button>
       <div v-if="card.user !== null" class="tpc-mid">
         <TpAvatar :data="card.user" position="left" @click.stop="onUserClick()" />
       </div>
@@ -113,7 +117,7 @@
             </div>
           </Teleport>
         </div>
-        <div v-if="card.data !== null || !props.selectMode" class="tpc-data">
+        <div v-if="card.data !== null || (showShareButton && !selectMode)" class="tpc-data">
           <template v-if="card.data !== null">
             <div :title="`浏览数：${fmtUtil.num(card.data.view)}`" class="tpc-info-item">
               <v-icon size="12">mdi-eye</v-icon>
@@ -144,11 +148,11 @@
             />
           </template>
           <TpPostShare
+            v-if="showShareButton"
             :count="card.data?.forward"
             :disabled="props.selectMode"
             :iconSize="12"
             :loading="sharing"
-            :postId="props.post.post.post_id"
             class="tpc-info-item"
             icon="mdi-share-variant"
             @share="shareCard"
@@ -200,7 +204,10 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
-/** 帖子卡片参数 */
+/**
+ * 帖子卡片参数
+ * @since Beta v0.14.2
+ */
 type TPostCardProps = {
   /** 帖子数据 */
   post: TGApp.BBS.Post.FullData;
@@ -208,6 +215,8 @@ type TPostCardProps = {
   selectMode?: boolean;
   /** 是否是列表布局 */
   listMode?: boolean;
+  /** 是否在数据行显示分享按钮 */
+  showShareButton?: boolean;
 };
 type TPostCardEmits = {
   selected: [v: string];
@@ -243,7 +252,11 @@ const route = useRoute();
 const router = useRouter();
 const { forumList } = storeToRefs(useBBSStore());
 
-const props = withDefaults(defineProps<TPostCardProps>(), { selectMode: false, listMode: false });
+const props = withDefaults(defineProps<TPostCardProps>(), {
+  selectMode: false,
+  listMode: false,
+  showShareButton: true,
+});
 const emits = defineEmits<TPostCardEmits>();
 const sharing = ref<boolean>(false);
 
@@ -707,9 +720,12 @@ function onUserClick(): void {
   max-width: 100%;
   padding: 4px 8px;
   margin-right: auto;
+  color: inherit;
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
+  text-align: left;
 
   .list-mode & {
     overflow: hidden;

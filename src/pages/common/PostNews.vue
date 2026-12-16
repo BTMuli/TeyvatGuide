@@ -39,7 +39,7 @@
     <v-window-item v-for="value in bbsEnum.post.newsTypeList" :key="value" :value>
       <div class="pn-grid">
         <div v-for="post in postData[value]" :key="post.post.post_id">
-          <TPostCard :post />
+          <TPostCard :post :showShareButton="false" />
         </div>
       </div>
     </v-window-item>

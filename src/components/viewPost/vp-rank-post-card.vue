@@ -61,11 +61,12 @@
     <div class="rank-post-body">
       <h2>
         <button
-          :aria-label="'打开帖子：' + title"
+          :aria-label="'生成分享图：' + title"
+          :disabled="sharing"
           :title
           class="rank-post-title"
           type="button"
-          @click="openPost"
+          @click="shareCard"
         >
           {{ title }}
         </button>
@@ -104,7 +105,6 @@
               :count="post.stat?.forward_num"
               :iconSize="14"
               :loading="sharing"
-              :postId="post.post.post_id"
               icon="mdi-share-variant-outline"
               @share="shareCard"
             />

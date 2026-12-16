@@ -74,12 +74,13 @@
     <div class="post-card-body">
       <h2>
         <button
-          :aria-label="'打开帖子：' + title"
+          :aria-label="'生成分享图：' + title"
           :class="{ 'post-card-title-empty': isUntitled }"
+          :disabled="sharing"
           :title
           class="post-card-title"
           type="button"
-          @click="openPost"
+          @click="shareCard"
         >
           {{ title }}
         </button>
@@ -132,7 +133,6 @@
               :count="post.stat?.forward_num"
               :iconSize="14"
               :loading="sharing"
-              :postId="post.post.post_id"
               icon="mdi-share-variant-outline"
               @share="shareCard"
             />

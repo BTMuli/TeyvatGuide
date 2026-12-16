@@ -11,7 +11,6 @@
   >
     <span aria-hidden="true" class="post-share-mark">
       <v-icon
-        :class="{ 'post-share-icon--active': reported }"
         :icon
         :size="iconSize"
         :style="{ opacity: loading ? 0 : undefined }"
@@ -32,11 +31,9 @@
 
 <script lang="ts" setup>
 import fmtUtil from "@utils/display/fmtUtil.js";
-import { hasReportedPostShare } from "@utils/share/reportPostShare.js";
 import { computed } from "vue";
 
 type PostShareProps = {
-  postId: string;
   count?: number;
   disabled?: boolean;
   icon: string;
@@ -44,13 +41,11 @@ type PostShareProps = {
   loading?: boolean;
 };
 
-const { count, disabled, icon, iconSize, loading, postId } = defineProps<PostShareProps>();
-const reported = computed(() => hasReportedPostShare(postId));
+const { count, disabled, icon, iconSize, loading } = defineProps<PostShareProps>();
 const emits = defineEmits<{ share: [] }>();
 const label = computed<string>(() => {
   if (loading) return "正在生成分享图";
-  const action = reported.value ? "生成分享图（已上报转发）" : "生成分享图";
-  return count === undefined ? action : `${action} · 转发数：${fmtUtil.num(count)}`;
+  return count === undefined ? "生成分享图" : `生成分享图 · 转发数：${fmtUtil.num(count)}`;
 });
 </script>
 
@@ -66,12 +61,8 @@ const label = computed<string>(() => {
 }
 
 .post-share {
-  &:hover:not(:disabled) .post-share-icon:not(.post-share-icon--active) {
+  &:hover:not(:disabled) .post-share-icon {
     color: var(--tgc-od-blue);
-  }
-
-  .post-share-icon--active {
-    color: var(--btn-text);
   }
 
   &:disabled {
