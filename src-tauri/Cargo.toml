@@ -1,9 +1,8 @@
 # Tauri 后端依赖与构建配置
 # @since Beta v0.14.2
-
 [package]
 name = "TeyvatGuide"
-version = "0.14.1"
+version = "0.14.2"
 description = "Game Tool for Genshin Impact player"
 authors = ["BTMuli <bt-muli@outlook.com>"]
 license = "MIT"

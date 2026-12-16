@@ -1,8 +1,8 @@
 {
   "name": "teyvatguide",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "description": "Game Tool for GenshinImpact player",
-  "since": "0.14.2",
+  "since": "0.14.3",
   "private": true,
   "packageManager": "pnpm@12.25.1",
   "type": "module",
