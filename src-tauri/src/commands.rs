@@ -7,15 +7,20 @@ use serde_json::Value;
 use sqlx::Acquire;
 use std::{
   collections::HashMap,
-  sync::{Arc, LazyLock, Mutex, Weak},
+  sync::{
+    Arc, LazyLock, Mutex, Weak,
+    atomic::{AtomicBool, Ordering},
+  },
   time::Duration,
 };
+#[cfg(target_os = "windows")]
+use tauri::Listener;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindowBuilder};
 use tauri_plugin_sql::{DbInstances, DbPool};
 use tauri_utils::config::{WebviewUrl, WindowConfig};
 
-// 放一个常数，用来判断应用是否初始化
-static mut APP_INITIALIZED: bool = false;
+// 主窗口重复调用时也只注册一次启动清理。
+static APP_INITIALIZED: AtomicBool = AtomicBool::new(false);
 
 /// 为每个窗口 label 提供独立的短生命周期互斥锁。
 ///
@@ -209,12 +214,9 @@ pub async fn execute_sql_transaction(
 /// - `cache_cleanup_threshold_mib`: 启动时网页磁盘缓存清理阈值，缺省为 128 MiB，`0` 表示禁用。
 #[tauri::command]
 pub async fn init_app(app_handle: AppHandle, cache_cleanup_threshold_mib: Option<u32>) {
-  unsafe {
-    if APP_INITIALIZED == true {
-      return;
-    }
+  if APP_INITIALIZED.swap(true, Ordering::Relaxed) {
+    return;
   }
-  app_handle.emit("initApp", ()).unwrap();
   #[cfg(target_os = "windows")]
   {
     let cache_cleanup_threshold_mib = cache_cleanup_threshold_mib.unwrap_or(128);
@@ -244,23 +246,27 @@ pub async fn init_app(app_handle: AppHandle, cache_cleanup_threshold_mib: Option
         Err(error) => log::warn!("[game-package] 启动清理失效计划失败：{error}"),
       }
     });
-    match crate::game::commands::sweep_orphan_transactions(&app_handle).await {
-      Ok(summary) if summary.removed_count > 0 => {
-        log::info!(
-          "[game-package] 启动清理 {} 个无主游戏目录事务，释放 {} 字节",
-          summary.removed_count,
-          summary.removed_bytes
-        );
-      }
-      Ok(_) => {}
-      Err(error) => log::warn!("[game-package] 启动清理无主游戏目录事务失败：{error}"),
-    }
+    // 在广播 initApp 前注册，等主窗口完成建表和旧游戏目录迁移后再查询安装记录。
+    let handle = app_handle.clone();
+    app_handle.once("game-installations-ready", move |_| {
+      tauri::async_runtime::spawn(async move {
+        match crate::game::commands::sweep_orphan_transactions(&handle).await {
+          Ok(summary) if summary.removed_count > 0 => {
+            log::info!(
+              "[game-package] 启动清理 {} 个无主游戏目录事务，释放 {} 字节",
+              summary.removed_count,
+              summary.removed_bytes
+            );
+          }
+          Ok(_) => {}
+          Err(error) => log::warn!("[game-package] 启动清理无主游戏目录事务失败：{error}"),
+        }
+      });
+    });
   }
   #[cfg(not(target_os = "windows"))]
   let _ = cache_cleanup_threshold_mib;
-  unsafe {
-    APP_INITIALIZED = true;
-  }
+  app_handle.emit("initApp", ()).unwrap();
 }
 
 /// 创建或复用指定 label 的窗口。

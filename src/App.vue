@@ -442,6 +442,9 @@ async function handleAppInit(): Promise<void> {
   await checkAppLoad();
   const { migrateLegacyGameInstallation } = await import("@utils/game/TGGame.js");
   await migrateLegacyGameInstallation(gameDir.value);
+  void event.emitTo({ kind: "App" }, "game-installations-ready").catch((error: unknown) => {
+    void TGLogger.Warn(`[game-package] 通知启动清理失败：${error}`);
+  });
   await checkDeviceFp();
   try {
     await checkUserLoad();
