@@ -1,6 +1,6 @@
 /**
  * 养成计算页的数据加载与 UID/计算模式编排。
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -25,7 +25,10 @@ import type { ComputedRef, Ref } from "vue";
 
 type CalculationMode = TGApp.Sqlite.Cultivation.CalculationMode;
 
-/** 数据域依赖的共享状态与跨域回调。 */
+/**
+ * 数据域依赖的共享状态与跨域回调。
+ * @since Beta v0.14.2
+ */
 type CultivationDataDeps = {
   /** 是否为 Windows 平台（可读取本地背包） */
   isWindows: boolean;
@@ -84,15 +87,15 @@ type CultivationDataDeps = {
   ) => number | null;
   /** 选择当前角色最合适的武器 */
   selectPreferredWeapon: (force?: boolean) => void;
-  /** 载入指定 UID 的养成计划（惰性接线） */
-  loadProjects: (uid: number, preferredProjectId?: string) => Promise<void>;
+  /** 载入指定 UID 的养成计划与库存 */
+  loadUidPlan: (uid: number) => Promise<void>;
   /** 同步背包武器到计划目标（惰性接线） */
   syncBagWeaponPlanEntries: (uid: number, requestVersion?: number) => Promise<void>;
 };
 
 /**
  * 创建养成计算的数据加载与 UID/计算模式编排。
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  * @param deps - 共享状态依赖与跨域回调
  * @returns 数据加载入口与跨域复用的请求/存储函数
  */
@@ -126,11 +129,12 @@ export function useCultivationData(deps: CultivationDataDeps) {
     localCharacterOptions,
     restoreCharacterSelection,
     selectPreferredWeapon,
-    loadProjects,
+    loadUidPlan,
     syncBagWeaponPlanEntries,
   } = deps;
 
   const dataLoadVersion = ref<number>(0);
+  let pendingEditorData: Promise<void> | undefined;
   let settingUid = false;
   let settingCalculationMode = false;
 
@@ -178,29 +182,23 @@ export function useCultivationData(deps: CultivationDataDeps) {
 
   /**
    * 汇总各数据源的 UID 并载入首个可用 UID 的数据。
-   * @since Beta v0.13.0
+   * @since Beta v0.14.2
    * @param preferredUid - 优先选中的 UID
    */
   async function reload(preferredUid?: number): Promise<void> {
+    const requestVersion = ++dataLoadVersion.value;
     loading.value = true;
     try {
       const loginUid = Number(account.value.gameUid);
-      const [planUids, avatarUids, materialUids, weaponUids, savedAccounts] = await Promise.all([
+      const [planUids, avatarUids, materialUids, weaponUids, gameUids] = await Promise.all([
         TSCultivationPlan.getAllUid(),
         TSUserAvatar.getAllUid(),
         TSUserBagMaterial.getAllUid(),
         TSUserBagWeapon.getAllUid(),
-        TSUserAccount.account.getAllAccount(),
+        TSUserAccount.game.getSavedGameUids("hk4e_cn"),
       ]);
-      const savedGameAccounts = (
-        await Promise.all(
-          savedAccounts.map((savedAccount) => TSUserAccount.game.getAccount(savedAccount.uid)),
-        )
-      ).flat();
-      const savedGameUids = savedGameAccounts
-        .filter((gameAccount) => gameAccount.gameBiz === "hk4e_cn")
-        .map((gameAccount) => Number(gameAccount.gameUid))
-        .filter((uid) => Number.isInteger(uid) && uid > 0);
+      if (requestVersion !== dataLoadVersion.value) return;
+      const savedGameUids = gameUids.map(Number).filter((uid) => Number.isInteger(uid) && uid > 0);
       const loginUids = Number.isInteger(loginUid) && loginUid > 0 ? [loginUid] : [];
       bagSourceUids.value = new Set([...materialUids, ...weaponUids]);
       uidList.value = Array.from(
@@ -224,35 +222,11 @@ export function useCultivationData(deps: CultivationDataDeps) {
       settingUid = false;
       if (nextUid !== undefined) {
         ensureCalculationMode(nextUid);
-        await loadUidData(nextUid);
+        await loadUidData(nextUid, requestVersion);
       } else {
         projects.value = [];
         planEntries.value = [];
         currentProjectId.value = null;
-      }
-    } finally {
-      loading.value = false;
-    }
-  }
-
-  /**
-   * 载入指定 UID 的全部养成数据与计划。
-   * @since Beta v0.13.0
-   * @param uid - 数据 UID
-   */
-  async function loadUidData(uid: number): Promise<void> {
-    const requestVersion = ++dataLoadVersion.value;
-    loading.value = true;
-    try {
-      if (useApiCalculation.value) {
-        await loadApiData(uid, requestVersion);
-        await loadInventoryData(uid, requestVersion);
-      } else {
-        await loadLocalData(uid, requestVersion);
-      }
-      if (requestVersion === dataLoadVersion.value) {
-        await loadProjects(uid);
-        await syncBagWeaponPlanEntries(uid, requestVersion);
       }
     } finally {
       if (requestVersion === dataLoadVersion.value) loading.value = false;
@@ -260,15 +234,42 @@ export function useCultivationData(deps: CultivationDataDeps) {
   }
 
   /**
+   * 先显示本地计划与库存，再准备编辑器所需的角色和武器选项。
+   * @since Beta v0.14.2
+   * @param uid - 数据 UID
+   * @param requestVersion - 重载时沿用读取 UID 列表的代次
+   */
+  async function loadUidData(uid: number, requestVersion = ++dataLoadVersion.value): Promise<void> {
+    pendingEditorData = undefined;
+    loading.value = true;
+    try {
+      await loadUidPlan(uid);
+      if (requestVersion !== dataLoadVersion.value) return;
+      pendingEditorData = useApiCalculation.value
+        ? loadApiData(uid, requestVersion)
+        : loadLocalData(uid, requestVersion);
+      await pendingEditorData;
+      if (requestVersion === dataLoadVersion.value) {
+        await syncBagWeaponPlanEntries(uid, requestVersion);
+      }
+    } finally {
+      if (requestVersion === dataLoadVersion.value) {
+        pendingEditorData = undefined;
+        loading.value = false;
+      }
+    }
+  }
+
+  /**
    * 通过接口载入角色、武器与战绩数据。
-   * @since Beta v0.13.0
+   * @since Beta v0.14.2
    * @param uid - 数据 UID
    * @param requestVersion - 数据载入代次
    */
   async function loadApiData(uid: number, requestVersion: number): Promise<void> {
-    const previousCharacterId = selectedCharacterId.value;
     try {
       const refreshAccount = await resolveApiAccount(uid, "Cultivation.loadSyncAvatarData");
+      if (requestVersion !== dataLoadVersion.value) return;
       if (!refreshAccount) {
         clearApiData(requestVersion);
         return;
@@ -286,7 +287,7 @@ export function useCultivationData(deps: CultivationDataDeps) {
       apiWeapons.value = weaponCatalog;
       selectedWeaponKey.value = null;
       selectedCharacterId.value = restoreCharacterSelection(
-        previousCharacterId,
+        selectedCharacterId.value,
         apiCharacterOptions.value,
       );
       selectPreferredWeapon();
@@ -403,16 +404,14 @@ export function useCultivationData(deps: CultivationDataDeps) {
   }
 
   /**
-   * 载入本地战绩角色与背包数据并构建选项。
-   * @since Beta v0.13.0
+   * 载入本地战绩角色与背包武器并构建选项。
+   * @since Beta v0.14.2
    * @param uid - 数据 UID
    * @param requestVersion - 数据载入代次
    */
   async function loadLocalData(uid: number, requestVersion: number): Promise<void> {
-    const previousCharacterId = selectedCharacterId.value;
-    const [roleData, materialData, weaponData, equipMap] = await Promise.all([
+    const [roleData, weaponData, equipMap] = await Promise.all([
       TSUserAvatar.getAvatars(uid),
-      TSUserBagMaterial.getMaterial(uid),
       TSUserBagWeapon.getWeapon(uid),
       TSUserBagAvatar.getEquipMap(uid),
     ]);
@@ -423,13 +422,11 @@ export function useCultivationData(deps: CultivationDataDeps) {
         (a, b) =>
           a.avatar.level - b.avatar.level || b.avatar.rarity - a.avatar.rarity || a.cid - b.cid,
       );
-    bagMaterials.value = new Map(materialData.map((material) => [material.id, material.count]));
-    bagMaterialDetails.value = new Map(materialData.map((material) => [material.id, material]));
     weapons.value = buildWeaponOptions(weaponData, roles.value, equipMap);
     useBagWeaponSource.value = weapons.value.some((weapon) => weapon.fromBag);
     selectedWeaponKey.value = null;
     selectedCharacterId.value = restoreCharacterSelection(
-      previousCharacterId,
+      selectedCharacterId.value,
       localCharacterOptions.value,
     );
     selectPreferredWeapon();
@@ -464,7 +461,7 @@ export function useCultivationData(deps: CultivationDataDeps) {
 
   /**
    * 通过 Yae 读取游戏截图导入背包数据。
-   * @since Beta v0.13.0
+   * @since Beta v0.14.2
    */
   async function importInventory(): Promise<void> {
     const uid = currentUid.value;
@@ -472,9 +469,15 @@ export function useCultivationData(deps: CultivationDataDeps) {
     planLoading.value = true;
     try {
       await tryCallYae(String(uid));
-      if (useApiCalculation.value) await loadInventoryData(uid, dataLoadVersion.value);
-      else await loadLocalData(uid, dataLoadVersion.value);
-      await syncBagWeaponPlanEntries(uid);
+      if (currentUid.value !== uid) return;
+      const requestVersion = dataLoadVersion.value;
+      await Promise.all([
+        loadInventoryData(uid, requestVersion),
+        useApiCalculation.value ? undefined : loadLocalData(uid, requestVersion),
+      ]);
+      if (requestVersion === dataLoadVersion.value) {
+        await syncBagWeaponPlanEntries(uid, requestVersion);
+      }
     } finally {
       planLoading.value = false;
     }
@@ -482,7 +485,7 @@ export function useCultivationData(deps: CultivationDataDeps) {
 
   /**
    * 编辑已保存目标时切换计算模式并重载数据。
-   * @since Beta v0.13.0
+   * @since Beta v0.14.2
    * @param mode - 目标计算模式
    */
   async function switchEditingCalculationMode(mode: CalculationMode): Promise<void> {
@@ -492,6 +495,10 @@ export function useCultivationData(deps: CultivationDataDeps) {
       settingCalculationMode = false;
       const uid = currentUid.value;
       if (uid !== undefined) await loadUidData(uid);
+    } else if (pendingEditorData) {
+      // 卡片可在目录返回前编辑，等选项就绪后再回填已保存的武器和角色。
+      await pendingEditorData;
+      if (calculationMode.value !== mode) return;
     }
     await nextTick();
     settingCalculationMode = true;

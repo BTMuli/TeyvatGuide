@@ -1,6 +1,6 @@
 /**
  * 养成计算页的计划管理与目标刷新。
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  */
 
 import showDialog from "@comp/func/dialog.js";
@@ -112,7 +112,7 @@ type CultivationPlanDeps = {
 
 /**
  * 创建养成计算的计划管理与目标刷新。
- * @since Beta v0.13.0
+ * @since Beta v0.14.2
  * @param deps - 共享状态依赖与跨域输出
  * @returns 计划 computed 与计划管理、目标刷新入口
  */
@@ -152,6 +152,7 @@ export function useCultivationPlan(deps: CultivationPlanDeps) {
   } = deps;
 
   let settingProject = false;
+  let projectLoadVersion = 0;
 
   const currentProject = computed<TGApp.Sqlite.Cultivation.Project | undefined>(() =>
     projects.value.find((project) => project.id === currentProjectId.value),
@@ -163,38 +164,59 @@ export function useCultivationPlan(deps: CultivationPlanDeps) {
   watch(
     currentProjectId,
     async (projectId) => {
-      if (settingProject || projectId === null || currentUid.value === undefined) return;
-      await TSCultivationPlan.chooseProject(currentUid.value, projectId);
-      await loadProjects(currentUid.value, projectId);
+      const uid = currentUid.value;
+      if (settingProject || projectId === null || uid === undefined) return;
+      await TSCultivationPlan.chooseProject(uid, projectId);
+      if (uid !== currentUid.value || projectId !== currentProjectId.value) return;
+      await loadProjects(uid, projectId);
     },
     { flush: "sync" },
   );
 
   /**
    * 载入指定 UID 的养成计划与目标。
-   * @since Beta v0.13.0
+   * @since Beta v0.14.2
    * @param uid - 数据 UID
    * @param preferredProjectId - 优先选中的计划 ID
+   * @param reloadInventory - 载入 UID 数据时一并读取库存
    */
-  async function loadProjects(uid: number, preferredProjectId?: string): Promise<void> {
+  async function loadProjects(
+    uid: number,
+    preferredProjectId?: string,
+    reloadInventory = false,
+  ): Promise<void> {
+    if (uid !== currentUid.value) return;
+    const version = ++projectLoadVersion;
     planLoading.value = true;
     planContextReady.value = false;
+    if (projects.value.length > 0 && projects.value[0].uid !== uid) {
+      projects.value = [];
+      currentProjectId.value = null;
+      planEntries.value = [];
+    }
     try {
-      const nextProjects = await TSCultivationPlan.getProjects(uid);
+      const [nextProjects] = await Promise.all([
+        TSCultivationPlan.getProjects(uid),
+        reloadInventory ? loadInventoryData(uid, dataLoadVersion.value) : undefined,
+      ]);
+      if (version !== projectLoadVersion || uid !== currentUid.value) return;
       const nextProject =
         nextProjects.find((project) => project.id === preferredProjectId) ??
         nextProjects.find((project) => project.isChosen) ??
         nextProjects[0];
+      const entries = nextProject ? await TSCultivationPlan.getEntries(nextProject.id) : [];
+      if (version !== projectLoadVersion || uid !== currentUid.value) return;
       settingProject = true;
       projects.value = nextProjects;
       currentProjectId.value = nextProject?.id ?? null;
       settingProject = false;
-      planEntries.value = nextProject ? await TSCultivationPlan.getEntries(nextProject.id) : [];
+      planEntries.value = entries;
       planContextReady.value = true;
     } catch (error) {
+      if (version !== projectLoadVersion || uid !== currentUid.value) return;
       showSnackbar.error(`加载养成计划失败：${TGHttps.getErrMsg(error)}`);
     } finally {
-      planLoading.value = false;
+      if (version === projectLoadVersion) planLoading.value = false;
     }
   }
 
@@ -520,22 +542,30 @@ export function useCultivationPlan(deps: CultivationPlanDeps) {
 
   /**
    * 将较新的背包武器数据同步到计划目标。
-   * @since Beta v0.13.0
+   * @since Beta v0.14.2
    * @param uid - 数据 UID
    * @param requestVersion - 触发同步的数据载入代次
    */
-  async function syncBagWeaponPlanEntries(uid: number, requestVersion?: number): Promise<void> {
+  async function syncBagWeaponPlanEntries(
+    uid: number,
+    requestVersion = dataLoadVersion.value,
+  ): Promise<void> {
     const project = currentProject.value;
     if (!project || project.uid !== uid) return;
-    const weaponEntries = planEntries.value.filter(
+    const entries = planEntries.value;
+    const isCurrent = (): boolean =>
+      requestVersion === dataLoadVersion.value &&
+      currentProject.value?.id === project.id &&
+      planEntries.value === entries;
+    const weaponEntries = entries.filter(
       (entry) => entry.type === "weapon" && entry.calculationMode === "bag",
     );
     if (weaponEntries.length === 0) return;
     const [weaponData, roleData] = await Promise.all([
       TSUserBagWeapon.getWeapon(uid),
-      roles.value.length > 0 ? Promise.resolve([...roles.value]) : TSUserAvatar.getAvatars(uid),
+      roles.value[0]?.uid === uid ? roles.value : TSUserAvatar.getAvatars(uid),
     ]);
-    if (requestVersion !== undefined && requestVersion !== dataLoadVersion.value) return;
+    if (!isCurrent()) return;
     const options = buildWeaponOptions(weaponData, roleData);
     const inputs: Array<TGApp.Sqlite.Cultivation.RefreshEntryInput> = [];
     for (const entry of weaponEntries) {
@@ -552,9 +582,9 @@ export function useCultivationPlan(deps: CultivationPlanDeps) {
     }
     if (inputs.length === 0) return;
     await TSCultivationPlan.refreshEntries(project.id, inputs);
-    if (requestVersion !== undefined && requestVersion !== dataLoadVersion.value) return;
-    if (currentProject.value?.id !== project.id) return;
-    planEntries.value = await TSCultivationPlan.getEntries(project.id);
+    if (!isCurrent()) return;
+    const updatedEntries = await TSCultivationPlan.getEntries(project.id);
+    if (isCurrent()) planEntries.value = updatedEntries;
   }
 
   /**

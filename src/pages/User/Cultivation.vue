@@ -80,7 +80,7 @@
         <div class="cultivation-mode-actions">
           <v-btn
             v-if="useApiCalculation"
-            :disabled="!canApiCalculate"
+            :disabled="loading || !canApiCalculate"
             :loading="apiLoading"
             color="var(--tgc-od-orange)"
             prepend-icon="mdi-check-circle-outline"
@@ -94,7 +94,7 @@
             取消编辑
           </v-btn>
           <v-btn
-            :disabled="!canSaveToPlan"
+            :disabled="loading || !canSaveToPlan"
             :loading="planLoading"
             color="var(--tgc-od-orange)"
             prepend-icon="mdi-content-save-outline"
@@ -190,7 +190,10 @@
   </v-app-bar>
 
   <div class="cultivation-page">
-    <div v-if="uidList.length === 0" class="cultivation-empty">
+    <div v-if="loading && !planContextReady && !planEntries.length" class="cultivation-empty">
+      <v-progress-circular indeterminate />
+    </div>
+    <div v-else-if="uidList.length === 0" class="cultivation-empty">
       <v-icon size="64">mdi-database-off-outline</v-icon>
       <span>没有可用于计算的角色或背包存档</span>
     </div>
@@ -222,7 +225,10 @@
         </v-window-item>
 
         <v-window-item class="cultivation-tab-content" value="calculator">
-          <div class="cultivation-config">
+          <div v-if="loading" class="cultivation-empty">
+            <v-progress-circular indeterminate />
+          </div>
+          <div v-else class="cultivation-config">
             <UcCharacterPanel
               v-model:ascended="avatarAscended"
               v-model:currentLevel="avatarCurrentLevel"
@@ -264,6 +270,7 @@
           </div>
 
           <UcMaterialResult
+            v-if="!loading"
             v-model:allowCrafting="allowCrafting"
             v-model:useDust="useDust"
             v-model:useSolvent="useSolvent"
@@ -472,7 +479,7 @@ const {
   localCharacterOptions,
   restoreCharacterSelection,
   selectPreferredWeapon,
-  loadProjects: (uid, preferredProjectId) => loadProjects(uid, preferredProjectId),
+  loadUidPlan: (uid) => loadProjects(uid, undefined, true),
   syncBagWeaponPlanEntries: (uid, requestVersion) => syncBagWeaponPlanEntries(uid, requestVersion),
 });
 

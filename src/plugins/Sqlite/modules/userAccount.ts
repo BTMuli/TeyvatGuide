@@ -1,6 +1,6 @@
 /**
  * 用户账户模块
- * @since Beta v0.14.1
+ * @since Beta v0.14.2
  */
 
 import showLoading from "@comp/func/loading.js";
@@ -312,6 +312,23 @@ async function getGameAccount(uid: string): Promise<Array<TGApp.Sqlite.Account.G
 }
 
 /**
+ * 获取已保存账号关联的游戏 UID，仅读取指定游戏的角色标识。
+ * @since Beta v0.14.2
+ * @param biz - 游戏业务标识
+ * @returns 去重后的游戏 UID
+ */
+async function getSavedGameUids(biz: string): Promise<Array<string>> {
+  const db = await TGSqlite.getDB();
+  const rows = await db.select<Array<{ gameUid: string }>>(
+    `SELECT DISTINCT game.gameUid FROM GameAccount game
+     INNER JOIN UserAccount account ON account.uid = game.uid
+     WHERE game.gameBiz = $1;`,
+    [biz],
+  );
+  return rows.map((row) => row.gameUid);
+}
+
+/**
  * 获取指定 GameUid 的 uid
  * @since Beta v0.9.6
  * @param gid - 游戏 UID
@@ -462,6 +479,7 @@ const TSUserAccount = {
   },
   game: {
     getAccount: getGameAccount,
+    getSavedGameUids,
     getAccountByGid: getGameAccountByGid,
     switchAccount: switchGameAccount,
     getCurAccount: getCurGameAccount,
