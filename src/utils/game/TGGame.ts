@@ -31,7 +31,7 @@ const yaeConf =
   yaeConfigs["/src-tauri/lib/conf.json"] ?? yaeConfigs["/src-tauri/lib/conf_dev.json"];
 
 // YAE支持的游戏版本
-export const YAE_GAME_VER: Readonly<string> = "7.2.0";
+export const YAE_GAME_VER: Readonly<string> = "7.3.0";
 /**
  * 当前 Yae 配置是否支持读取角色及其装备。
  * @since Beta v0.13.2
