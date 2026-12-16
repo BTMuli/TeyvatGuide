@@ -33,13 +33,8 @@
         <span class="tur-hoco-description">暂未解锁洞天</span>
       </div>
     </div>
-    <div v-if="props.homes.length > 0" class="tur-hoc-list">
-      <TurHomeItem
-        v-for="(item, idx) in props.homes"
-        :key="idx"
-        :icon="item.icon"
-        :name="item.name"
-      />
+    <div v-for="row in homeRows" :key="row[0].name" class="tur-hoc-row">
+      <TurHomeItem v-for="item in row" :key="item.name" :icon="item.icon" :name="item.name" />
     </div>
   </div>
 </template>
@@ -52,6 +47,17 @@ type TurHomeOverviewProps = { homes: Array<TGApp.Game.Record.Home> };
 
 const props = defineProps<TurHomeOverviewProps>();
 const overview = computed<TGApp.Game.Record.Home | undefined>(() => props.homes[0]);
+const columns = computed<number>(() =>
+  props.homes.length === 7 || props.homes.length === 8 ? 4 : 3,
+);
+const homeRows = computed<Array<Array<TGApp.Game.Record.Home>>>(() => {
+  const rows: Array<Array<TGApp.Game.Record.Home>> = [];
+  // 从末行开始分组，让不足一行的洞天在首行居中。
+  for (let end = props.homes.length; end > 0; end -= columns.value) {
+    rows.unshift(props.homes.slice(Math.max(0, end - columns.value), end));
+  }
+  return rows;
+});
 </script>
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
@@ -111,13 +117,17 @@ const overview = computed<TGApp.Game.Record.Home | undefined>(() => props.homes[
   }
 }
 
-.tur-hoc-list {
-  position: relative;
-  display: grid;
+.tur-hoc-row {
+  --gap: 8px;
+
+  display: flex;
   width: 100%;
-  align-items: center;
   justify-content: center;
-  gap: 8px;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 0.5fr));
+  gap: var(--gap);
+  white-space: nowrap;
+
+  > * {
+    flex: 0 0 calc((100% + var(--gap)) / v-bind(columns) - var(--gap));
+  }
 }
 </style>
