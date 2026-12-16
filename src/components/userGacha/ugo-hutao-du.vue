@@ -3,6 +3,7 @@
   <TopOverlay
     v-model="visible"
     :titleId
+    class="hutao-du"
     :showShare="false"
     panelWidth="420px"
     closeAriaLabel="关闭胡桃云祈愿记录选择"
@@ -129,11 +130,20 @@ function handleUidChange(uid: string): void {
 </script>
 
 <style lang="scss" scoped>
+.hutao-du {
+  :deep(.tolp-icon) {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+  }
+}
+
 .hutao-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  object-fit: contain;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
 }
 
 .hutao-title {
