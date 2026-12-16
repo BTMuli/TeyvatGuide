@@ -50,18 +50,14 @@
       />
     </div>
     <div class="tpc-body">
-      <button
-        :aria-label="selectMode ? card.title : '生成分享图：' + card.title"
-        :aria-pressed="selectMode ? isSelected : undefined"
+      <div
         :class="{ 'tpc-title-empty': isUntitled }"
-        :disabled="sharing"
         :title="card.title"
         class="tpc-title"
-        type="button"
         @click.stop="selectMode ? trySelect() : shareCard()"
       >
         <TpTitle :singleLine="listMode || isUntitled" :text="card.title" />
-      </button>
+      </div>
       <div v-if="card.user !== null" class="tpc-mid">
         <TpAvatar :data="card.user" position="left" @click.stop="onUserClick()" />
       </div>
@@ -720,12 +716,9 @@ function onUserClick(): void {
   max-width: 100%;
   padding: 4px 8px;
   margin-right: auto;
-  color: inherit;
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 18px;
-  font-weight: normal;
-  text-align: left;
 
   .list-mode & {
     overflow: hidden;
