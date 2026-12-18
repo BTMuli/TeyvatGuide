@@ -1,5 +1,5 @@
 //! 主模块，用于启动应用
-//! @since Beta v0.14.2
+//! @since Beta v0.14.3
 
 mod client;
 mod commands;
@@ -102,11 +102,13 @@ fn allow_lower_integrity_single_instance_messages() {
 
 /// 配置并启动 Tauri 应用。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.3
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   #[cfg(target_os = "windows")]
   {
+    sentry::configure_scope(|scope| scope.set_tag("isMsStore", is_msix()));
+
     let args: Vec<String> = std::env::args().collect();
     let is_watchdog = args.iter().any(|a| a == "--watchdog");
     // 看门狗模式：不初始化 Tauri，不加载单例，纯等待 + 提权启动

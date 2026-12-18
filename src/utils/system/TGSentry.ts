@@ -1,9 +1,11 @@
 /**
  * Sentry 延迟初始化与早期错误缓存
- * @since Beta v0.14.2
+ * @since Beta v0.14.3
  */
 
 import type { FeedbackInternalOptions } from "@sentry/core";
+import { invoke } from "@tauri-apps/api/core";
+import { platform } from "@tauri-apps/plugin-os";
 import type { App } from "vue";
 import type { Router } from "vue-router";
 
@@ -71,6 +73,24 @@ window.addEventListener("error", handleWindowError);
 window.addEventListener("unhandledrejection", handleUnhandledRejection);
 
 /**
+ * 仅在 Windows 上检测 Microsoft Store 标识
+ * @since Beta v0.14.3
+ * @returns Windows 检测失败时返回 unknown，其他平台或平台未知时省略标签
+ */
+async function detectIsMsStore(): Promise<boolean | "unknown" | undefined> {
+  try {
+    if (platform() !== "windows") return undefined;
+  } catch {
+    return undefined;
+  }
+  try {
+    return await invoke<boolean>("is_msix");
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
  * 在 Sentry 初始化前接管 Vue 错误处理并缓存错误
  * @since Beta v0.14.2
  * @param app - Vue 应用实例
@@ -85,13 +105,16 @@ export function installEarlyVueErrorHandler(app: App): void {
 
 /**
  * 延迟初始化 Sentry，并将初始化前的错误补报
- * @since Beta v0.14.2
+ * @since Beta v0.14.3
  * @param options - 初始化参数
  * @returns 无返回值
  */
 export async function initSentry(options: SentryInitOptions): Promise<void> {
   try {
-    const Sentry = await import("./TGSentryCompat.js");
+    const [Sentry, isMsStore] = await Promise.all([
+      import("./TGSentryCompat.js"),
+      detectIsMsStore(),
+    ]);
     // 故意在 app.mount() 之后初始化，避免 Sentry 进入启动闭包。
     // @sentry/vue 的开发构建会提示 "Vue app is already mounted"，生产构建会剥离该提示；
     // Vue 错误仍会在此处挂到 app.config.errorHandler 上。
@@ -116,6 +139,7 @@ export async function initSentry(options: SentryInitOptions): Promise<void> {
     sentryModule = Sentry;
     window.removeEventListener("error", handleWindowError);
     window.removeEventListener("unhandledrejection", handleUnhandledRejection);
+    if (isMsStore !== undefined) Sentry.setTag("isMsStore", String(isMsStore));
     if (options.commitHash !== undefined) Sentry.setTag("commitHash", options.commitHash);
     if (options.buildTime !== undefined) Sentry.setTag("buildTime", options.buildTime);
     for (const error of earlyErrors.splice(0)) Sentry.captureException(error);
