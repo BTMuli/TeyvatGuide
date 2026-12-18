@@ -14,7 +14,21 @@
       <img alt="" class="tac-icon" src="/icon.webp" />
     </template>
     <template #header>
-      <h2 :id="titleId" class="tac-title">更新说明</h2>
+      <div class="tac-heading">
+        <h2 :id="titleId" class="tac-title">TeyvatGuide 更新说明</h2>
+        <nav v-if="visibleSections.length" aria-label="更新说明目录" class="tac-tags">
+          <button
+            v-for="section in visibleSections"
+            :key="section.version"
+            :aria-controls="section.id"
+            class="tac-version-tag"
+            type="button"
+            @click="scrollToSection(section.id)"
+          >
+            {{ section.tag }}
+          </button>
+        </nav>
+      </div>
       <v-btn
         aria-label="在线查看完整更新日志"
         class="tac-online"
@@ -48,7 +62,7 @@
     </template>
     <div class="tac-content">
       <section v-for="section in visibleSections" :key="section.version" class="tac-section">
-        <h3 class="tac-version">
+        <h3 :id="section.id" class="tac-version">
           <a
             v-if="section.url !== undefined"
             :href="section.url"
@@ -128,6 +142,8 @@ const sections = parseChangelog(changelogText);
  * @since Beta v0.14.3
  */
 type FormattedSection = Omit<(typeof sections)[number], "entries"> & {
+  id: string;
+  tag: string;
   entries: Array<Array<ChangelogToken>>;
 };
 
@@ -137,6 +153,8 @@ const visibleSections = computed<Array<FormattedSection>>(() => {
   const count = Math.max(1, Math.trunc(pkgJson.conf.cvc));
   return sections.slice(index, index + count).map((section) => ({
     ...section,
+    id: `${titleId}-v${section.version}`,
+    tag: section.date ? `v${section.version} · ${section.date}` : `v${section.version}`,
     url: section.url === undefined ? undefined : getSafeHttpUrl(section.url),
     entries: section.entries.map(formatEntry),
   }));
@@ -156,6 +174,16 @@ async function loadCurrentVersion(): Promise<void> {
   } catch {
     currentVersion.value = "";
   }
+}
+
+function scrollToSection(id: string): void {
+  const content = overlayRef.value?.content;
+  const heading = document.getElementById(id);
+  if (!content || !heading || !content.contains(heading)) return;
+  content.scrollTo({
+    top: heading.offsetTop,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
 }
 
 function formatEntry(entry: string): Array<ChangelogToken> {
@@ -278,8 +306,46 @@ function createShareClone(panel: HTMLElement): HTMLElement {
   object-fit: contain;
 }
 
-.tac-title {
+.tac-heading {
+  display: flex;
+  min-width: 0;
   flex: 1;
+  flex-direction: column;
+}
+
+.tac-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  line-height: 18px;
+}
+
+.tac-version-tag {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--tac-code-border);
+  border-radius: 4px;
+  background: var(--tac-accent-soft);
+  color: var(--tac-accent);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: inherit;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: var(--tac-underline);
+    color: var(--tac-accent-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--tac-accent);
+    outline-offset: 1px;
+  }
+}
+
+.tac-title {
   margin: 0;
   color: var(--common-text-title);
   font-family: var(--font-title);
@@ -289,6 +355,7 @@ function createShareClone(panel: HTMLElement): HTMLElement {
   white-space: nowrap;
 }
 
+.tac-heading,
 .tac-content {
   --tac-accent: #84602b;
   --tac-accent-hover: #67471b;
@@ -297,10 +364,14 @@ function createShareClone(panel: HTMLElement): HTMLElement {
   --tac-underline: #84602b66;
   --tac-text-1: #28323d;
   --tac-text-2: #596572;
+}
 
+.tac-content {
+  position: relative;
   display: flex;
   min-height: 180px;
   flex-direction: column;
+  flex-shrink: 0;
   color: var(--tac-text-2);
   font-size: 14px;
   gap: 12px;
@@ -323,6 +394,7 @@ function createShareClone(panel: HTMLElement): HTMLElement {
   flex-shrink: 0;
 }
 
+html.dark .tac-heading,
 html.dark .tac-content {
   --tac-accent: #ddbd85;
   --tac-accent-hover: #f1dfbd;
