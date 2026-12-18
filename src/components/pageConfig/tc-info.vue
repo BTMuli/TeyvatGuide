@@ -17,7 +17,7 @@
             class="tg-icon-button"
             title="打开 Tauri 官网"
             type="button"
-            @click="openUrl('https://v2.tauri.app/')"
+            @click="openTauriWebsite"
           >
             <v-icon
               aria-hidden="true"
@@ -118,6 +118,19 @@ const versionApp = ref<string>("");
 const versionTauri = ref<string>("");
 const iconPlatform = ref<string>("mdi-microsoft-windows");
 const dbInfo = shallowRef<Array<TGApp.Sqlite.AppData.Item>>([]);
+
+async function openTauriWebsite(): Promise<void> {
+  try {
+    await openUrl("https://v2.tauri.app/");
+  } catch (error) {
+    if (/\bos error 1223\b/i.test(String(error))) {
+      showSnackbar.cancel("已取消打开 Tauri 官网");
+      return;
+    }
+    showSnackbar.error("打开 Tauri 官网失败，请检查默认浏览器设置");
+    await TGLogger.Error(`[Config][Info] 打开 Tauri 官网失败：${error}`);
+  }
+}
 
 async function copyMachineId(): Promise<void> {
   if (!machineId.value) return;
