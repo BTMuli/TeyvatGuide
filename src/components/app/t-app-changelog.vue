@@ -14,23 +14,7 @@
       <img alt="" class="tac-icon" src="/icon.webp" />
     </template>
     <template #header>
-      <div class="tac-heading">
-        <h2 :id="titleId" class="tac-title">更新说明</h2>
-        <div v-if="section !== undefined" class="tac-version">
-          <a
-            v-if="sectionUrl !== undefined"
-            :href="sectionUrl"
-            class="tac-version-link"
-            rel="noopener noreferrer"
-            target="_blank"
-            @click.prevent="openMarkdownLink(sectionUrl)"
-          >
-            <span class="tac-version-label">TeyvatGuide v{{ section.version }}</span>
-          </a>
-          <span v-else class="tac-version-label">TeyvatGuide v{{ section.version }}</span>
-          <span v-if="section.date" class="tac-date">· {{ section.date }}</span>
-        </div>
-      </div>
+      <h2 :id="titleId" class="tac-title">更新说明</h2>
       <v-btn
         aria-label="在线查看完整更新日志"
         class="tac-online"
@@ -63,29 +47,47 @@
       />
     </template>
     <div class="tac-content">
-      <ul v-if="section !== undefined" class="tac-list">
-        <li v-for="(entry, entryIndex) in formattedEntries" :key="entryIndex" class="tac-entry">
-          <template v-for="(token, tokenIndex) in entry" :key="`${entryIndex}-${tokenIndex}`">
-            <a
-              v-if="token.href !== undefined"
-              :href="token.href"
-              rel="noopener noreferrer"
-              target="_blank"
-              @click.prevent="openMarkdownLink(token.href)"
-            >
-              <code v-if="token.code" :class="{ 'is-bold': token.bold }">{{ token.text }}</code>
+      <section v-for="section in visibleSections" :key="section.version" class="tac-section">
+        <h3 class="tac-version">
+          <a
+            v-if="section.url !== undefined"
+            :href="section.url"
+            class="tac-version-link"
+            rel="noopener noreferrer"
+            target="_blank"
+            @click.prevent="openMarkdownLink(section.url)"
+          >
+            <span class="tac-version-label">TeyvatGuide v{{ section.version }}</span>
+          </a>
+          <span v-else class="tac-version-label">TeyvatGuide v{{ section.version }}</span>
+          <span v-if="section.date" class="tac-date">· {{ section.date }}</span>
+        </h3>
+        <ul class="tac-list">
+          <li v-for="(entry, entryIndex) in section.entries" :key="entryIndex" class="tac-entry">
+            <template v-for="(token, tokenIndex) in entry" :key="`${entryIndex}-${tokenIndex}`">
+              <a
+                v-if="token.href !== undefined"
+                :href="token.href"
+                rel="noopener noreferrer"
+                target="_blank"
+                @click.prevent="openMarkdownLink(token.href)"
+              >
+                <code v-if="token.code" :class="{ 'is-bold': token.bold }">{{ token.text }}</code>
+                <strong v-else-if="token.bold">{{ token.text }}</strong>
+                <span v-else>{{ token.text }}</span>
+              </a>
+              <code v-else-if="token.code" :class="{ 'is-bold': token.bold }">
+                {{ token.text }}
+              </code>
               <strong v-else-if="token.bold">{{ token.text }}</strong>
               <span v-else>{{ token.text }}</span>
-            </a>
-            <code v-else-if="token.code" :class="{ 'is-bold': token.bold }">
-              {{ token.text }}
-            </code>
-            <strong v-else-if="token.bold">{{ token.text }}</strong>
-            <span v-else>{{ token.text }}</span>
-          </template>
-        </li>
-      </ul>
-      <p v-else class="tac-empty" role="status">当前版本暂未提供更新说明，可在线查看完整日志。</p>
+            </template>
+          </li>
+        </ul>
+      </section>
+      <p v-if="visibleSections.length === 0" class="tac-empty" role="status">
+        当前版本暂未提供更新说明，可在线查看完整日志。
+      </p>
     </div>
   </TopOverlay>
 </template>
@@ -101,6 +103,7 @@ import { generateShareImg } from "@utils/share/TGShare.js";
 import { computed, ref, useId, useTemplateRef, watch } from "vue";
 
 import changelogText from "../../../CHANGELOG.md?raw";
+import pkgJson from "../../../package.json" with { type: "json" };
 
 /**
  * 更新日志内联渲染 token。
@@ -119,15 +122,25 @@ const overlayRef = useTemplateRef<InstanceType<typeof TopOverlay>>("overlayRef")
 const currentVersion = ref<string>("");
 const sharing = ref<boolean>(false);
 const sections = parseChangelog(changelogText);
-const section = computed<(typeof sections)[number] | undefined>(() =>
-  sections.find((item) => item.version === currentVersion.value),
-);
-const sectionUrl = computed<string | undefined>(() =>
-  section.value?.url === undefined ? undefined : getSafeHttpUrl(section.value.url),
-);
-const formattedEntries = computed<Array<Array<ChangelogToken>>>(() =>
-  (section.value?.entries ?? []).map((entry) => formatEntry(entry)),
-);
+
+/**
+ * 已处理发布链接和行内格式的更新日志版本段。
+ * @since Beta v0.14.3
+ */
+type FormattedSection = Omit<(typeof sections)[number], "entries"> & {
+  entries: Array<Array<ChangelogToken>>;
+};
+
+const visibleSections = computed<Array<FormattedSection>>(() => {
+  const index = sections.findIndex((section) => section.version === currentVersion.value);
+  if (index < 0) return [];
+  const count = Math.max(1, Math.trunc(pkgJson.conf.cvc));
+  return sections.slice(index, index + count).map((section) => ({
+    ...section,
+    url: section.url === undefined ? undefined : getSafeHttpUrl(section.url),
+    entries: section.entries.map(formatEntry),
+  }));
+});
 
 watch(
   open,
@@ -266,6 +279,7 @@ function createShareClone(panel: HTMLElement): HTMLElement {
 }
 
 .tac-title {
+  flex: 1;
   margin: 0;
   color: var(--common-text-title);
   font-family: var(--font-title);
@@ -275,7 +289,6 @@ function createShareClone(panel: HTMLElement): HTMLElement {
   white-space: nowrap;
 }
 
-.tac-heading,
 .tac-content {
   --tac-accent: #84602b;
   --tac-accent-hover: #67471b;
@@ -284,9 +297,7 @@ function createShareClone(panel: HTMLElement): HTMLElement {
   --tac-underline: #84602b66;
   --tac-text-1: #28323d;
   --tac-text-2: #596572;
-}
 
-.tac-content {
   display: flex;
   min-height: 180px;
   flex-direction: column;
@@ -297,20 +308,21 @@ function createShareClone(panel: HTMLElement): HTMLElement {
   overflow-wrap: anywhere;
 }
 
-.tac-heading {
+.tac-section {
   display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
+  gap: 8px;
+}
+
+.tac-section + .tac-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--tac-code-border);
 }
 
 .tac-online {
   flex-shrink: 0;
 }
 
-html.dark .tac-heading,
 html.dark .tac-content {
   --tac-accent: #ddbd85;
   --tac-accent-hover: #f1dfbd;

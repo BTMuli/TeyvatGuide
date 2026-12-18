@@ -56,8 +56,8 @@ type GameServerEnum = (typeof GameServer)[keyof typeof GameServer];
   组件之间复用也遵循此规则。仅在单个文件内使用的局部类型可就近放在 `.vue`/`.ts` 中，不要为类型
   单独新建 `types.ts`，也不要新建大写 `Types/` 目录。Vue 宏的类型参数按下一节判定。
 - 运行时枚举常量放在 `src/enum/*.ts` 或所属插件的既有目录。
-- 新增的导出类型、函数和常量按邻近代码添加 TSDoc；版本取 `package.json.since`，格式为
-  `@since Beta v<package.json.since>`。函数和 `type` 的更新、非 Vue 函数缺失注释补齐，以及 Vue
+- 新增的导出类型、函数和常量按邻近代码添加 TSDoc；版本取 `package.json.conf.since`，格式为
+  `@since Beta v<package.json.conf.since>`。函数和 `type` 的更新、非 Vue 函数缺失注释补齐，以及 Vue
   豁免范围统一遵循源文件元数据规则；具体 TSDoc 写法见
   [TSDoc 约定](../skills/typescript-standards/references/tsdoc.md)。
 - TSDoc 语法由 `tsdoc/syntax` 检查（warn，仅 `.ts`/`.d.ts` 文件）。

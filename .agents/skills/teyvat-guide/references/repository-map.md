@@ -32,6 +32,16 @@ Read exact versions from source files. The current major stack is:
 `@Sqlm/`, `@req/`, `@store/`, and `@utils/` are defined in both `tsconfig.json` and `vite.config.ts`.
 Do not invent a new alias in only one of those files.
 
+## Release configuration
+
+The root `package.json` keeps the release number in `version` and developer settings in `conf`.
+
+- `conf.since` supplies the version for source `@since` tags. `pnpm upv <version>` sets it to the next patch
+  version unless the developer passes `--since <version>`.
+- `conf.cvc` sets the number of versions in the update notice. Use a positive integer (default 2). The notice
+  starts at the running version in `CHANGELOG.md` and includes older entries in file order, up to this limit.
+  `pnpm upv` preserves this setting.
+
 ## Commands
 
 | Command              | Purpose                                 |

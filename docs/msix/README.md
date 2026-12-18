@@ -30,7 +30,12 @@ src-tauri/target/release/bundle/msix/TeyvatGuide_<四段版本号>_x64.msix
 
 版本号来自 `src-tauri/tauri.conf.json`，MSIX 的 Store 版本必须是四段数字，最后一段固定为 `0`；例如 `0.12.5` 会生成 `0.12.5.0`。如果旧版本已经发布到商店，提交前需要正常递增版本号。
 
-使用 `pnpm upv 0.12.6` 会同步更新 `package.json`、`Cargo.toml`、`tauri.conf.json` 和 `AppxManifest.xml`；清单中的版本写为 `0.12.6.0`。
+运行 `pnpm upv 0.12.6` 会同步更新 `package.json`、`Cargo.toml`、`tauri.conf.json` 和 `AppxManifest.xml`，清单中的版本写为 `0.12.6.0`。
+
+根目录 `package.json` 的 `conf` 对象包含两项开发者配置。
+
+- `conf.since` 用于源码的 `@since` 标记。上述命令默认将其设为 `0.12.7`，可通过 `--since <版本号>` 指定其他版本。
+- `conf.cvc` 控制更新公告展示的版本数，填正整数，默认值为 `2`。公告从当前版本开始，按 `CHANGELOG.md` 中的顺序展示。升版时保留此设置。
 
 ## 商店身份、语言和 Assets
 

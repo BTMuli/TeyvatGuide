@@ -18,8 +18,8 @@ description: Write and review TypeScript and Vue code using TeyvatGuide's ESLint
 5. Do not add native TypeScript `enum`. Read [enum patterns](references/enum.md) when adding a value set or mapping
    declaration-space values to runtime objects.
 6. Read [TSDoc conventions](references/tsdoc.md) when adding or changing functions, types, or exported declarations.
-   Use `package.json`'s `since` (never `version`) for changed file headers and affected declaration tags; non-Vue
-   functions changed without docs need a short TSDoc, while Vue files keep the documented header exception.
+   Use `package.json.conf.since` for changed file headers and affected declaration tags. Add a short TSDoc to
+   changed non-Vue functions that lack one. Vue files keep the documented header exception.
 7. Preserve NodeNext `.js` import extensions, follow the grouping enforced by `import-x/order`, and use
    `import type { ... }` for type-only imports.
 8. Respect the ESLint TS error rules: no unused variables or expressions (including short-circuit/ternary chains),

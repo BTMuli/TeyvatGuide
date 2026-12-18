@@ -3,13 +3,13 @@
 Supported common tags include `@example`, `@link`, `@param`, `@remarks`, `@returns`, `@see`, `@since`,
 `@typeParam`, and `@deprecated`.
 
-Version metadata follows the [source metadata rules](../../../rules/source-metadata-rules.md): read the `since`
-property from `package.json`, never `version`, and write `@since Beta v<package.json.since>` for the current change.
+Follow the [source metadata rules](../../../rules/source-metadata-rules.md). Read `conf.since` from the root
+`package.json` for the current change. The top-level `version` tracks the release.
 
 ## New and changed declarations
 
 - Add a short Chinese summary.
-- Add `@since Beta v<package.json.since>` using the current `package.json` `since` property.
+- Add `@since Beta v<package.json.conf.since>` using the configured version.
 - Document parameters as `@param name - 描述` and non-void returns with `@returns`.
 - Add `@see` where a runtime enum object corresponds to a declaration object.
 - When a function implementation or signature changes, update that function's `@since`; when a `type` definition
@@ -21,7 +21,7 @@ property from `package.json`, never `version`, and write `@since Beta v<package.
 ```typescript
 /**
  * 获取角色信息
- * @since Beta v<package.json.since>
+ * @since Beta v<package.json.conf.since>
  * @param id - 角色 ID
  * @returns 角色信息
  */
@@ -31,7 +31,7 @@ function getCharacter(id: number): Character;
 ## Existing declarations
 
 Every edit to a non-Vue source file updates its file-header `@since`, including formatting-only edits. Update the
-affected function/type declaration through the current `package.json` `since` value when its implementation,
+affected function/type declaration using `package.json.conf.since` when its implementation,
 signature, or type definition changes. A field change updates its owning `type`; it does not require a field-level
 tag. Do not alter unrelated historical tags.
 

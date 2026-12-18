@@ -4,8 +4,8 @@
 
 ## 版本来源
 
-- 先读取根目录 `package.json`，所有本次 `@since` 使用其中的 `since` 属性，不使用 `version`。
-- 标记格式为 `@since Beta v<package.json.since>`；尖括号中的内容是占位符，实际注释应替换为读取到的版本值。
+- 先读取根目录 `package.json`，本次修改的 `@since` 统一取 `conf.since`。顶层 `version` 表示发布版本。
+- 标记格式为 `@since Beta v<package.json.conf.since>`；尖括号中的内容是占位符，实际注释应替换为读取到的版本值。
 - 只把当前任务涉及的文件、函数和类型更新到该版本，保留无关声明的历史版本标记。
 
 ## 文件头

@@ -9,8 +9,8 @@ runtime files. A one-off local set can stay near its only use.
 - Put the runtime object in `src/enum/*.ts` or the plugin's existing runtime directory. Keep the declaration and
   runtime object paired; do not create `Types/` or duplicate an existing value object.
 - Do not use a declaration-space name as a runtime value in Vue or TypeScript. Import the real runtime object.
-- The file header, declaration object, derived union, and runtime object use `@since Beta v<package.json.since>`
-  from `package.json`'s `since` property when changed. Never use `version`; do not rewrite unrelated history.
+- Use `@since Beta v<package.json.conf.since>` for the file header and any changed declaration object, derived
+  union, or runtime object. Preserve unrelated version markers.
 
 ## Declaration file
 

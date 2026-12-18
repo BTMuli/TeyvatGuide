@@ -1,6 +1,6 @@
 /**
  * 抬升版本号
- * @since Beta v0.14.2
+ * @since Beta v0.14.3
  */
 import { execSync } from "node:child_process";
 import { resolve } from "node:path";
@@ -96,15 +96,15 @@ logStep(1, 5, "更新 package.json");
 const pkgPath = resolve(rootDir, "package.json");
 const pkgJson = fs.readJsonSync(pkgPath);
 const pkgOldVersion = pkgJson.version;
-const pkgOldSince = pkgJson.since;
+const pkgOldSince = pkgJson.conf.since;
 pkgJson.version = version;
-pkgJson.since = since;
+pkgJson.conf.since = since;
 fs.writeJsonSync(pkgPath, pkgJson);
 logOk(
   `package.json  ${color.dim}${pkgOldVersion}${color.reset} → ${color.green}${version}${color.reset}`,
 );
 logDetail(
-  "since",
+  "conf.since",
   `${color.dim}${pkgOldSince}${color.reset} → ${color.green}${since}${color.reset}`,
 );
 
