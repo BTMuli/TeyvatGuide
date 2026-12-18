@@ -1,9 +1,9 @@
 {
   "name": "teyvatguide",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "description": "Game Tool for GenshinImpact player",
   "conf": {
-    "since": "0.14.3",
+    "since": "0.14.4",
     "cvc": 2
   },
   "private": true,

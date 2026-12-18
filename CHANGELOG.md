@@ -2,12 +2,17 @@
 Author: 目棃
 Description: CHANGELOG
 Date: 2026-11-20
-Update: 2026-12-17
+Update: 2026-12-18
 ---
 
 > 本文档 [`Frontmatter`](https://github.com/BTMuli/MuCli#Frontmatter) 由 [MuCli](https://github.com/BTMuli/Mucli) 自动生成于 `2026-11-20 22:51:48`
 >
-> 更新于 `2026-12-17 00:33:20`
+> 更新于 `2026-12-18 10:29:07`
+
+## [0.14.3](https://github.com/BTMuli/TeyvatGuide/releases/v0.14.3) (2026-12-18)
+
+- 🐛 修复商店版本导入异常
+- 🧑‍💻 Windows 版本 Sentry 上报时携带商店标记以精准判断来源
 
 ## [0.14.2](https://github.com/BTMuli/TeyvatGuide/releases/v0.14.2) (2026-12-17)
 
