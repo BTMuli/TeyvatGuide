@@ -1,13 +1,16 @@
 {
   "$schema": "../../gen/schemas/desktop-schema.json",
   "identifier": "main-windows",
-  "description": "Windows 主窗口 Yae DLL 资源读取权限",
+  "description": "Windows 主窗口读取 Yae DLL 资源及文档目录下 TeyvatGuide 文件夹内的所有文件",
   "platforms": ["windows"],
   "windows": ["TeyvatGuide"],
   "permissions": [
     {
       "identifier": "fs:allow-read-file",
-      "allow": [{ "path": "$RESOURCE/resources/YaeAchievementLib.dll" }]
+      "allow": [
+        { "path": "$RESOURCE/resources/YaeAchievementLib.dll" },
+        { "path": "$DOCUMENT/TeyvatGuide/**" }
+      ]
     }
   ]
 }

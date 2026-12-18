@@ -1,6 +1,6 @@
 /**
  * 游戏文件相关功能
- * @since Beta v0.14.2
+ * @since Beta v0.14.3
  */
 
 import showDialog from "@comp/func/dialog.js";
@@ -237,39 +237,45 @@ export async function isRunInAdmin(): Promise<boolean> {
  * 同步 MSIX 资源中的 Yae DLL 到用户目录。
  *
  * 通过内容比较判断缓存是否需要更新，避免依赖文件修改时间。
- * @since Beta v0.14.2
+ * @since Beta v0.14.3
  * @returns 是否存在 YaeAchievementLib.dll
  */
 export async function tryCopyYae(): Promise<boolean> {
-  const targetDir = `${await documentDir()}${sep()}TeyvatGuide`;
-  const targetPath = `${targetDir}${sep()}YaeAchievementLib.dll`;
-  const srcDllPath = `${await resourceDir()}${sep()}resources${sep()}YaeAchievementLib.dll`;
-  // MSIX 资源可能带有加密属性，copyFile 会尝试保留该属性并触发 Windows 错误 6000。
-  // 只读取和写入 DLL 内容，避免将安装目录的加密属性复制到用户目录。
-  const dllContent = await readFile(srcDllPath);
-  const check = await exists(targetPath);
-  if (check) {
-    const targetContent = await readFile(targetPath);
-    if (
-      targetContent.length === dllContent.length &&
-      targetContent.every((value, index) => value === dllContent[index])
-    ) {
-      return true;
+  try {
+    const targetDir = `${await documentDir()}${sep()}TeyvatGuide`;
+    const targetPath = `${targetDir}${sep()}YaeAchievementLib.dll`;
+    const srcDllPath = `${await resourceDir()}${sep()}resources${sep()}YaeAchievementLib.dll`;
+    // MSIX 资源可能带有加密属性，copyFile 会尝试保留该属性并触发 Windows 错误 6000。
+    // 只读取和写入 DLL 内容，避免将安装目录的加密属性复制到用户目录。
+    const dllContent = await readFile(srcDllPath);
+    const check = await exists(targetPath);
+    if (check) {
+      const targetContent = await readFile(targetPath);
+      if (
+        targetContent.length === dllContent.length &&
+        targetContent.every((value, index) => value === dllContent[index])
+      ) {
+        return true;
+      }
     }
-  }
-  await mkdir(targetDir, { recursive: true });
-  await writeFile(targetPath, dllContent);
-  const check2 = await exists(targetPath);
-  if (!check2) {
-    showSnackbar.warn("移动 dll 失败，请手动移动");
+    await mkdir(targetDir, { recursive: true });
+    await writeFile(targetPath, dllContent);
+    const check2 = await exists(targetPath);
+    if (!check2) {
+      showSnackbar.warn("移动 dll 失败，请手动移动");
+      return false;
+    }
+    return true;
+  } catch (error) {
+    await TGLogger.Error(`[TGGame][tryCopyYae] 同步 Yae DLL 失败: ${error}`);
+    showSnackbar.error("准备 Yae DLL 失败，请稍后重试");
     return false;
   }
-  return true;
 }
 
 /**
  * 尝试调用Yae
- * @since Beta v0.12.0
+ * @since Beta v0.14.3
  * @param uid - 启动UID
  * @returns void
  */
@@ -334,7 +340,7 @@ export async function tryCallYae(uid?: string): Promise<void> {
     return;
   }
   const isMsix = await invoke<boolean>("is_msix");
-  if (isMsix) await tryCopyYae();
+  if (isMsix && !(await tryCopyYae())) return;
   const input = await showDialog.input("请输入存档UID", "UID:", uid);
   if (!input) {
     showSnackbar.cancel("已取消存档导入");
