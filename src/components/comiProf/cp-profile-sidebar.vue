@@ -8,7 +8,7 @@
           :following="followRelation.is_following"
           :followed="followRelation.is_followed"
           :loading="followLoading"
-          :size="28"
+          :size="24"
           @toggle="emits('toggleFollow')"
         />
       </div>
