@@ -547,13 +547,13 @@ async function getJson<T>(
 
 /**
  * 校验 OSS 响应 URL
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @param value - OSS 响应 URL
  * @param key - 已签名对象键
  * @returns 原始 URL
  */
 function validateUploadedUrl(value: unknown, key: string): string {
-  if (typeof value !== "string" || !/^https:\/\/upload-bbs\.miyoushe\.com\//.test(value)) {
+  if (typeof value !== "string" || !value.startsWith("https://upload-bbs.miyoushe.com/")) {
     throw new Error(ossUploadFailedMessage);
   }
   let parsed: URL;

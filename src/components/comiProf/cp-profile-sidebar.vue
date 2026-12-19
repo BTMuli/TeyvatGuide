@@ -356,6 +356,10 @@ async function toggleFollow(): Promise<void> {
 }
 
 .community-profile-follow-state {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: inline-flex;
   width: 28px;
   height: 28px;
@@ -370,8 +374,8 @@ async function toggleFollow(): Promise<void> {
   color: var(--box-text-2);
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:disabled {
     cursor: default;

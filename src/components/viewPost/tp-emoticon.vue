@@ -139,6 +139,7 @@ function handleEmoticonError(): void {
   cursor: default;
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
   text-shadow: 1px 1px 1px var(--tgc-dark-1);
   white-space: nowrap;
 }

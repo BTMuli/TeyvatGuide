@@ -164,10 +164,13 @@ watch(
 );
 
 onMounted(async () => {
-  if (isUserPos.value) await loadUserPosition();
-  else await loadWikiPosition();
-  emits("success");
-  isInit.value = true;
+  try {
+    if (isUserPos.value) await loadUserPosition();
+    else await loadWikiPosition();
+  } finally {
+    emits("success");
+    isInit.value = true;
+  }
 });
 
 async function handleRefresh(): Promise<void> {

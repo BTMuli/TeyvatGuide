@@ -111,6 +111,7 @@ function handleClick(): void {
   border: 1px solid var(--common-shadow-2);
   border-radius: 4px;
   background: var(--box-bg-3);
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.extra {
     width: fit-content;
@@ -134,7 +135,7 @@ function handleClick(): void {
     border-color: var(--tgc-od-blue);
     animation: pulse 2s ease-in-out infinite;
     background: var(--box-bg-3);
-    box-shadow: 0 0 12px rgb(59 130 246 / 60%);
+    box-shadow: 0 0 12px #3b82f699;
   }
 
   &.state-missed {
@@ -152,14 +153,8 @@ function handleClick(): void {
 
   &:hover {
     z-index: 5;
-    box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+    box-shadow: 0 2px 8px var(--common-shadow-1);
     transform: scale(1.05);
-  }
-}
-
-.dark .sign-reward-cell {
-  &:hover {
-    box-shadow: 0 2px 8px rgb(255 255 255 / 10%);
   }
 }
 
@@ -200,19 +195,35 @@ function handleClick(): void {
   left: -4px;
   color: var(--tgc-od-orange);
   font-family: var(--font-title);
+  font-weight: normal;
   opacity: 0.4;
 }
 
 @keyframes pulse {
   0%,
   100% {
-    box-shadow: 0 0 12px rgb(59 130 246 / 60%);
+    opacity: 1;
     transform: scale(1);
   }
 
   50% {
-    box-shadow: 0 0 20px rgb(59 130 246 / 90%);
+    opacity: 0.88;
     transform: scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign-reward-cell {
+    transition: none;
+
+    &.state-next-reward {
+      animation: none;
+    }
+
+    &.clickable:active,
+    &:hover {
+      transform: none;
+    }
   }
 }
 </style>

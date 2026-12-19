@@ -49,7 +49,6 @@ function handleClick(): void {
   align-items: center;
   justify-content: flex-start;
   row-gap: 4px;
-  transition: all 0.3s ease-in-out;
 }
 
 .pac-bc-cover {
@@ -78,7 +77,19 @@ function handleClick(): void {
   width: 100%;
   height: 100%;
   border-radius: 4px;
-  background: var(--common-shadow-t-2);
+  background: var(--common-shadow-2);
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.pac-bc-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: var(--tgc-white-1);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .pac-bc-cover img {
@@ -86,26 +97,20 @@ function handleClick(): void {
   height: 100%;
   object-fit: cover;
   object-position: center;
-  transition: all 0.3s ease-in-out;
-
-  &:hover {
-    transform: scale(1.1);
-    transition: all 0.3s ease-in-out;
-  }
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .pac-bc-cover:hover {
   img {
-    overflow: hidden;
-    cursor: pointer;
-    transform: scale(1.2);
-    transition: all 0.5s ease-in-out;
+    transform: scale(1.06);
   }
 
   .pac-bc-hide {
-    background: var(--common-shadow-2);
-    cursor: pointer;
-    transition: all 0.3s ease-in-out;
+    opacity: 0.7;
+  }
+
+  .pac-bc-icon {
+    opacity: 1;
   }
 }
 
@@ -126,14 +131,27 @@ function handleClick(): void {
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 16px;
+  font-weight: normal;
 }
 
 .pac-bc-desc {
   position: relative;
   width: fit-content;
-  color: var(--tgc-od-white);
+  color: var(--box-text-4);
   font-size: 14px;
   font-style: italic;
   text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pac-bc-hide,
+  .pac-bc-icon,
+  .pac-bc-cover img {
+    transition: none;
+  }
+
+  .pac-bc-cover:hover img {
+    transform: none;
+  }
 }
 </style>

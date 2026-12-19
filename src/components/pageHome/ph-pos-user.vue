@@ -23,7 +23,13 @@
         <div class="subtitle">
           <!-- 处理幽境危战 -->
           <template v-if="props.pos.type === gameEnum.actCalendar.actType.HardChallenge">
-            <div class="challenge-append" title="点击前往幽境页面" @click="toChallenge()">
+            <button
+              aria-label="前往幽境页面"
+              class="challenge-append"
+              title="点击前往幽境页面"
+              type="button"
+              @click="toChallenge()"
+            >
               <template v-if="!props.pos.hard_challenge_detail.is_unlock">
                 <span>未解锁</span>
               </template>
@@ -35,7 +41,7 @@
                   :title="gameEnum.challenge.diffDesc(props.pos.hard_challenge_detail.difficulty)"
                   alt="medal"
                 />
-                <div
+                <span
                   v-if="props.pos.hard_challenge_detail.sub.seconds > 0"
                   :title="`紊乱爆发期结束:${endHd}`"
                   class="challenge-sub"
@@ -43,19 +49,31 @@
                   <span>{{ props.pos.hard_challenge_detail.sub.x }}</span>
                   <span>/{{ props.pos.hard_challenge_detail.sub.y }}</span>
                   <img alt="sub" src="/icon/challenge/pos_sub.webp" />
-                </div>
+                </span>
               </template>
-            </div>
+            </button>
           </template>
           <!-- 处理真境剧诗 -->
           <template v-else-if="props.pos.type === gameEnum.actCalendar.actType.RoleCombat">
-            <div class="combat-append" title="点击前往剧诗页面" @click="toCombat()">
+            <button
+              aria-label="前往剧诗页面"
+              class="combat-append"
+              title="点击前往剧诗页面"
+              type="button"
+              @click="toCombat()"
+            >
               <span>{{ getCombatStat(props.pos.role_combat_detail) }}</span>
-            </div>
+            </button>
           </template>
           <!-- 处理深境螺旋 -->
           <template v-else-if="props.pos.type === gameEnum.actCalendar.actType.Tower">
-            <div class="abyss-append" title="点击前往深渊页面" @click="toAbyss()">
+            <button
+              aria-label="前往深渊页面"
+              class="abyss-append"
+              title="点击前往深渊页面"
+              type="button"
+              @click="toAbyss()"
+            >
               <template v-if="!props.pos.tower_detail.is_unlock">
                 <span>未解锁</span>
               </template>
@@ -68,7 +86,7 @@
                 </span>
                 <img alt="abyss" src="/icon/star/Abyss.webp" />
               </template>
-            </div>
+            </button>
           </template>
           <!-- 处理区域探索 -->
           <template v-else-if="props.pos.type === gameEnum.actCalendar.actType.Explore">
@@ -246,6 +264,16 @@ async function sharePos(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .ph-puc-reward .icon {
+    transition: none;
+  }
+
+  .ph-puc-reward:hover .icon {
+    transform: none;
+  }
+}
+
 .ph-pos-user-card {
   position: relative;
   display: flex;
@@ -296,12 +324,24 @@ async function sharePos(): Promise<void> {
     white-space: nowrap;
 
     .share {
+      display: inline-flex;
       flex-shrink: 0;
-      color: var(--tgc-od-white);
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--box-text-4);
       cursor: pointer;
 
       &:hover {
         color: var(--tgc-yellow-2);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--common-focus-ring);
+        outline-offset: 2px;
       }
     }
   }
@@ -321,9 +361,20 @@ async function sharePos(): Promise<void> {
       display: flex;
       align-items: center;
       justify-content: flex-start;
+      padding: 2px 4px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: inherit;
       column-gap: 4px;
       cursor: pointer;
+      font: inherit;
       user-select: none;
+
+      &:focus-visible {
+        outline: 2px solid var(--common-focus-ring);
+        outline-offset: 2px;
+      }
     }
 
     .challenge-append img,
@@ -404,7 +455,7 @@ async function sharePos(): Promise<void> {
     z-index: 1;
     width: 40px;
     height: 40px;
-    transition: all 0.3s;
+    transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
   }
 
   .count {
@@ -420,6 +471,7 @@ async function sharePos(): Promise<void> {
     color: var(--tgc-white-1);
     font-family: var(--font-title);
     font-size: 10px;
+    font-weight: normal;
     text-align: center;
   }
 

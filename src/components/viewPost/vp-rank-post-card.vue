@@ -458,16 +458,7 @@ async function shareCard(): Promise<void> {
 }
 
 .rank-post-author {
-  cursor: default;
-
-  &[role="button"] {
-    cursor: pointer;
-
-    &:focus-visible {
-      outline: 2px solid var(--common-text-title);
-      outline-offset: 2px;
-    }
-  }
+  cursor: pointer;
 }
 
 .rank-post-footer {

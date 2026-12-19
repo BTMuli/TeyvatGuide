@@ -15,7 +15,7 @@
         label="合集"
         variant="outlined"
       >
-        <template v-slot:item="{ props, item }">
+        <template #item="{ props, item }">
           <v-list-item :subtitle="item.desc" :title="item.title" v-bind="props" />
         </template>
       </v-select>
@@ -482,6 +482,7 @@ function handleUserClick(user: TGApp.BBS.Post.User, gid: number): void {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -512,6 +513,7 @@ function handleUserClick(user: TGApp.BBS.Post.User, gid: number): void {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .pc-posts {

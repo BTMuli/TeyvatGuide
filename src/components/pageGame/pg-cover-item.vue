@@ -113,6 +113,10 @@ function coverItemStyle(url: string): { backgroundImage: string } {
 
 <style lang="scss" scoped>
 .cover-panel-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   overflow: hidden;
   width: 192px;
@@ -120,7 +124,7 @@ function coverItemStyle(url: string): { backgroundImage: string } {
   border-radius: 4px;
   aspect-ratio: 2560 / 1440;
   opacity: 0.6;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover,
   &:focus-within {

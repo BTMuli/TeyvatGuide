@@ -1,19 +1,21 @@
 <template>
-  <v-card class="tcu-box">
+  <v-card class="tcu-box" variant="flat">
     <template #prepend>
-      <v-avatar :image="userInfo.avatar" />
+      <v-avatar :image="userInfo.avatar" size="36" />
     </template>
     <template #title>{{ userInfo.nickname }}</template>
     <template #subtitle>{{ maskUid(userInfo.uid) }}</template>
     <template #text>{{ userInfo.desc }}</template>
     <template #append>
       <v-menu location="start">
-        <template v-slot:activator="{ props }">
+        <template #activator="{ props }">
           <v-btn
+            aria-label="切换默认游戏账户"
             icon="mdi-gamepad-variant"
+            size="small"
             title="切换默认游戏账户"
             v-bind="props"
-            variant="outlined"
+            variant="tonal"
             @click="showAccounts()"
           />
         </template>
@@ -29,7 +31,7 @@
             </v-list-item-subtitle>
             <template #append>
               <div v-if="ac.gameUid === account.gameUid" title="当前登录账号">
-                <v-icon color="green">mdi-check</v-icon>
+                <v-icon color="var(--tgc-od-green)">mdi-check</v-icon>
               </div>
             </template>
           </v-list-item>
@@ -40,25 +42,31 @@
       <v-spacer />
       <v-btn
         :disabled="uid === undefined"
+        aria-label="刷新用户信息"
         icon="mdi-refresh"
+        size="small"
         title="刷新用户信息"
-        variant="outlined"
+        variant="tonal"
         @click="confirmRefreshUser(uid!)"
       />
       <v-btn
         :disabled="cookie === undefined"
+        aria-label="复制 Cookie"
         icon="mdi-cookie"
-        title="复制Cookie"
-        variant="outlined"
+        size="small"
+        title="复制 Cookie"
+        variant="tonal"
         @click="confirmCopyCookie"
       />
       <v-menu location="start">
-        <template v-slot:activator="{ props }">
+        <template #activator="{ props }">
           <v-btn
+            aria-label="切换账户"
             icon="mdi-account-switch"
+            size="small"
             title="切换账户"
             v-bind="props"
-            variant="outlined"
+            variant="tonal"
             @click="showMenu"
           />
         </template>
@@ -73,7 +81,7 @@
             <v-list-item-subtitle>{{ maskUid(ac.brief.uid) }}</v-list-item-subtitle>
             <template #append>
               <div v-if="ac.uid === uid" title="当前登录账号">
-                <v-icon color="green">mdi-account-check</v-icon>
+                <v-icon color="var(--tgc-od-green)">mdi-account-check</v-icon>
               </div>
               <button
                 v-else
@@ -104,8 +112,15 @@
         </v-list>
       </v-menu>
       <v-menu location="start">
-        <template v-slot:activator="{ props }">
-          <v-btn icon="mdi-account-plus" title="添加账户" v-bind="props" variant="outlined" />
+        <template #activator="{ props }">
+          <v-btn
+            aria-label="添加账户"
+            icon="mdi-account-plus"
+            size="small"
+            title="添加账户"
+            v-bind="props"
+            variant="tonal"
+          />
         </template>
         <v-list>
           <v-list-item append-icon="mdi-cellphone" @click="tryCaptchaLogin()">
@@ -342,7 +357,7 @@ async function confirmCopyCookie(): Promise<void> {
   }
   const ckText = TSUserAccount.account.copy(cookie.value);
   await navigator.clipboard.writeText(ckText);
-  showSnackbar.success("已复制 Cookie!");
+  showSnackbar.success("已复制 Cookie");
 }
 
 async function showMenu(): Promise<void> {
@@ -351,13 +366,13 @@ async function showMenu(): Promise<void> {
 
 async function showAccounts(): Promise<void> {
   if (!uid.value) {
-    showSnackbar.warn("未登录!");
+    showSnackbar.warn("请先登录");
     return;
   }
   const accountsGet = await TSUserAccount.game.getAccount(uid.value);
   gameAccounts.value = accountsGet.filter((a) => a.gameBiz === "hk4e_cn");
   if (gameAccounts.value.length === 0) {
-    showSnackbar.warn("未找到账户的游戏数据，请尝试刷新!");
+    showSnackbar.warn("未找到账户的游戏数据，请尝试刷新");
     return;
   }
 }
@@ -388,24 +403,49 @@ async function clearUser(user: TGApp.App.Account.User): Promise<void> {
   showSnackbar.success(`${isCurrent ? "已退出米社账号" : "已删除米社账号"}${switchHint}`);
 }
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
+@use "@styles/github.styles.scss" as github-styles;
+
 .tcu-box {
+  @include github-styles.github-card-shadow;
+
   position: relative;
   width: 100%;
   flex-shrink: 0;
+  border: 1px solid var(--common-shadow-1);
   border-radius: 8px;
-  background-image: linear-gradient(to right, #f78ca0 0%, #f9748f 19%, #fd868c 60%, #fe9a8b 100%);
-  color: var(--tgc-white-1);
+  background: var(--box-bg-1);
+  color: var(--box-text-1);
+
+  :deep(.v-card-title) {
+    color: var(--common-text-title);
+    font-family: var(--font-title);
+    font-size: 16px;
+    font-weight: normal;
+    line-height: 22px;
+  }
+
+  :deep(.v-card-subtitle) {
+    color: var(--box-text-4);
+    font-size: 12px;
+    opacity: 1;
+  }
+
+  :deep(.v-card-text) {
+    padding-top: 4px;
+    padding-bottom: 8px;
+    color: var(--box-text-2);
+    font-size: 13px;
+    line-height: 18px;
+  }
 }
 
-.tcu-box :deep(.v-card-title) {
-  font-family: var(--font-title);
-  font-size: 18px;
-  line-height: 24px;
+.dark .tcu-box {
+  @include github-styles.github-card-shadow("dark");
 }
 
 .tcu-btn {
-  margin-left: 5px;
+  margin-left: 4px;
 }
 
 .menu-icon {

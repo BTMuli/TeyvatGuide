@@ -412,6 +412,7 @@ function handleCardClick(event: MouseEvent): void {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 14px;
+  font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

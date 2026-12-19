@@ -1,28 +1,52 @@
 <template>
   <div class="tab-box">
     <img alt="App" class="tab-icon" src="/icon.webp" />
-    <div class="tab-info click" title="点击前往 Github Release" @click="toRelease()">
+    <button
+      aria-label="前往 GitHub Release"
+      class="tab-title"
+      title="前往 GitHub Release"
+      type="button"
+      @click="toRelease()"
+    >
       TeyvatGuide Beta
-    </div>
-    <div class="tab-info">{{ versionApp }}_{{ buildTime }}</div>
+    </button>
+    <div class="tab-version">{{ versionApp }}_{{ buildTime }}</div>
     <div class="tab-links">
-      <div class="tab-link" title="点击加入反馈群" @click="toGroup()">
+      <button
+        aria-label="加入反馈群"
+        class="tab-link"
+        title="加入反馈群"
+        type="button"
+        @click="toGroup()"
+      >
         <img alt="qq" src="/platforms/other/qq.webp" />
-      </div>
-      <div :title="`当前提交:${buildHash}`" class="tab-link" @click="toGithub()">
+      </button>
+      <button
+        :aria-label="`查看当前提交 ${buildHash}`"
+        :title="`当前提交：${buildHash}`"
+        class="tab-link"
+        type="button"
+        @click="toGithub()"
+      >
         <img alt="github" src="/platforms/other/github.webp" />
-      </div>
-      <div class="tab-link" title="点击查看商店页面" @click="toStore()">
+      </button>
+      <button
+        aria-label="查看商店页面"
+        class="tab-link"
+        title="查看商店页面"
+        type="button"
+        @click="toStore()"
+      >
         <img alt="store" src="/platforms/other/microsoft-store.webp" />
-      </div>
+      </button>
       <button
         aria-label="查看更新说明"
         class="tab-link"
-        title="点击查看更新说明"
+        title="查看更新说明"
         type="button"
         @click="toSite()"
       >
-        <v-icon color="white">mdi-update</v-icon>
+        <v-icon color="var(--app-page-content)" size="20">mdi-update</v-icon>
       </button>
     </div>
   </div>
@@ -64,56 +88,119 @@ function toSite(): void {
 }
 </script>
 <style lang="scss" scoped>
+@use "@styles/github.styles.scss" as github-styles;
+
 .tab-box {
+  @include github-styles.github-card-shadow;
+
   position: relative;
   display: flex;
   width: 100%;
+  box-sizing: border-box;
   flex-direction: column;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 16px 12px;
+  border: 1px solid var(--common-shadow-1);
   border-radius: 8px;
-  background-image: linear-gradient(to right, #f78ca0 0%, #f9748f 19%, #fd868c 60%, #fe9a8b 100%);
+  background: var(--box-bg-1);
+  gap: 6px;
+}
+
+.dark .tab-box {
+  @include github-styles.github-card-shadow("dark");
 }
 
 .tab-icon {
-  width: 200px;
+  width: 112px;
+  height: 112px;
+  border-radius: 12px;
   aspect-ratio: 1 / 1;
 }
 
-.tab-info {
-  color: var(--tgc-white-1);
+.tab-title {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
+  padding: 2px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--common-text-title);
+  cursor: pointer;
   font-family: var(--font-title);
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 22px;
   text-align: center;
-  text-shadow: 0 0 2px #13547acc;
-  word-break: break-all;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:hover {
+    background: var(--box-bg-2);
+    color: var(--tgc-od-orange);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
-.tab-info.click {
-  color: var(--tgc-yellow-1);
-  cursor: pointer;
+.tab-version {
+  color: var(--box-text-4);
+  font-family: var(--font-text);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  word-break: break-all;
 }
 
 .tab-links {
   display: flex;
-  backdrop-filter: blur(20px);
-  column-gap: 10px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+  column-gap: 8px;
 }
 
 .tab-link {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 4px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
+  background: var(--box-bg-2);
   cursor: pointer;
-}
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
 
-.tab-link img {
-  width: 32px;
-  height: 32px;
+  &:hover {
+    border-color: var(--common-shadow-2);
+    background: var(--box-bg-3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+
+  img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+  }
 }
 </style>

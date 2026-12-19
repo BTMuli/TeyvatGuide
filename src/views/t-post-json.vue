@@ -141,6 +141,12 @@ async function copyContent(jsonData: unknown): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .tpj-box-copy {
+    transition: none;
+  }
+}
+
 .tpj-page {
   width: 800px;
   margin: 0 auto;
@@ -151,7 +157,7 @@ async function copyContent(jsonData: unknown): Promise<void> {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 20px;
-  font-weight: 600;
+  font-weight: normal;
 }
 
 .tpj-box {
@@ -177,6 +183,6 @@ async function copyContent(jsonData: unknown): Promise<void> {
   border-radius: 4px;
   color: var(--common-text-title);
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 </style>

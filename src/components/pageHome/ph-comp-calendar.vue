@@ -8,7 +8,7 @@
       </v-icon>
     </template>
     <template #default>
-      <div v-show="showCalendar">
+      <div v-show="showCalendar" class="tc-calendar-pane">
         <div class="tc-top">
           <div class="tc-btn-list">
             <v-btn
@@ -16,7 +16,6 @@
               :key="text.week"
               :class="{ selected: text.week === btnNow, today: text.week === weekNow }"
               class="tc-btn"
-              rounded
               @click="switchDay(text.week)"
             >
               {{ text.text }}
@@ -28,7 +27,7 @@
               color="var(--tgc-od-orange)"
               density="compact"
               mandatory
-              rounded="lg"
+              rounded="sm"
               variant="outlined"
             >
               <v-btn prepend-icon="mdi-account-outline" value="character">角色</v-btn>
@@ -44,16 +43,18 @@
               v-for="item in renderItems"
               :key="item.id"
               :class="{ planned: isCultivationTarget(item) }"
-              class="tc-calendar-item"
               :title="item.name"
+              class="tc-calendar-item"
+              @click="selectItem(item)"
             >
-              <TItemBox :model-value="getBoxData(item)" @click="selectItem(item)" />
+              <TItemBox :model-value="getBoxData(item)" />
             </div>
           </div>
         </div>
       </div>
       <PhCompCultivation
         v-show="!showCalendar"
+        class="tc-cultivation-pane"
         @success="handleCultivationSuccess"
         @data-loaded="handleCultivationData"
         @target-click="selectCultivationEntry"
@@ -392,13 +393,21 @@ function getBoxData(item: TGApp.App.Calendar.Item): TItemBoxData {
   };
 }
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .tc-calendar-pane,
+  .tc-cultivation-pane {
+    animation: none;
+  }
+}
+
 .tc-top {
   display: grid;
   align-items: center;
   margin-bottom: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   gap: 8px;
   grid-template-columns: 1fr 2fr;
 }
@@ -467,11 +476,17 @@ function getBoxData(item: TGApp.App.Calendar.Item): TItemBoxData {
 
 .tc-calendar-item {
   border-radius: 4px;
+  cursor: pointer;
 
   &.planned {
     box-shadow: 0 0 8px var(--common-shadow-2);
     outline: 2px solid var(--tgc-od-orange);
   }
+}
+
+.tc-calendar-pane,
+.tc-cultivation-pane {
+  animation: tc-mode-in var(--motion-duration-fast) var(--motion-ease-decelerate);
 }
 
 .card-arrow {
@@ -482,5 +497,17 @@ function getBoxData(item: TGApp.App.Calendar.Item): TItemBoxData {
   border-radius: 8px;
   background: var(--box-bg-1);
   color: var(--box-text-2);
+}
+
+@keyframes tc-mode-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 </style>

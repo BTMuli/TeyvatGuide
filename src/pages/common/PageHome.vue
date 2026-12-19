@@ -56,9 +56,7 @@
           variant="outlined"
           width="360px"
         />
-        <v-btn :rounded="true" class="select-btn" variant="elevated" @click="submitHome">
-          确定
-        </v-btn>
+        <v-btn class="select-btn" variant="elevated" @click="submitHome">确定</v-btn>
       </div>
     </div>
   </v-app-bar>
@@ -324,12 +322,14 @@ async function checkAppUpdate(): Promise<void> {
     height: 24px;
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
   }
 
   &.sub {
     padding: 8px;
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
 
     &:hover {
       background: var(--common-shadow-2);

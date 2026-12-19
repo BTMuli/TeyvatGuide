@@ -64,6 +64,7 @@ function getTitle(): string {
   .tp-texts-header#{$i} {
     font-family: var(--font-title);
     font-size: calc(26px - $i * 2px);
+    font-weight: normal;
   }
 }
 </style>

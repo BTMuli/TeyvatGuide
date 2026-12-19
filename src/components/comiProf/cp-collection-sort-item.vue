@@ -87,6 +87,10 @@ const emits = defineEmits<CollectionSortItemEmits>();
 
 <style lang="scss" scoped>
 .cpcs-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: flex;
   min-width: 0;
@@ -98,8 +102,8 @@ const emits = defineEmits<CollectionSortItemEmits>();
   cursor: grab;
   gap: 12px;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
   user-select: none;
 
   &:hover {

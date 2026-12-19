@@ -287,6 +287,12 @@ function handleSave(): void {
 </script>
 
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .cpcs-move {
+    transition: none;
+  }
+}
+
 .cpcs-heading {
   display: flex;
   min-width: 0;
@@ -327,7 +333,7 @@ function handleSave(): void {
 }
 
 .cpcs-move {
-  transition: transform 200ms ease;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .cpcs-ghost {

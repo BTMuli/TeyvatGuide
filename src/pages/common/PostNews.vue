@@ -206,7 +206,12 @@ function firstLoad(refresh: boolean = false): void {
   const type = currentNewsType.value;
   if (refresh) resetNewsData(type);
   if (rawData[type].loaded) {
-    document.documentElement.scrollTo({ top: 0, behavior: "smooth" });
+    document.documentElement.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
     return;
   }
   void loadNews(false);
@@ -341,6 +346,7 @@ async function searchPost(): Promise<void> {
   position: relative;
   color: var(--common-text-title);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .pn-nav-search {
@@ -360,11 +366,13 @@ async function searchPost(): Promise<void> {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .pn-grid {
   display: grid;
   font-family: var(--font-title);
+  font-weight: normal;
   gap: 12px;
   grid-auto-rows: auto;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));

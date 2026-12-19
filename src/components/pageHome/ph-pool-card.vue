@@ -1,6 +1,6 @@
 <template>
   <div ref="cardRef" :class="{ 'is-collapsed': collapsed }" class="ph-pool-card">
-    <div class="ph-pool-title" :title="props.pool.title" @click="openPoolOverlay()">
+    <div :title="props.pool.title" class="ph-pool-title" @click="openPoolOverlay()">
       <v-icon
         v-if="collapsed && isCountingDown"
         aria-hidden="true"
@@ -397,6 +397,21 @@ async function toPool(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .ph-pool-cover img,
+  .ph-pool-share,
+  .ph-pool-toggle,
+  .ph-pool-toggle-icon,
+  .ph-pool-bottom-enter-active,
+  .ph-pool-bottom-leave-active {
+    transition-duration: 0.01ms;
+  }
+
+  .ph-pool-cover:hover img {
+    transform: none;
+  }
+}
+
 .ph-pool-card {
   position: relative;
   overflow: hidden;
@@ -417,6 +432,7 @@ async function toPool(): Promise<void> {
   align-items: center;
   justify-content: center;
   padding: 0 6px;
+  border: none;
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   background: v-bind(poolTitleBg); /* stylelint-disable-line value-keyword-case */
@@ -429,6 +445,7 @@ async function toPool(): Promise<void> {
   font-family: var(--font-title);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
+  font-weight: normal;
   text-overflow: ellipsis;
   text-shadow: 0 0 4px var(--tgc-dark-1);
   white-space: nowrap;
@@ -451,7 +468,7 @@ async function toPool(): Promise<void> {
   flex-shrink: 0;
   color: var(--tgc-white-1);
   opacity: 0.8;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover {
     color: var(--tgc-yellow-2);
@@ -483,7 +500,9 @@ async function toPool(): Promise<void> {
   color: var(--tgc-white-1);
   cursor: pointer;
   transform: translateY(0);
-  transition: transform 0.18s ease;
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover {
     box-shadow: 0 4px 12px var(--common-shadow-4);
@@ -495,13 +514,13 @@ async function toPool(): Promise<void> {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--tgc-od-blue);
+    outline: 2px solid var(--common-focus-ring);
     outline-offset: 2px;
   }
 }
 
 .ph-pool-toggle-icon {
-  transition: transform 0.2s ease;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .ph-pool-card.is-collapsed .ph-pool-toggle-icon {
@@ -511,6 +530,7 @@ async function toPool(): Promise<void> {
 .ph-pool-icon {
   width: 60px;
   height: 60px;
+  border-radius: 4px;
 
   img {
     position: absolute;
@@ -529,13 +549,16 @@ async function toPool(): Promise<void> {
   height: 100%;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: none;
   border-radius: 4px;
+  background: transparent;
   cursor: pointer;
 
   img {
     width: 100%;
     border-radius: 4px;
-    transition: all 0.5s;
+    transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
   }
 
   .empty {
@@ -548,11 +571,8 @@ async function toPool(): Promise<void> {
     }
   }
 
-  &:hover {
-    img {
-      transform: scale(1.1);
-      transition: all 0.5s;
-    }
+  &:hover img {
+    transform: scale(1.06);
   }
 }
 
@@ -571,21 +591,23 @@ async function toPool(): Promise<void> {
   box-shadow: 0 -2px 10px var(--common-shadow-2);
 }
 
-.ph-pool-bottom-enter-active,
-.ph-pool-bottom-leave-active {
+.ph-pool-bottom-enter-active {
   transition:
-    opacity 0.16s ease,
-    transform 0.22s ease;
+    opacity var(--motion-duration-fast) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.ph-pool-bottom-leave-active {
+  pointer-events: none;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-accelerate);
 }
 
 .ph-pool-bottom-enter-from,
 .ph-pool-bottom-leave-to {
   opacity: 0;
   transform: translateY(100%);
-}
-
-.ph-pool-bottom-leave-active {
-  pointer-events: none;
 }
 
 .ph-pool-avatars {
@@ -636,14 +658,5 @@ async function toPool(): Promise<void> {
 
 .ph-pool-stat {
   margin-left: auto;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ph-pool-toggle,
-  .ph-pool-toggle-icon,
-  .ph-pool-bottom-enter-active,
-  .ph-pool-bottom-leave-active {
-    transition-duration: 0.01ms;
-  }
 }
 </style>

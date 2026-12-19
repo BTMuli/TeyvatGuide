@@ -16,9 +16,9 @@
   <VpPostActions v-if="postData" :source="postData" @deleted="handlePostDeleted" />
   <div v-if="postData" class="tp-post-body">
     <div class="tp-post-info">
-      <div class="tp-post-version" @click="openJson()">
+      <button class="tp-post-version" title="查看帖子 JSON" type="button" @click="openJson()">
         PostID：{{ postId }} | Render by TeyvatGuide v{{ appVersion }}
-      </div>
+      </button>
       <div class="tp-post-meta">
         <div class="mpm-icons">
           <TMiImg
@@ -80,10 +80,10 @@
       />
     </div>
     <div class="tp-post-divider" />
-    <div class="tp-post-title" @click="toPost()">
+    <button class="tp-post-title" type="button" @click="toPost()">
       <span v-if="postData.post.post_status.is_official" class="mpt-official">官</span>
       <TpTitle :text="postData.post.subject" />
-    </div>
+    </button>
     <!-- 一些附加信息，比如 topic、collection 等 -->
     <div class="tp-post-extra">
       <div
@@ -628,13 +628,19 @@ function handleUser(user: TGApp.BBS.Post.User): void {
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
 
+@media (prefers-reduced-motion: reduce) {
+  .tp-post-body {
+    transition: none;
+  }
+}
+
 .tp-post-body {
   position: relative;
   width: v-bind(viewWidth); /* stylelint-disable-line value-keyword-case */
   max-width: calc(100% - 100px);
   margin: 0 auto;
   font-family: var(--font-text);
-  transition: width 0.3s ease-in-out;
+  transition: width var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .tp-post-deleted {
@@ -654,11 +660,22 @@ function handleUser(user: TGApp.BBS.Post.User): void {
 .tp-post-title {
   position: relative;
   width: fit-content;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
   margin-bottom: 4px;
+  background: transparent;
   color: var(--common-text-title);
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
+  text-align: left;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .mpt-official {
@@ -696,6 +713,7 @@ function handleUser(user: TGApp.BBS.Post.User): void {
   color: var(--common-text-title);
   column-gap: 2px;
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .tp-post-info {
@@ -721,9 +739,21 @@ function handleUser(user: TGApp.BBS.Post.User): void {
   position: absolute;
   top: v-bind("postViewWide ? '0' : '42px'");
   left: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   color: var(--box-text-1);
+  cursor: pointer;
+  font: inherit;
   font-size: v-bind("postViewWide ? '12px' : '10px'");
   opacity: 0.3;
+
+  &:focus-visible {
+    opacity: 0.9;
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .tp-post-meta {
@@ -803,7 +833,7 @@ function handleUser(user: TGApp.BBS.Post.User): void {
 }
 
 .tp-post-contribution {
-  @include github-styles.github-tag-dark-gen(#e06c75);
+  @include github-styles.github-tag-dark-gen(#e06c75ff);
 
   display: flex;
   height: 20px;
@@ -816,14 +846,15 @@ function handleUser(user: TGApp.BBS.Post.User): void {
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
 
   &:hover {
-    @include github-styles.github-tag-dark-gen(#c678dd);
+    @include github-styles.github-tag-dark-gen(#c678ddff);
   }
 }
 
 .tp-post-collection {
-  @include github-styles.github-tag-dark-gen(#3572a5);
+  @include github-styles.github-tag-dark-gen(#3572a5ff);
 
   display: flex;
   height: 20px;
@@ -836,21 +867,22 @@ function handleUser(user: TGApp.BBS.Post.User): void {
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
 
   &:hover {
-    @include github-styles.github-tag-dark-gen(#98c379);
+    @include github-styles.github-tag-dark-gen(#98c379ff);
   }
 }
 
 .tp-post-reason {
-  @include github-styles.github-tag-dark-gen(#d19a66);
+  @include github-styles.github-tag-dark-gen(#d19a66ff);
 
   display: flex;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
   padding: 0 6px;
-  border-radius: 12px;
+  border-radius: 4px;
   font-size: 12px;
   gap: 2px;
   user-select: none;

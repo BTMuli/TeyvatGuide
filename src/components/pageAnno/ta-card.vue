@@ -10,9 +10,15 @@
         </div>
       </div>
     </div>
-    <div :title="props.anno.title" class="anno-title" @click="shareAnno">
+    <button
+      :aria-label="`分享公告卡片：${props.anno.title}`"
+      :title="props.anno.title"
+      class="anno-title"
+      type="button"
+      @click="shareAnno"
+    >
       {{ parseTitle(props.anno.subtitle) }}
-    </div>
+    </button>
     <div :title="`标签：${annoTag}`" class="anno-label">
       <TMiImg :ori="true" :src="props.anno.tag_icon" alt="tag" />
       <span>{{ annoTag }}</span>
@@ -164,6 +170,17 @@ function getAnnoTime(content: string): string | false {
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
 
+@media (prefers-reduced-motion: reduce) {
+  .anno-cover img,
+  .anno-title {
+    transition: none;
+  }
+
+  .anno-cover:hover img {
+    transform: none;
+  }
+}
+
 .anno-card {
   @include github-styles.github-card;
 
@@ -171,11 +188,46 @@ function getAnnoTime(content: string): string | false {
   overflow: hidden;
   width: 100%;
   box-sizing: border-box;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 .dark .anno-card {
   @include github-styles.github-card("dark");
+}
+
+.anno-label {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  overflow: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 4px;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  background: v-bind(tagColor); /* stylelint-disable-line value-keyword-case */
+  border-bottom-left-radius: 4px;
+  border-top-right-radius: 4px;
+  box-shadow: 0 0 10px var(--tgc-dark-1);
+  color: var(--tgc-white-1);
+  text-shadow: 0 0 4px var(--tgc-dark-1);
+  white-space: nowrap;
+
+  img {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    margin-right: 4px;
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .anno-cover {
@@ -185,35 +237,54 @@ function getAnnoTime(content: string): string | false {
   width: 100%;
   align-items: flex-start;
   justify-content: center;
+  padding: 0;
+  border: none;
   aspect-ratio: 36 / 13;
+  background: transparent;
   cursor: pointer;
 
   img {
     width: 100%;
     object-fit: cover;
     object-position: center;
-    transition: all 0.3s linear;
+    transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
+  }
 
-    &:hover {
-      transform: scale(1.1);
-      transition: all 0.3s linear;
-    }
+  &:hover img {
+    transform: scale(1.06);
   }
 }
 
 .anno-title {
   position: relative;
+  display: block;
   overflow: hidden;
   width: fit-content;
   max-width: 100%;
   box-sizing: border-box;
   padding: 4px;
+  border: none;
+  border-radius: 4px;
   margin-left: auto;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
+  font-family: inherit;
   font-size: 18px;
+  font-weight: normal;
   text-overflow: ellipsis;
+  transition: color var(--motion-duration-fast) var(--motion-ease-standard);
   white-space: nowrap;
   word-break: break-all;
+
+  &:hover {
+    color: var(--common-text-title);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: -2px;
+  }
 }
 
 .anno-info {
@@ -240,41 +311,6 @@ function getAnnoTime(content: string): string | false {
   white-space: nowrap;
 }
 
-.anno-label {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: flex;
-  overflow: hidden;
-  max-width: 100%;
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 4px;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  background: v-bind(tagColor); /* stylelint-disable-line value-keyword-case */
-  border-bottom-left-radius: 6px;
-  border-top-right-radius: 6px;
-  box-shadow: 0 0 10px var(--tgc-dark-1);
-  color: var(--tgc-white-1);
-  text-shadow: 0 0 4px var(--tgc-dark-1);
-  white-space: nowrap;
-
-  img {
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-    margin-right: 4px;
-  }
-
-  span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
 .anno-id {
   position: absolute;
   top: 0;
@@ -288,7 +324,7 @@ function getAnnoTime(content: string): string | false {
   backdrop-filter: blur(12px);
   background: v-bind(idColor); /* stylelint-disable-line value-keyword-case */
   border-bottom-right-radius: 4px;
-  border-top-left-radius: 6px;
+  border-top-left-radius: 4px;
   box-shadow: 0 0 8px var(--tgc-dark-1);
   color: var(--tgc-white-1);
   font-size: 12px;

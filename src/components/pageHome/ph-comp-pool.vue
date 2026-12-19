@@ -113,10 +113,13 @@ watch(
 );
 
 onMounted(async () => {
-  if (isUserPool.value) await loadUserPool();
-  else await loadObcPool();
-  emits("success");
-  isInit.value = true;
+  try {
+    if (isUserPool.value) await loadUserPool();
+    else await loadObcPool();
+  } finally {
+    emits("success");
+    isInit.value = true;
+  }
 });
 
 async function handleRefresh(): Promise<void> {
@@ -177,7 +180,6 @@ async function loadUserPool(forceReload: boolean = false): Promise<void> {
           }
           if (isRefreshing.value) isRefreshing.value = false;
           await TGLogger.Warn(`[PhCompPool][loadUserPool] ${resp2.retcode}-${resp2.message}`);
-          emits("success");
           return;
         }
         data = resp2.data;
@@ -188,7 +190,6 @@ async function loadUserPool(forceReload: boolean = false): Promise<void> {
         }
         if (isRefreshing.value) isRefreshing.value = false;
         await TGLogger.Warn(`[PhCompPool][loadUserPool] ${resp.retcode}-${resp.message}`);
-        emits("success");
         return;
       } else {
         data = resp.data;
@@ -204,7 +205,6 @@ async function loadUserPool(forceReload: boolean = false): Promise<void> {
     if (isRefreshing.value) isRefreshing.value = false;
     await TGLogger.Error("[PhCompPool][loadUserPool] 获取限时祈愿异常");
     await TGLogger.Error(`[PhCompPool][loadUserPool] ${e}`);
-    emits("success");
     return;
   }
   const pools = filterPools([
@@ -242,7 +242,6 @@ async function loadObcPool(): Promise<void> {
         await showLoading.end();
       }
       await TGLogger.Warn(`[PhCompPool][loadObcPool] ${resp.retcode}-${resp.message}`);
-      emits("success");
       return;
     }
   } catch (e) {
@@ -253,7 +252,6 @@ async function loadObcPool(): Promise<void> {
     }
     await TGLogger.Error("[PhCompPool][loadObcPool] 获取限时祈愿异常");
     await TGLogger.Error(`[PhCompPool][loadObcPool] ${e}`);
-    emits("success");
     return;
   }
   const list = resp.data.list;
