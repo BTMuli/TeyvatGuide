@@ -1,25 +1,28 @@
 // 结合屏幕分辨率获取窗口大小
-// @since Beta v0.14.2
+// @since Beta v0.14.4
 
 use crate::utils;
-use tauri::{AppHandle, Manager, Monitor, WebviewWindow};
+use tauri::{AppHandle, Monitor, WebviewWindow};
 
-/// 根据主窗口所在显示器计算适配后的窗口尺寸。
+/// 根据目标窗口（缺省为主窗口）当前所在显示器计算适配后的窗口尺寸。
 ///
-/// @since Beta v0.11.3
+/// @since Beta v0.14.4
 ///
 /// # 参数
 /// - `app`: Tauri 应用句柄。
+/// - `caller`: 发起调用的窗口（可选）。
 /// - `width`: 基础宽度。
 /// - `height`: 基础高度。
 ///
 /// # 返回
 /// 适配后的逻辑宽度与高度。
-pub fn get_window_size(app: &AppHandle, width: f64, height: f64) -> (f64, f64) {
-  let monitor = app
-    .get_webview_window("TeyvatGuide")
-    .and_then(|window| window.primary_monitor().ok().flatten())
-    .or_else(|| app.available_monitors().ok().and_then(|monitors| monitors.into_iter().next()));
+pub fn get_window_size(
+  app: &AppHandle,
+  caller: Option<&WebviewWindow>,
+  width: f64,
+  height: f64,
+) -> (f64, f64) {
+  let monitor = crate::commands::resolve_anchor_monitor(app, caller);
   get_window_size_from_monitor(monitor, width, height)
 }
 

@@ -1,8 +1,8 @@
 //! 游逸旅闻外部 WebView 窗口。
-//! @since Beta v0.13.0
+//! @since Beta v0.14.4
 
-use crate::commands::with_window_label_lock;
-use tauri::{AppHandle, Manager, WebviewWindowBuilder, webview::NewWindowResponse};
+use crate::commands::{center_window_on_monitor, resolve_anchor_monitor, with_window_label_lock};
+use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, webview::NewWindowResponse};
 use tauri_utils::config::WebviewUrl;
 use url::Url;
 
@@ -26,17 +26,21 @@ fn is_allowed_bilibili_url(url: &Url) -> bool {
     })
 }
 
-/// 创建或复用游逸旅闻 WebView 窗口。
+/// 创建或复用游逸旅闻 WebView 窗口，新建时跟随调用方或主窗口所在显示器居中。
 ///
-/// @since Beta v0.13.0
+/// @since Beta v0.14.4
 ///
 /// # 参数
+/// - `caller`: 发起调用的窗口。
 /// - `handle`: 用于查找与创建 WebView 窗口的应用句柄。
 ///
 /// # 返回值
 /// 窗口显示成功时返回空结果，失败时返回错误信息。
 #[tauri::command]
-pub async fn create_travelers_tales(handle: AppHandle) -> Result<(), String> {
+pub async fn create_travelers_tales(
+  caller: WebviewWindow,
+  handle: AppHandle,
+) -> Result<(), String> {
   let target_url: Url =
     TRAVELERS_TALES_URL.parse().map_err(|error| format!("游逸旅闻链接无效：{error}"))?;
 
@@ -49,18 +53,21 @@ pub async fn create_travelers_tales(handle: AppHandle) -> Result<(), String> {
       return window.set_focus().map_err(|error| error.to_string());
     }
 
-    WebviewWindowBuilder::new(&handle, TRAVELERS_TALES_LABEL, WebviewUrl::External(target_url))
-      .inner_size(1280.0, 800.0)
-      .min_inner_size(800.0, 600.0)
-      .resizable(true)
-      .visible(true)
-      .title("游逸旅闻")
-      .center()
-      .on_navigation(is_allowed_bilibili_url)
-      .on_new_window(|_, _| NewWindowResponse::Deny)
-      .build()
-      .map(|_| ())
-      .map_err(|error| error.to_string())
+    let target_monitor = resolve_anchor_monitor(&handle, Some(&caller));
+    let window =
+      WebviewWindowBuilder::new(&handle, TRAVELERS_TALES_LABEL, WebviewUrl::External(target_url))
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(800.0, 600.0)
+        .resizable(true)
+        .visible(false)
+        .title("游逸旅闻")
+        .on_navigation(is_allowed_bilibili_url)
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .build()
+        .map_err(|error| error.to_string())?;
+    center_window_on_monitor(&window, target_monitor.as_ref(), Some((1280.0, 800.0)))?;
+    window.show().map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())
   })
   .await
 }
