@@ -196,7 +196,7 @@ const router = useRouter();
 const hutaoStore = useHutaoStore();
 
 const { account, cookie } = storeToRefs(useUserStore());
-const { userName, isLogin: isLoginHutao, rewardEmail, maskedRewardEmail } = storeToRefs(hutaoStore);
+const { userName, isLogin: isLoginHutao, verifiedEmail } = storeToRefs(hutaoStore);
 const userTab = ref<number>(0);
 const version = ref<string>();
 const uidCur = ref<string>();
@@ -377,71 +377,30 @@ async function deleteAbyss(): Promise<void> {
   await loadAbyss();
 }
 
-type RewardEmailSelection = string | null | false;
-
-async function selectRewardEmail(): Promise<RewardEmailSelection> {
-  let selectedEmail = rewardEmail.value.trim();
-  while (true) {
-    if (selectedEmail === "") {
-      const confirmed = await showDialog.checkF({
-        title: "未设置深渊奖励邮箱",
-        text: isLoginHutao.value
-          ? "本期首次上传深渊数据可获赠3天祈愿服务时长。未填写邮箱会放弃本次奖励，之后重复上传无法补领。"
-          : "本期首次上传深渊数据可获赠3天祈愿服务时长。未登录或未填写邮箱会放弃本次奖励，之后重复上传无法补领。",
-        confirmLabel: "继续上传",
-        cancelLabel: isLoginHutao.value ? "设置邮箱" : "取消",
+async function confirmAbyssUpload(email: string | null): Promise<boolean> {
+  if (email) {
+    const maskedEmail = email.slice(0, 1) + "***" + email.slice(email.indexOf("@"));
+    return (
+      (await showDialog.checkF({
+        title: "确认深渊奖励邮箱",
+        text: `本次上传将使用当前胡桃通行证的邮箱 ${maskedEmail} 领取奖励。`,
+        confirmLabel: "确认上传",
         otcancel: true,
-      });
-      if (confirmed === true) return null;
-      if (confirmed !== false || !isLoginHutao.value) {
-        showSnackbar.cancel("已取消上传");
-        return false;
-      }
-      const sessionId = hutaoStore.sessionId;
-      await hutaoStore.editRewardEmail();
-      if (sessionId !== hutaoStore.sessionId) return false;
-      selectedEmail = rewardEmail.value.trim();
-      if (selectedEmail === "") {
-        showSnackbar.cancel("未设置奖励邮箱，已取消上传");
-        return false;
-      }
-      continue;
-    }
-
-    const confirmed = await showDialog.checkF({
-      title: "确认深渊奖励邮箱",
-      text: `本次上传将关联 ${maskedRewardEmail.value}，请确认该邮箱属于当前胡桃通行证。`,
-      confirmLabel: "确认上传",
-      cancelLabel: "修改邮箱",
-      otcancel: true,
-    });
-    if (confirmed === true) {
-      if (rewardEmail.value.trim() === selectedEmail) return selectedEmail;
-      showSnackbar.warn("奖励邮箱已变更，请重新确认后上传");
-      return false;
-    }
-    if (confirmed === undefined) {
-      showSnackbar.cancel("已取消上传");
-      return false;
-    }
-    if (!isLoginHutao.value) {
-      showSnackbar.cancel("未确认奖励邮箱，已取消上传");
-      return false;
-    }
-    const sessionId = hutaoStore.sessionId;
-    await hutaoStore.editRewardEmail();
-    if (sessionId !== hutaoStore.sessionId) return false;
-    const updatedEmail = rewardEmail.value.trim();
-    if (updatedEmail === selectedEmail) {
-      showSnackbar.cancel("奖励邮箱未修改，已取消上传");
-      return false;
-    }
-    if (updatedEmail === "") {
-      showSnackbar.cancel("未设置奖励邮箱，已取消上传");
-      return false;
-    }
-    selectedEmail = updatedEmail;
+      })) === true
+    );
   }
+
+  let title = "胡桃通行证没有已验证的邮箱";
+  if (!isLoginHutao.value) title = "尚未登录胡桃云";
+  else if (!hutaoStore.profile) title = "未能获取胡桃通行证资料";
+  return (
+    (await showDialog.checkF({
+      title,
+      text: "本期首次上传深渊数据可获赠 3 天祈愿服务时长。继续上传将放弃本次奖励，之后重复上传无法补领。",
+      confirmLabel: "放弃奖励并上传",
+      otcancel: true,
+    })) === true
+  );
 }
 
 async function uploadAbyss(): Promise<void> {
@@ -483,8 +442,19 @@ async function uploadAbyss(): Promise<void> {
     return;
   }
   const uploadSessionId = hutaoStore.sessionId;
-  const selectedRewardEmail = await selectRewardEmail();
-  if (selectedRewardEmail === false) return;
+  if (isLoginHutao.value && !hutaoStore.profile) {
+    if (hutaoStore.busy) {
+      showSnackbar.warn("正在获取胡桃通行证资料，请稍后重试");
+      return;
+    }
+    await hutaoStore.tryRefreshInfo();
+    if (uploadSessionId !== hutaoStore.sessionId) return;
+  }
+  const selectedRewardEmail = verifiedEmail.value;
+  if (!(await confirmAbyssUpload(selectedRewardEmail))) {
+    showSnackbar.cancel("已取消上传");
+    return;
+  }
   await showLoading.start(
     `正在上传 ${maskUid(gcFind.gameUid)} 的深渊数据`,
     `期数：${abyssData.id}`,
@@ -513,10 +483,7 @@ async function uploadAbyss(): Promise<void> {
   await showLoading.update("正在转换角色数据");
   transAbyss.Avatars = Hutao.Abyss.utils.transAvatars(roles);
   await showLoading.update("正在上传深渊数据");
-  if (
-    uploadSessionId !== hutaoStore.sessionId ||
-    (selectedRewardEmail ?? "") !== rewardEmail.value.trim()
-  ) {
+  if (uploadSessionId !== hutaoStore.sessionId || selectedRewardEmail !== verifiedEmail.value) {
     await showLoading.end();
     showSnackbar.warn("胡桃云账号或奖励邮箱已变更，请重新确认后上传");
     return;

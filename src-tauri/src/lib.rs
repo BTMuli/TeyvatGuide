@@ -1,8 +1,10 @@
 //! 主模块，用于启动应用
-//! @since Beta v0.14.3
+//! @since Beta v0.14.4
 
 mod client;
 mod commands;
+#[cfg(windows)]
+mod deep_link;
 mod game;
 mod hutao;
 #[cfg(target_os = "windows")]
@@ -21,8 +23,8 @@ use crate::client::create_mhy_client;
 use crate::commands::{
   app_fs_exists, app_fs_mkdir, app_fs_read_dir, app_fs_read_text_file, app_fs_write_text_file,
   clear_app_cache, clear_app_logs, create_window, destroy_window, destroy_window_by_label,
-  ensure_user_data_dir, execute_js, execute_sql_transaction, get_dir_size, hide_main_window,
-  init_app, is_in_admin, is_msix, is_process_running, quit_app, read_text_scale,
+  ensure_user_data_dir, execute_js, execute_sql_transaction, get_dir_size, get_machine_uid,
+  hide_main_window, init_app, is_in_admin, is_msix, is_process_running, quit_app, read_text_scale,
   resolve_external_path, trim_app_cache,
 };
 use crate::game::commands::{
@@ -81,35 +83,49 @@ fn window_event_handler(app: &Window, event: &WindowEvent) {
   }
 }
 
-/// 允许普通权限进程通过单例消息投递协议参数。
+/// 在窗口显示前补齐任务栏图标，后台检查商店默认桌面快捷方式。
 ///
-/// 管理员终端启动开发实例时，浏览器唤起的协议进程是普通权限，单例插件的
-/// `WM_COPYDATA` 默认会被 UIPI 拦截，导致 deep link 无法到达已经运行的应用。
-///
-/// @since Beta v0.14.2
-#[cfg(all(target_os = "windows", debug_assertions))]
-fn allow_lower_integrity_single_instance_messages() {
-  use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ChangeWindowMessageFilter, MSGFLT_ALLOW, WM_COPYDATA,
-  };
+/// @since Beta v0.14.4
+#[cfg(target_os = "windows")]
+fn init_store_icons(window: Option<&tauri::WebviewWindow>) {
+  use tauri_utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
 
-  // SAFETY: 无参数指针，仅放宽当前开发进程接收 WM_COPYDATA 的 UIPI 过滤。
-  let changed = unsafe { ChangeWindowMessageFilter(WM_COPYDATA, MSGFLT_ALLOW) };
-  if changed == 0 {
-    log::warn!("[deep-link] 无法允许普通权限进程投递单例参数：{}", std::io::Error::last_os_error());
+  unsafe extern "C" {
+    fn teyvat_ensure_taskbar_icon(window: *mut std::ffi::c_void, resource_id: u16);
+    fn teyvat_repair_shortcut_icon() -> i32;
+  }
+  if let Some(hwnd) = window.and_then(|window| window.hwnd().ok()) {
+    // SAFETY: setup 中同步使用主窗口句柄，原生函数不保留句柄。
+    unsafe { teyvat_ensure_taskbar_icon(hwnd.0, WINDOWS_APP_ICON_RESOURCE_ID) };
+  }
+  if !is_in_admin() {
+    tauri::async_runtime::spawn_blocking(|| {
+      // SAFETY: 原生入口不接收指针，在当前线程内完成 COM 初始化和释放，返回 HRESULT。
+      let result = unsafe { teyvat_repair_shortcut_icon() };
+      if result < 0 {
+        log::warn!("[MSIX] 无法修复桌面快捷方式图标：0x{result:08X}");
+      }
+    });
   }
 }
 
 /// 配置并启动 Tauri 应用。
 ///
-/// @since Beta v0.14.3
+/// @since Beta v0.14.4
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   #[cfg(target_os = "windows")]
+  let store_build = is_msix();
+  #[cfg(target_os = "windows")]
   {
-    sentry::configure_scope(|scope| scope.set_tag("isMsStore", is_msix()));
+    sentry::configure_scope(|scope| scope.set_tag("isMsStore", store_build));
 
     let args: Vec<String> = std::env::args().collect();
+    if let [_, url] = args.as_slice()
+      && deep_link::forward_to_admin(url)
+    {
+      return;
+    }
     let is_watchdog = args.iter().any(|a| a == "--watchdog");
     // 看门狗模式：不初始化 Tauri，不加载单例，纯等待 + 提权启动
     if is_watchdog {
@@ -131,8 +147,6 @@ pub fn run() {
 
   // 正常应用实例：加载单例插件，防止多实例
   let mut builder = tauri::Builder::default();
-  #[cfg(all(target_os = "windows", debug_assertions))]
-  allow_lower_integrity_single_instance_messages();
 
   #[cfg(debug_assertions)]
   {
@@ -167,9 +181,8 @@ pub fn run() {
     .plugin(tauri_plugin_process::init())
     .plugin(tauri_plugin_sql::Builder::default().build())
     .plugin(sync::init())
-    .plugin(tauri_plugin_machine_uid::init())
     .plugin(plugins::custom_log::build_log_plugin())
-    .setup(|_app| {
+    .setup(move |_app| {
       #[cfg(target_os = "macos")]
       {
         use tauri_plugin_deep_link::DeepLinkExt;
@@ -180,8 +193,12 @@ pub fn run() {
           }
         });
       }
-      // 开发模式不会经过安装器，需要主动把协议关联到当前调试可执行文件。
-      #[cfg(all(debug_assertions, any(target_os = "windows", target_os = "linux")))]
+      // Windows 使用 MSI / MSIX 的协议关联，避免调试路径写入 HKCU 后覆盖安装版。
+      #[cfg(windows)]
+      if is_in_admin() {
+        deep_link::listen(_app.handle().clone());
+      }
+      #[cfg(all(debug_assertions, target_os = "linux"))]
       {
         use tauri_plugin_deep_link::DeepLinkExt;
         if let Err(error) = _app.deep_link().register_all() {
@@ -192,6 +209,10 @@ pub fn run() {
       tray::create_tray(_app.handle())
         .expect("Failed to initialize system tray icon. Please check if the tray icon file exists and the system supports tray icons.");
       let _window = _app.get_webview_window("TeyvatGuide");
+      #[cfg(target_os = "windows")]
+      if store_build {
+        init_store_icons(_window.as_ref());
+      }
       #[cfg(target_os = "windows")]
       plugins::text_scale::init(_app.handle().clone());
       #[cfg(target_os = "windows")]
@@ -209,6 +230,7 @@ pub fn run() {
       hutao::hutao_refresh,
       tray::sync_tray_login,
       init_app,
+      get_machine_uid,
       create_window,
       destroy_window,
       execute_js,

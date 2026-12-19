@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 
 # 从 Tauri 构建产物生成用于 Microsoft Store 提交的未签名 x64 MSIX。
-# @since Beta v0.13.0
+# @since Beta v0.14.4
 [CmdletBinding()]
 param(
     [string]$BuildDirectory,
@@ -229,13 +229,15 @@ function Write-ResizedPng {
 .PARAMETER Destination
     生成资源的目标目录。
 .NOTES
-    @since Beta v0.13.0
+    @since Beta v0.14.4
 #>
 function New-Assets {
     param([string]$Icons, [string]$Destination)
 
     Add-Type -AssemblyName System.Drawing
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    # 桌面快捷方式通过 [{Package}] 直接引用多尺寸 ICO，避免 Shell 读取间接图标时显示白纸。
+    Copy-Item -LiteralPath (Join-Path $Icons "icon.ico") -Destination (Join-Path $Destination "TeyvatGuide.ico") -Force
     $baseNames = @("StoreLogo.png", "Square44x44Logo.png", "Square71x71Logo.png", "Square150x150Logo.png", "Square310x310Logo.png")
     foreach ($name in $baseNames) {
         $source = Join-Path $Icons $name

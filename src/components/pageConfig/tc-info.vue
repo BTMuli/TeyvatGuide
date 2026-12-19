@@ -88,7 +88,6 @@
 </template>
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
-import { commands } from "@skipperndt/plugin-machine-uid";
 import TGSqlite from "@Sql/index.js";
 import TSUserAchi from "@Sqlm/userAchi.js";
 import { app } from "@tauri-apps/api";
@@ -158,10 +157,7 @@ onMounted(async () => {
 onMounted(async () => {
   versionApp.value = await app.getVersion();
   versionTauri.value = await app.getTauriVersion();
-  const deviceRes = await commands.getMachineUid();
-  if (deviceRes.status === "ok") {
-    machineId.value = deviceRes.data.id ?? "";
-  }
+  machineId.value = (await invoke<string | null>("get_machine_uid").catch(() => null)) ?? "";
   switch (osPlatform) {
     case "linux":
       iconPlatform.value = "mdi-linux";

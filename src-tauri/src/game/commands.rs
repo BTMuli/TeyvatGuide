@@ -1,5 +1,5 @@
 //! 游戏安装检测、列表读取与可信启动命令。
-//! @since Beta v0.14.2
+//! @since Beta v0.14.4
 
 use super::{
   cache,
@@ -25,6 +25,7 @@ use super::{
   },
   switch::{self, create_and_persist_switch_plan},
 };
+use crate::commands::read_machine_uid;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
@@ -36,7 +37,6 @@ use std::{
   time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager, ipc::Channel};
-use tauri_plugin_machine_uid::MachineUidExt;
 use tauri_plugin_sql::{DbInstances, DbPool};
 use uuid::Uuid;
 
@@ -158,21 +158,21 @@ struct AudioVersionEntry {
 }
 
 /// 检测指定可执行文件，并返回当前磁盘上的游戏安装状态。
+///
+/// @since Beta v0.14.4
 #[tauri::command]
-pub fn game_installation_inspect(
-  app_handle: AppHandle,
-  executable_path: String,
-) -> Result<GameInstallation, String> {
-  inspect_executable(&executable_path, &read_machine_uid(&app_handle)?)
+pub fn game_installation_inspect(executable_path: String) -> Result<GameInstallation, String> {
+  inspect_executable(&executable_path, &read_machine_uid()?)
 }
 
 /// 读取全部已登记安装，逐项复检磁盘状态并迁移旧格式路径。
+///
+/// @since Beta v0.14.4
 #[tauri::command]
 pub async fn game_installation_list(
-  app_handle: AppHandle,
   db_instances: tauri::State<'_, DbInstances>,
 ) -> Result<Vec<GameInstallation>, String> {
-  let machine_uid = read_machine_uid(&app_handle)?;
+  let machine_uid = read_machine_uid()?;
   let pool = sqlite_pool(&db_instances).await?;
   let rows = sqlx::query(
     "SELECT id, executablePath, rootPath, preferredScheme, audioLanguages, isChosen, lastSeen
@@ -273,25 +273,26 @@ pub async fn game_installation_choose(
 }
 
 /// 自动定位本机国服安装候选：合并 HoYoPlay 登记与 Unity 日志来源。
+///
+/// @since Beta v0.14.4
 #[tauri::command]
-pub async fn game_installation_locate(
-  app_handle: AppHandle,
-) -> Result<GameInstallationDiscovery, String> {
-  let machine_uid = read_machine_uid(&app_handle)?;
+pub async fn game_installation_locate() -> Result<GameInstallationDiscovery, String> {
+  let machine_uid = read_machine_uid()?;
   tauri::async_runtime::spawn_blocking(move || discover_installations(&machine_uid))
     .await
     .map_err(|error| format!("定位任务异常退出：{error}"))
 }
 
 /// 读取已登记安装中各个官方语音包当前实际存在的清单文件占用。
+///
+/// @since Beta v0.14.4
 #[tauri::command]
 pub async fn game_installation_audio_usage(
-  app_handle: AppHandle,
   db_instances: tauri::State<'_, DbInstances>,
   installation_id: String,
 ) -> Result<Vec<GameAudioPackageUsage>, String> {
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, &installation_id).await?;
+  let installation = load_trusted_installation(&pool, &installation_id).await?;
   let root = PathBuf::from(installation.root_path);
   tauri::async_runtime::spawn_blocking(move || collect_audio_package_usage(&root))
     .await
@@ -615,7 +616,7 @@ fn path_key(path: &Path) -> String {
 
 /// 创建未登记的全新安装草稿；最终游戏目录和 staging 路径均由 Rust 派生。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -644,7 +645,7 @@ pub async fn game_install_draft_create(
     &install_root,
     scheme,
     audio_languages,
-    &read_machine_uid(&app_handle)?,
+    &read_machine_uid()?,
     &protected_roots,
   )
 }
@@ -667,7 +668,7 @@ pub fn game_install_draft_list(
 
 /// 校验新安装向导选择的直接安装目录，并识别空目录或已有游戏目录。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -691,7 +692,7 @@ pub async fn game_install_location_inspect(
   let protected_roots = vec![app_data_dir, task_root];
   installer::inspect_install_location(
     &install_root,
-    &read_machine_uid(&app_handle)?,
+    &read_machine_uid()?,
     &protected_roots,
     &registered_roots,
   )
@@ -782,7 +783,7 @@ pub async fn game_install_draft_cancel(
 
 /// 启动全新安装下载；资源下载完成后自动进入 staging、发布和最终登记。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -819,7 +820,7 @@ pub async fn game_install_start(
   let pool = sqlite_pool(&db_instances).await?;
   let context = super::package::InstallContext {
     pool,
-    machine_uid: read_machine_uid(&app_handle)?,
+    machine_uid: read_machine_uid()?,
     draft_id,
     preserve_chunks: options.map_or(draft.preserve_chunks, |value| {
       value.preserve_chunks.unwrap_or(draft.preserve_chunks)
@@ -860,7 +861,7 @@ pub async fn game_install_status(
 
 /// 恢复全新安装的下载、发布或最终登记阶段；回滚时 `keep_downloads` 决定是否
 /// 把已下载分片转入共享缓存而不是随任务删除。
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -929,7 +930,7 @@ pub async fn game_install_recover(
     tauri::async_runtime::spawn_blocking(move || {
       match published_state {
         installer::PublishedInstallationState::Published => {
-          let machine_uid = read_machine_uid(&app_handle)?;
+          let machine_uid = read_machine_uid()?;
           installer::verify_published_installation(&worker_root, &plan, &machine_uid)?;
           let _ = installer::abandon_published_draft(&worker_root, &draft_id)?;
         }
@@ -964,7 +965,7 @@ pub async fn game_install_recover(
     }
     let _reservation =
       manager.reserve_installation_operation(&install_id, "game-install-marker-restore")?;
-    let machine_uid = read_machine_uid(&app_handle)?;
+    let machine_uid = read_machine_uid()?;
     let installation = installer::restore_published_marker(&task_root, &plan, &machine_uid)?;
     return finish_install_registration(
       &db_instances,
@@ -979,15 +980,8 @@ pub async fn game_install_recover(
     installer::PublishedInstallationState::Published => {
       let _reservation =
         manager.reserve_installation_operation(&install_id, "game-install-registration")?;
-      return complete_install_registration(
-        &app_handle,
-        &db_instances,
-        &task_root,
-        &task_id,
-        &draft_id,
-        &plan,
-      )
-      .await;
+      return complete_install_registration(&db_instances, &task_root, &task_id, &draft_id, &plan)
+        .await;
     }
     installer::PublishedInstallationState::MissingMarker => {
       return Err(installer::INSTALL_MARKER_MISSING_MESSAGE.to_string());
@@ -1019,7 +1013,7 @@ pub async fn game_install_recover(
   .await?;
   let context = super::package::InstallContext {
     pool: sqlite_pool(&db_instances).await?,
-    machine_uid: read_machine_uid(&app_handle)?,
+    machine_uid: read_machine_uid()?,
     draft_id: draft_id.clone(),
     preserve_chunks: draft.preserve_chunks,
   };
@@ -1098,10 +1092,9 @@ pub async fn game_install_pause(
 
 /// 验证已发布安装并完成数据库登记与任务收尾。
 ///
-/// @since Beta v0.12.2
+/// @since Beta v0.14.4
 ///
 /// # 参数
-/// - `app_handle`: Tauri 应用句柄。
 /// - `db_instances`: 数据库实例。
 /// - `task_root`: 任务根目录。
 /// - `task_id`: 任务 ID。
@@ -1112,7 +1105,6 @@ pub async fn game_install_pause(
 /// - `Ok(PackageTaskSummary)`: 最终任务摘要。
 /// - `Err(String)`: 验证或登记失败的错误描述。
 async fn complete_install_registration(
-  app_handle: &AppHandle,
   db_instances: &DbInstances,
   task_root: &Path,
   task_id: &str,
@@ -1120,7 +1112,7 @@ async fn complete_install_registration(
   plan: &super::planner::PersistedPlan,
 ) -> Result<PackageTaskSummary, String> {
   let installation =
-    installer::verify_published_installation(task_root, plan, &read_machine_uid(app_handle)?)?;
+    installer::verify_published_installation(task_root, plan, &read_machine_uid()?)?;
   finish_install_registration(db_instances, task_root, task_id, draft_id, &installation).await
 }
 
@@ -1146,6 +1138,8 @@ async fn finish_install_registration(
 }
 
 /// 校验已登记安装的身份和渠道状态，然后使用对应参数启动客户端。
+///
+/// @since Beta v0.14.4
 #[tauri::command]
 pub async fn game_launch(
   app_handle: AppHandle,
@@ -1171,7 +1165,7 @@ pub async fn game_launch(
   .await
   .map_err(|error| error.to_string())?
   .ok_or_else(|| "未找到已登记的游戏安装".to_string())?;
-  let machine_uid = read_machine_uid(&app_handle)?;
+  let machine_uid = read_machine_uid()?;
   let installation = inspect_executable(&executable_path, &machine_uid)?;
   if installation.id != installation_id
     || installation_id != derive_installation_id(&executable_path, &machine_uid)
@@ -1212,14 +1206,15 @@ pub fn game_stop() -> Result<(), String> {
 }
 
 /// 返回本地、主分支和预下载分支的只读版本快照。
+///
+/// @since Beta v0.14.4
 #[tauri::command]
 pub async fn game_package_snapshot(
-  app_handle: AppHandle,
   db_instances: tauri::State<'_, DbInstances>,
   installation_id: String,
 ) -> Result<PackageSnapshot, String> {
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, &installation_id).await?;
+  let installation = load_trusted_installation(&pool, &installation_id).await?;
   let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
   let client = create_http_client()?;
   let branches = get_game_branches(&client, scheme).await?;
@@ -1227,6 +1222,8 @@ pub async fn game_package_snapshot(
 }
 
 /// 生成可执行的 manifest-diff 不可变资源计划；patch 策略仍可读取既有计划，但不能作为新的执行入口。
+///
+/// @since Beta v0.14.4
 #[tauri::command]
 pub async fn game_package_plan(
   app_handle: AppHandle,
@@ -1238,7 +1235,7 @@ pub async fn game_package_plan(
 ) -> Result<PackagePlanSummary, String> {
   report_plan_progress(&on_progress, 1, "正在读取本地安装信息");
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, &installation_id).await?;
+  let installation = load_trusted_installation(&pool, &installation_id).await?;
   let _reservation =
     manager.reserve_installation_operation(&installation.id, "game-package-plan")?;
   let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
@@ -1264,6 +1261,8 @@ pub async fn game_package_plan(
 }
 
 /// 评估当前正式版本的官方语音包新增、删除或替换；只生成计划，不修改游戏目录。
+///
+/// @since Beta v0.14.4
 #[tauri::command]
 pub async fn game_package_audio_plan(
   app_handle: AppHandle,
@@ -1275,7 +1274,7 @@ pub async fn game_package_audio_plan(
 ) -> Result<PackagePlanSummary, String> {
   report_plan_progress(&on_progress, 1, "正在读取本地语音包状态");
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, &installation_id).await?;
+  let installation = load_trusted_installation(&pool, &installation_id).await?;
   let _reservation =
     manager.reserve_installation_operation(&installation.id, "game-package-audio-plan")?;
   let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
@@ -1307,7 +1306,7 @@ pub async fn game_package_audio_plan(
 
 /// 评估官服与 B 服之间的同资源家族渠道转换；只生成计划，不修改游戏目录。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -1320,7 +1319,7 @@ pub async fn game_package_switch_plan(
   installation_id: String,
 ) -> Result<PackageSwitchSummary, String> {
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, &installation_id).await?;
+  let installation = load_trusted_installation(&pool, &installation_id).await?;
   let _reservation =
     manager.reserve_installation_operation(&installation.id, "game-package-switch-plan")?;
   let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
@@ -1336,7 +1335,7 @@ pub async fn game_package_switch_plan(
 
 /// 执行已评估的官服 ↔ B 服渠道转换：先缓存 SDK，再写前 journal 提交，最后改渠道配置。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -1352,7 +1351,7 @@ pub async fn game_package_switch(
   let _record_operation = manager.reserve_task_record_operation(&plan_id)?;
   let plan = switch::load_persisted_switch_plan(&task_root, &plan_id)?;
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, plan.installation_id()).await?;
+  let installation = load_trusted_installation(&pool, plan.installation_id()).await?;
   require_latest_official_version(&installation, "进行换服").await?;
   manager.start_switch(app_handle, task_root, installation, plan, false)
 }
@@ -1453,7 +1452,7 @@ pub async fn game_package_cache_clear(
 
 /// 启动或恢复安装完整性校验；扫描在后台继续，页面刷新后可重连进度。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -1466,7 +1465,7 @@ pub async fn game_package_verify(
   installation_id: String,
 ) -> Result<PackageVerifySummary, String> {
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, &installation_id).await?;
+  let installation = load_trusted_installation(&pool, &installation_id).await?;
   let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
   let client = create_http_client()?;
   let branches = get_game_branches(&client, scheme).await?;
@@ -1522,7 +1521,7 @@ pub fn game_package_verify_clear(
 }
 
 /// 按不可变计划启动可恢复资源下载任务。正式更新边下边组装；预下载只写分片缓存。
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -1540,7 +1539,7 @@ pub async fn game_package_start(
   let result = async {
     let plan = load_persisted_plan(&task_root, &plan_id)?;
     let pool = sqlite_pool(&db_instances).await?;
-    let installation = load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+    let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
     let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
     let client = create_http_client()?;
     let branches = get_game_branches(&client, scheme).await?;
@@ -1553,7 +1552,7 @@ pub async fn game_package_start(
     let audio_apply = if plan.target == PackagePlanTarget::Audio {
       Some(AudioApplyContext {
         installation,
-        machine_uid: read_machine_uid(&app_handle)?,
+        machine_uid: read_machine_uid()?,
         registration_pool: pool,
       })
     } else {
@@ -1579,7 +1578,7 @@ pub async fn game_package_start(
 
 /// 按当前游戏盘剩余空间检查应用门槛，不依赖评估时的计划摘要。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -1593,13 +1592,13 @@ pub async fn game_package_apply_space(
   let task_root = game_task_root(&app_handle)?;
   let plan = load_persisted_plan(&task_root, &task_id)?;
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+  let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
   super::committer::evaluate_apply_space(&plan, Path::new(&installation.root_path), &task_root)
 }
 
 /// 消费 ReadyToApply 的正式更新，完整校验后最后提交版本号。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -1618,7 +1617,7 @@ pub async fn game_package_apply(
     return Err("预下载任务只负责准备缓存，请重新评估并启动独立的正式更新任务".to_string());
   }
   let pool = sqlite_pool(&db_instances).await?;
-  let installation = load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+  let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
   let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
   let client = create_http_client()?;
   let branches = get_game_branches(&client, scheme).await?;
@@ -1767,7 +1766,7 @@ pub(crate) async fn sweep_orphan_transactions(
 
 /// 恢复中断的下载/提交，或安全回滚任务拥有的临时文件与游戏备份。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[cfg_attr(
   not(target_os = "windows"),
   expect(dead_code, reason = "仅在 Windows 注册，其他平台保留共享实现的类型检查")
@@ -1834,7 +1833,7 @@ pub async fn game_package_recover(
     let plan = load_persisted_plan(&task_root, &task_id)?;
     let pool = sqlite_pool(&db_instances).await?;
     report_recovery_progress(&on_progress, &task_id, 2, "正在核对配音文件与安装状态");
-    let installation = load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+    let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
     report_recovery_progress(&on_progress, &task_id, 3, "正在同步本地安装记录");
     let summary = super::package::retry_audio_registration(
       &app_handle,
@@ -1861,7 +1860,7 @@ pub async fn game_package_recover(
     report_recovery_progress(&on_progress, &task_id, 1, "正在读取已下载的配音包计划");
     let plan = load_persisted_plan(&task_root, &task_id)?;
     let pool = sqlite_pool(&db_instances).await?;
-    let installation = load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+    let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
     let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
     report_recovery_progress(&on_progress, &task_id, 2, "正在验证当前版本与远端资源计划");
     let client = create_http_client()?;
@@ -1879,7 +1878,7 @@ pub async fn game_package_recover(
     }
     let plan = load_persisted_plan(&task_root, &task_id)?;
     let pool = sqlite_pool(&db_instances).await?;
-    let installation = load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+    let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
     if matches!(action, PackageRecoveryAction::Rollback) {
       let repair_plan =
         if journal_value.repair.as_ref().is_some_and(|repair| repair.apply.is_some()) {
@@ -1928,7 +1927,7 @@ pub async fn game_package_recover(
     }
     let plan = load_persisted_plan(&task_root, &task_id)?;
     let pool = sqlite_pool(&db_instances).await?;
-    let installation = load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+    let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
     let retry = matches!(action, PackageRecoveryAction::Resume);
     let rolled_back = manager
       .rollback_apply(
@@ -1944,7 +1943,7 @@ pub async fn game_package_recover(
     if !retry {
       return Ok(rolled_back);
     }
-    let installation = load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+    let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
     let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
     report_recovery_progress(&on_progress, &task_id, 2, "正在验证当前版本与远端资源计划");
     let client = create_http_client()?;
@@ -1961,8 +1960,7 @@ pub async fn game_package_recover(
       report_recovery_progress(&on_progress, &task_id, 1, "正在读取已保存的资源计划");
       let plan = load_persisted_plan(&task_root, &task_id)?;
       let pool = sqlite_pool(&db_instances).await?;
-      let installation =
-        load_trusted_installation(&app_handle, &pool, &plan.installation_id).await?;
+      let installation = load_trusted_installation(&pool, &plan.installation_id).await?;
       let scheme = installation.scheme_id.ok_or_else(|| "无法识别游戏渠道".to_string())?;
       report_recovery_progress(&on_progress, &task_id, 2, "正在验证当前版本与远端资源计划");
       journal::reject_occupying_resource_task(
@@ -1981,7 +1979,7 @@ pub async fn game_package_recover(
       let audio_apply = if plan.target == PackagePlanTarget::Audio {
         Some(AudioApplyContext {
           installation,
-          machine_uid: read_machine_uid(&app_handle)?,
+          machine_uid: read_machine_uid()?,
           registration_pool: pool,
         })
       } else {
@@ -2007,8 +2005,9 @@ pub async fn game_package_recover(
 }
 
 /// 仅通过数据库中的安装 ID 解析路径，并重新验证磁盘身份与渠道状态。
+///
+/// @since Beta v0.14.4
 async fn load_trusted_installation(
-  app_handle: &AppHandle,
   pool: &sqlx::SqlitePool,
   installation_id: &str,
 ) -> Result<GameInstallation, String> {
@@ -2020,7 +2019,7 @@ async fn load_trusted_installation(
   .await
   .map_err(|error| error.to_string())?
   .ok_or_else(|| "未找到已登记的游戏安装".to_string())?;
-  let machine_uid = read_machine_uid(app_handle)?;
+  let machine_uid = read_machine_uid()?;
   let installation = inspect_executable(&executable_path, &machine_uid)?;
   if installation.id != installation_id
     || installation_id != derive_installation_id(&executable_path, &machine_uid)
@@ -2054,7 +2053,7 @@ async fn require_latest_official_version(
 
 /// 根据恢复动作恢复换服任务，支持回滚或续跑。
 ///
-/// @since Beta v0.12.2
+/// @since Beta v0.14.4
 ///
 /// # 参数
 /// - `app_handle`: Tauri 应用句柄。
@@ -2077,8 +2076,7 @@ async fn recover_switch_task(
 ) -> Result<PackageTaskSummary, String> {
   if journal_value.state.requires_recovery() || journal_value.apply.is_some() {
     let pool = sqlite_pool(&db_instances).await?;
-    let installation =
-      load_trusted_installation(&app_handle, &pool, &journal_value.installation_id).await?;
+    let installation = load_trusted_installation(&pool, &journal_value.installation_id).await?;
     let game_root = PathBuf::from(&installation.root_path);
     let request = switch::load_switch_commit(
       &task_root,
@@ -2092,8 +2090,7 @@ async fn recover_switch_task(
       return Ok(rolled_back);
     }
     let plan = switch::load_persisted_switch_plan(&task_root, &journal_value.plan_id)?;
-    let installation =
-      load_trusted_installation(&app_handle, &pool, plan.installation_id()).await?;
+    let installation = load_trusted_installation(&pool, plan.installation_id()).await?;
     require_latest_official_version(&installation, "进行换服").await?;
     return manager.start_switch(app_handle, task_root, installation, plan, true);
   }
@@ -2101,8 +2098,7 @@ async fn recover_switch_task(
     PackageRecoveryAction::Resume => {
       let plan = switch::load_persisted_switch_plan(&task_root, &journal_value.plan_id)?;
       let pool = sqlite_pool(&db_instances).await?;
-      let installation =
-        load_trusted_installation(&app_handle, &pool, plan.installation_id()).await?;
+      let installation = load_trusted_installation(&pool, plan.installation_id()).await?;
       require_latest_official_version(&installation, "进行换服").await?;
       manager.start_switch(app_handle, task_root, installation, plan, true)
     }
@@ -2129,17 +2125,6 @@ fn game_task_root(app_handle: &AppHandle) -> Result<std::path::PathBuf, String> 
     .app_data_dir()
     .map(|path| path.join("game-tasks"))
     .map_err(|error| format!("读取应用数据目录失败：{error}"))
-}
-
-/// 读取当前设备的稳定标识，用于派生仅在本机有效的安装 ID。
-fn read_machine_uid(app_handle: &AppHandle) -> Result<String, String> {
-  app_handle
-    .machine_uid()
-    .get_machine_uid()
-    .map_err(|error| format!("读取设备标识失败：{error}"))?
-    .id
-    .filter(|value| !value.trim().is_empty())
-    .ok_or_else(|| "读取设备标识失败：返回值为空".to_string())
 }
 
 /// 从 Tauri SQL 插件实例中取得游戏安装表所在的 SQLite 连接池。

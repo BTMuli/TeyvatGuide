@@ -1,5 +1,5 @@
 // 命令模块，负责处理命令
-// @since Beta v0.14.2
+// @since Beta v0.14.4
 
 use crate::utils;
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use std::{
 };
 #[cfg(target_os = "windows")]
 use tauri::Listener;
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_sql::{DbInstances, DbPool};
 use tauri_utils::config::{WebviewUrl, WindowConfig};
 
@@ -203,6 +203,37 @@ pub async fn execute_sql_transaction(
     return Err(error);
   }
   transaction.commit().await.map_err(|error| error.to_string())
+}
+
+/// 读取设备标识，保留原始值以兼容已登记的游戏安装 ID。
+///
+/// @since Beta v0.14.4
+///
+/// # 返回
+/// 非空设备标识。读取失败或仅含空白时返回错误，避免用空值派生安装 ID。
+pub(crate) fn read_machine_uid() -> Result<String, String> {
+  let id = machine_uid::get().map_err(|_| "读取设备标识失败".to_string())?;
+  if id.trim().is_empty() {
+    return Err("读取设备标识失败：返回值为空".to_string());
+  }
+  Ok(id)
+}
+
+/// 仅向主窗口提供设备标识，不可用时返回空值。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `window`: 发起调用的窗口。
+///
+/// # 返回
+/// 主窗口取得原始设备标识，非主窗口或读取失败时返回 `None`。
+#[tauri::command]
+pub async fn get_machine_uid(window: WebviewWindow) -> Option<String> {
+  if window.label() != "TeyvatGuide" {
+    return None;
+  }
+  tauri::async_runtime::spawn_blocking(read_machine_uid).await.ok()?.ok()
 }
 
 /// 初始化应用，广播 `initApp` 并触发一次启动清理。

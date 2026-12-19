@@ -1,6 +1,6 @@
 /**
  * 窗口创建相关工具函数
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -41,6 +41,7 @@ type WindowResizeMetrics = {
 const windowTasks = new Map<string, TGWindowTask>();
 let appliedMonitorSignature: string | null = null;
 let resizeAfterRestore = false;
+let mainWindowZoom: { autoZoom: number | null; textScale: number; current: number } | null = null;
 
 function isSameWindowRequest(first: TGWindowRequest, second: TGWindowRequest): boolean {
   return (
@@ -95,8 +96,42 @@ function getMonitorSignature(screen: Monitor): string {
 }
 
 /**
+ * 缩小时让页面适应客户区，放大时最多恢复到当前显示器的原始缩放。
+ * @since Beta v0.14.4
+ * @param size - 客户区物理尺寸
+ * @param designSize - 设计尺寸
+ * @param scaleFactor - 显示器缩放
+ * @param textScale - 系统文本缩放
+ * @param autoZoom - 开启回正时的页面缩放
+ * @returns 页面缩放
+ */
+function getFittedZoom(
+  size: PhysicalSize,
+  designSize: PhysicalSize,
+  scaleFactor: number,
+  textScale: number,
+  autoZoom: number | null,
+): number {
+  const zoom =
+    Math.min(size.width / designSize.width, size.height / designSize.height) / scaleFactor;
+  if (autoZoom !== null) {
+    // 自动适配时物理尺寸向下取整，忽略不足一个像素的误差，避免首次显示后二次缩放。
+    const scale = autoZoom * scaleFactor * textScale;
+    if (
+      size.width >= Math.floor(designSize.width * scale) &&
+      size.height >= Math.floor(designSize.height * scale)
+    ) {
+      return autoZoom;
+    }
+    return zoom / textScale;
+  }
+  // 手动模式在设计尺寸两侧使用相同的文本缩放基准，避免跨过 1 时跳变。
+  return Math.min(zoom, 1) / textScale;
+}
+
+/**
  * 计算可用工作区内的窗口尺寸与页面缩放。手动尺寸只收小超出工作区的部分。
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  * @param screen - 当前显示器
  * @param designSize - 设计尺寸
  * @param textScale - 系统文本缩放
@@ -116,11 +151,10 @@ function getWindowResizeMetrics(
   if (manualSize !== null) {
     const width = Math.min(manualSize.width, availableWidth);
     const height = Math.min(manualSize.height, availableHeight);
-    const zoom =
-      Math.min(width / designSize.width, height / designSize.height) / screen.scaleFactor;
+    const targetSize = new PhysicalSize(width, height);
     return {
-      targetSize: new PhysicalSize(width, height),
-      targetZoom: zoom < 1 ? zoom / textScale : 1,
+      targetSize,
+      targetZoom: getFittedZoom(targetSize, designSize, screen.scaleFactor, textScale, null),
     };
   }
   const widthScale = screen.size.width / 1920;
@@ -155,7 +189,7 @@ function staysOnMonitor(screen: Monitor, position: PhysicalPosition, size: Physi
 
 /**
  * 应用当前显示器的尺寸与缩放，最大化或全屏时只更新缩放并等待恢复。
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  * @param screen - 当前显示器
  * @param mode - 自动适配、保留手动尺寸或恢复默认尺寸
  * @param monitorChange - 是否由显示器变化触发
@@ -203,16 +237,30 @@ async function applyResizeForMonitor(
       if (!staysOnMonitor(screen, await windowCur.outerPosition(), targetOuterSize)) return false;
     }
     if (windowCur.label === "TeyvatGuide") {
+      // 最小尺寸取适配后基准的一半，避免把初始尺寸或上次拖动结果锁成下限。
+      const baseSize =
+        mode === "auto"
+          ? targetSize
+          : getWindowResizeMetrics(screen, designSize, textScale, decorationSize, null).targetSize;
+      const minWidth = Math.floor(Math.min(defaultSize.width, baseSize.width) / 2);
+      const minHeight = Math.floor(Math.min(defaultSize.height, baseSize.height) / 2);
       await windowCur.setMinSize(
         new PhysicalSize(
-          Math.min(defaultSize.width, targetSize.width),
-          Math.min(defaultSize.height, targetSize.height),
+          Math.max(1, Math.min(minWidth, targetSize.width)),
+          Math.max(1, Math.min(minHeight, targetSize.height)),
         ),
       );
     }
     if (sizeChanged) await windowCur.setSize(targetSize);
   }
   await windowCur.setZoom(targetZoom);
+  if (windowCur.label === "TeyvatGuide") {
+    mainWindowZoom = {
+      autoZoom: mode === "auto" ? targetZoom : null,
+      textScale,
+      current: targetZoom,
+    };
+  }
   appliedMonitorSignature = getMonitorSignature(screen);
   resizeAfterRestore = deferred;
   return !deferred;
@@ -374,8 +422,8 @@ export async function resizeWindow(autoResize: boolean = true): Promise<void> {
 }
 
 /**
- * 显示器参数变化或退出最大化、全屏后重新适配，过滤自身尺寸变化产生的事件。
- * @since Beta v0.14.2
+ * 跨屏或恢复时重新适配，同屏拖动只更新主窗口页面缩放。
+ * @since Beta v0.14.4
  * @param autoResize - 是否启用自动适配
  * @returns 是否完成普通窗口的尺寸适配
  */
@@ -383,8 +431,24 @@ export async function resizeWindowOnMonitorChange(autoResize: boolean = true): P
   const screen = await currentMonitor();
   if (screen === null) return false;
   if (getMonitorSignature(screen) === appliedMonitorSignature) {
-    if (!resizeAfterRestore) return false;
     const windowCur = webviewWindow.getCurrentWebviewWindow();
+    if (!resizeAfterRestore) {
+      if (mainWindowZoom === null) return false;
+      const size = await windowCur.innerSize();
+      if (size.width <= 0 || size.height <= 0) return false;
+      const zoom = getFittedZoom(
+        size,
+        getWindowSize(windowCur.label),
+        screen.scaleFactor,
+        mainWindowZoom.textScale,
+        mainWindowZoom.autoZoom,
+      );
+      if (zoom !== mainWindowZoom.current) {
+        await windowCur.setZoom(zoom);
+        mainWindowZoom.current = zoom;
+      }
+      return false;
+    }
     if ((await windowCur.isMaximized()) || (await windowCur.isFullscreen())) return false;
   }
   return applyResizeForMonitor(screen, autoResize ? "auto" : "manual", true);

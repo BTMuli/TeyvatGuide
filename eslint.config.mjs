@@ -1,6 +1,6 @@
 /**
  * ESLint 配置文件
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  */
 import { defineConfig } from "eslint/config";
 import eslintPluginJsonc from "eslint-plugin-jsonc";
@@ -23,6 +23,7 @@ export default defineConfig([
   {
     ignores: [
       "dist",
+      "temp/**",
       "src-tauri/target",
       "pnpm-lock.yaml",
       "src/data/**/*.json",

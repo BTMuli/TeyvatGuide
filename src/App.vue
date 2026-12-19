@@ -32,12 +32,11 @@ import gameEnum from "@enum/game.js";
 import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import { useWindowResize } from "@hooks/useWindowResize.js";
 import type { FeedbackInternalOptions } from "@sentry/core";
-import { commands } from "@skipperndt/plugin-machine-uid";
 import TGSqlite from "@Sql/index.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
 import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
-import { app, core, event, webviewWindow } from "@tauri-apps/api";
+import { app, core, event } from "@tauri-apps/api";
 import type { Event } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type CliMatches, getMatches } from "@tauri-apps/plugin-cli";
@@ -276,13 +275,13 @@ function getSentryFeedbackOptions(): FeedbackInternalOptions {
 }
 
 /**
- * 自定义URL协议监听处理
- * @since Beta v0.14.2
+ * 自定义 URL 协议监听处理
+ * @since Beta v0.14.4
  * @param {Event<string>} event - 事件
  * @returns {Promise<void>}
  */
 async function handleDpListen(event: Event<string>): Promise<void> {
-  const windowGet = new webviewWindow.WebviewWindow("TeyvatGuide");
+  const windowGet = getCurrentWindow();
   if (await windowGet.isMinimized()) await windowGet.unminimize();
   if (!(await windowGet.isVisible())) await windowGet.show();
   await windowGet.setFocus();
@@ -508,8 +507,8 @@ async function captureDatabaseAppVersion(): Promise<void> {
 }
 
 async function setSentryUser(): Promise<void> {
-  const deviceRes = await commands.getMachineUid();
-  if (deviceRes.status === "ok") await reportSentryUser({ id: deviceRes.data.id! });
+  const machineId = await core.invoke<string | null>("get_machine_uid").catch(() => null);
+  if (machineId) await reportSentryUser({ id: machineId });
 }
 
 async function checkAppLoad(): Promise<void> {

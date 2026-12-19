@@ -513,10 +513,6 @@ async function deleteCombat(): Promise<void> {
 }
 
 async function uploadCombat(): Promise<void> {
-  if (!userName.value || userName.value === "") {
-    const check = await showDialog.check("确定上传？", "未设置胡桃云账号");
-    if (!check) return;
-  }
   await TGLogger.Info("[UserCombat][uploadCombat] 上传剧诗数据");
   const maxId = Math.max(...localCombat.value.map((i) => i.id));
   const combatData = localCombat.value.find((item) => item.id === maxId);
