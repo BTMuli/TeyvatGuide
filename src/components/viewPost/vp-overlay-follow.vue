@@ -1,31 +1,49 @@
 <template>
-  <TOverlay v-model="visible">
-    <div class="vp-of-box">
-      <div class="vo-of-top">
-        <div class="vo-oft-left">
-          <img alt="icon" src="/platforms/mhy/mys.webp" />
-          <span>关注动态</span>
-        </div>
-        <div class="vo-oft-right">已加载：{{ posts.length }}条</div>
+  <TopOverlay
+    v-model="visible"
+    :showShare="false"
+    :titleId
+    class="vp-of-overlay"
+    closeAriaLabel="关闭关注动态"
+    contentMaxHeight="none"
+    panelWidth="480px"
+  >
+    <template #icon>
+      <img alt="" class="vp-of-icon" src="/platforms/mhy/mys.webp" />
+    </template>
+    <template #header>
+      <div class="vp-of-heading">
+        <h2 :id="titleId" class="vp-of-title">关注动态</h2>
+        <span class="vp-of-sub">已加载 {{ posts.length }} 条</span>
       </div>
-      <div class="vo-of-actions">
-        <v-btn :loading class="vo-of-btn" @click="loadMore(true)">刷新</v-btn>
+    </template>
+    <div ref="listRef" class="vp-of-list">
+      <div v-if="loading && posts.length === 0" class="vp-of-state">
+        <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
+        <span>正在加载关注动态…</span>
       </div>
-      <div ref="listRef" class="vp-of-list">
-        <TPostcard
-          v-for="post in posts"
-          :key="post.post.post_id"
-          :post
-          class="vp-of-list-item"
-          @user-click="toUserProfile"
-        />
-      </div>
+      <div v-else-if="posts.length === 0" class="vp-of-state">暂无关注动态</div>
+      <TPostcard
+        v-for="post in posts"
+        :key="post.post.post_id"
+        :post
+        class="vp-of-list-item"
+        @user-click="toUserProfile"
+      />
     </div>
-  </TOverlay>
+    <template #footerStart>
+      <span>{{ isLast ? "已加载全部动态" : "下滑列表可加载更多" }}</span>
+    </template>
+    <template #footer>
+      <v-btn :loading prepend-icon="mdi-refresh" variant="tonal" @click="loadMore(true)">
+        刷新
+      </v-btn>
+    </template>
+  </TopOverlay>
 </template>
 <script lang="ts" setup>
-import TOverlay from "@comp/app/t-overlay.vue";
 import TPostcard from "@comp/app/t-postcard.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import { useBoxReachBottom } from "@hooks/reachBottom.js";
 import painterReq from "@req/painterReq.js";
@@ -34,7 +52,7 @@ import { openCommunityProfile } from "@utils/community/profile.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
-import { ref, shallowRef, useTemplateRef, watch } from "vue";
+import { ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 const { cookie } = storeToRefs(useUserStore());
 
@@ -42,6 +60,7 @@ const listEl = useTemplateRef<HTMLElement>("listRef");
 const { isReachBottom } = useBoxReachBottom(listEl);
 
 const visible = defineModel<boolean>();
+const titleId = useId();
 
 const offset = ref<number>();
 const isLast = ref<boolean>(false);
@@ -78,7 +97,6 @@ async function loadMore(refresh: boolean = false): Promise<void> {
     return;
   }
   loading.value = true;
-  // 获取关注帖子列表
   let resp: TGApp.BBS.Post.FollowPostResp | undefined;
   try {
     resp = await painterReq.follow(cookie.value, offset.value);
@@ -90,7 +108,7 @@ async function loadMore(refresh: boolean = false): Promise<void> {
     }
   } catch (e) {
     const errMsg = TGHttps.getErrMsg(e);
-    showSnackbar.error(`获取关注帖子失败，${errMsg}`);
+    showSnackbar.error(`获取关注帖子失败：${errMsg}`);
     await TGLogger.Error(`[VpOverlayFollow][loadMore] 获取关注帖子失败`);
     await TGLogger.Error(`[VpOverlayFollow][loadMore] ${e}`);
     loading.value = false;
@@ -105,9 +123,14 @@ async function loadMore(refresh: boolean = false): Promise<void> {
   if (refresh) posts.value = resp.data.list;
   else posts.value = posts.value.concat(resp.data.list);
   loading.value = false;
-  showSnackbar.success(`成功加载${resp.data.list.length}条数据`);
+  showSnackbar.success(`成功加载 ${resp.data.list.length} 条数据`);
   if (refresh && listEl.value) {
-    listEl.value.scrollTo({ top: 0, behavior: "smooth" });
+    listEl.value.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
   }
 }
 
@@ -117,82 +140,65 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 }
 </script>
 <style lang="scss" scoped>
-.vp-of-box {
-  position: relative;
-  display: flex;
-  width: 400px;
-  height: 500px;
-  box-sizing: border-box;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: 8px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 12px;
-  background-color: var(--box-bg-1);
-  box-shadow:
-    0 8px 24px #0000003d,
-    0 2px 8px #00000024;
-  row-gap: 8px;
-}
-
-.vo-of-top {
-  position: relative;
-  display: flex;
-  width: 100%;
-  align-items: flex-end;
-  justify-content: space-between;
-  font-size: 20px;
-}
-
-.vo-oft-left {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--common-text-title);
-  font-family: var(--font-title);
-  font-size: 20px;
-  gap: 4px;
-
-  img {
-    width: 32px;
-    height: 32px;
-    border-radius: 4px;
+.vp-of-overlay {
+  :deep(.tolp-icon) {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
   }
 }
 
-.vo-oft-right {
-  font-size: 12px;
-}
-
-.vo-of-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  column-gap: 8px;
-}
-
-.vo-of-btn {
+.vp-of-icon {
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
-  background: var(--tgc-btn-1);
-  color: var(--btn-text);
-  font-family: var(--font-title);
+  object-fit: cover;
 }
 
-.dark .vo-of-btn {
-  border: 1px solid var(--common-shadow-2);
+.vp-of-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vp-of-title {
+  margin: 0;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
+}
+
+.vp-of-sub {
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .vp-of-list {
   position: relative;
   display: flex;
   width: 100%;
-  height: 100%;
+  max-height: 440px;
   box-sizing: border-box;
   flex-direction: column;
-  padding-bottom: 8px;
+  padding-right: 4px;
   overflow-y: auto;
   row-gap: 10px;
+}
+
+.vp-of-state {
+  display: flex;
+  min-height: 140px;
+  align-items: center;
+  justify-content: center;
+  color: var(--box-text-4);
+  font-size: 13px;
+  gap: 8px;
 }
 
 .vp-of-list-item {

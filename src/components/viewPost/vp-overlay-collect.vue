@@ -1,48 +1,81 @@
 <template>
-  <TOverlay v-model="visible">
-    <div class="topc-container">
-      <div class="topc-post-info">
-        {{ props.post?.post.subject }}
+  <TopOverlay
+    v-model="visible"
+    :closeDisabled="submit"
+    :showShare="false"
+    :titleId
+    closeAriaLabel="关闭编辑帖子收藏分类"
+    panelWidth="460px"
+  >
+    <template #header>
+      <div class="topc-heading">
+        <h2 :id="titleId" class="topc-title">收藏分类</h2>
+        <span v-if="props.post?.post.subject" :title="props.post.post.subject" class="topc-subject">
+          {{ props.post.post.subject }}
+        </span>
       </div>
-      <div v-if="postCollect.length > 0" class="topc-cur-collect">
-        当前所属分类：{{ postCollect.map((i) => i.collection).join(",") }}
-      </div>
-      <div v-else class="topc-cur-collect">当前所属分类：未分类</div>
-      <div class="topc-collect-list">
-        <v-list-item v-for="item in collectList" :key="item.id">
-          <template #prepend>
-            <v-list-item-action start>
-              <v-checkbox-btn v-model="selectList" :value="item.title" />
-            </v-list-item-action>
-          </template>
-          <template #title>{{ item.title }}</template>
-          <template #subtitle>{{ item.desc }}</template>
-          <template #append>
-            <v-list-item-action end>
-              <v-btn
-                size="small"
-                class="topc-btn danger-btn"
-                @click="deleteCollect(item)"
-                icon="mdi-delete"
-              />
-            </v-list-item-action>
-          </template>
-        </v-list-item>
-      </div>
-      <div class="topc-bottom">
-        <v-btn class="topc-btn" rounded @click="newCollect">新建分类</v-btn>
-        <v-btn class="topc-btn" rounded @click="visible = false">取消</v-btn>
-        <v-btn :loading="submit" class="topc-btn" rounded @click="onSubmit">确定</v-btn>
+    </template>
+    <div class="topc-cur-collect">
+      当前分类：{{
+        postCollect.length > 0 ? postCollect.map((i) => i.collection).join("、") : "未分类"
+      }}
+    </div>
+    <div v-if="collectList.length === 0" class="topc-empty">暂无自定义分类，请先新建分类</div>
+    <div v-else class="topc-collect-list">
+      <div
+        v-for="item in collectList"
+        :key="item.id"
+        :class="{ 'is-selected': selectList.includes(item.title) }"
+        class="topc-item"
+        @click="toggleCollect(item.title)"
+      >
+        <v-checkbox-btn
+          v-model="selectList"
+          :disabled="submit"
+          :value="item.title"
+          color="var(--tgc-od-blue)"
+          density="compact"
+          @click.stop
+        />
+        <div class="topc-item-body">
+          <div class="topc-item-title">{{ item.title }}</div>
+          <div v-if="item.desc" class="topc-item-desc">{{ item.desc }}</div>
+        </div>
+        <button
+          :aria-label="`删除分类 ${item.title}`"
+          :disabled="submit"
+          class="topc-del-btn"
+          title="删除分类"
+          type="button"
+          @click.stop="deleteCollect(item)"
+        >
+          <v-icon aria-hidden="true" size="18">mdi-delete-outline</v-icon>
+        </button>
       </div>
     </div>
-  </TOverlay>
+    <template #footerStart>
+      <v-btn
+        :disabled="submit"
+        prepend-icon="mdi-folder-plus-outline"
+        size="small"
+        variant="tonal"
+        @click="newCollect"
+      >
+        新建分类
+      </v-btn>
+    </template>
+    <template #footer>
+      <v-btn :disabled="submit" variant="text" @click="visible = false">取消</v-btn>
+      <v-btn :loading="submit" variant="flat" @click="onSubmit">确定</v-btn>
+    </template>
+  </TopOverlay>
 </template>
 <script setup lang="ts">
-import TOverlay from "@comp/app/t-overlay.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import TSUserCollection from "@Sqlm/userCollect.js";
-import { ref, shallowRef, watch } from "vue";
+import { ref, shallowRef, useId, watch } from "vue";
 
 type ToPostCollectProps = { post?: TGApp.BBS.Post.FullData };
 type ToPostCollectEmits = { submit: [] };
@@ -50,6 +83,7 @@ type ToPostCollectEmits = { submit: [] };
 const props = defineProps<ToPostCollectProps>();
 const emits = defineEmits<ToPostCollectEmits>();
 const visible = defineModel<boolean>();
+const titleId = useId();
 const submit = ref<boolean>(false);
 const collectList = shallowRef<Array<TGApp.Sqlite.Collection.Collection>>([]);
 const postCollect = shallowRef<Array<TGApp.Sqlite.Collection.PcMap>>([]);
@@ -61,6 +95,15 @@ watch(
     if (visible.value) await freshData();
   },
 );
+
+function toggleCollect(title: string): void {
+  if (submit.value) return;
+  if (selectList.value.includes(title)) {
+    selectList.value = selectList.value.filter((i) => i !== title);
+    return;
+  }
+  selectList.value = [...selectList.value, title];
+}
 
 async function freshData(): Promise<void> {
   collectList.value = await TSUserCollection.getCollectList();
@@ -78,7 +121,7 @@ async function freshData(): Promise<void> {
 }
 
 async function deleteCollect(item: TGApp.Sqlite.Collection.Collection): Promise<void> {
-  const delCheck = await showDialog.check("确定删除分类?", "该分类若有帖子，则会变为未分类");
+  const delCheck = await showDialog.check("确定删除分类？", "该分类若有帖子，则会变为未分类");
   if (!delCheck) {
     showSnackbar.cancel("取消删除");
     return;
@@ -141,59 +184,153 @@ async function onSubmit(): Promise<void> {
   showSnackbar.success("更新成功");
 }
 </script>
-<style lang="css" scoped>
-.topc-container {
+<style lang="scss" scoped>
+.topc-heading {
   display: flex;
-  width: 400px;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 10px;
-  border-radius: 10px;
-  background: var(--app-page-bg);
-  row-gap: 10px;
+  gap: 2px;
 }
 
-.topc-post-info {
+.topc-title {
+  margin: 0;
+  color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
+}
+
+.topc-subject {
+  overflow: hidden;
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topc-cur-collect {
-  color: var(--common-text-title);
-  font-size: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
+  background: var(--box-bg-2);
+  color: var(--box-text-2);
+  font-size: 13px;
+  line-height: 20px;
   word-break: break-all;
+}
+
+.topc-empty {
+  display: flex;
+  min-height: 96px;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 1px dashed var(--common-shadow-1);
+  border-radius: 8px;
+  color: var(--box-text-4);
+  font-size: 13px;
 }
 
 .topc-collect-list {
   display: flex;
   width: 100%;
-  max-height: 300px;
   flex-direction: column;
-  overflow-y: auto;
-  row-gap: 10px;
+  gap: 8px;
 }
 
-.topc-bottom {
+.topc-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
+  min-width: 0;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  cursor: pointer;
+  gap: 8px;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:hover {
+    border-color: var(--common-shadow-2);
+    background: var(--box-bg-2);
+  }
+
+  &.is-selected {
+    border-color: var(--tgc-od-blue);
+    background: var(--box-bg-2);
+  }
+}
+
+.topc-item-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.topc-item-title {
+  overflow: hidden;
+  color: var(--box-text-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topc-item-desc {
+  overflow: hidden;
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topc-del-btn {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  margin-top: 20px;
-  margin-left: auto;
-  column-gap: 10px;
-}
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--box-text-4);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
 
-.topc-btn {
-  background: var(--tgc-btn-1);
-  color: var(--btn-text);
-  font-family: var(--font-title);
-}
+  &:focus-visible {
+    outline: 2px solid var(--tgc-od-red);
+    outline-offset: 2px;
+  }
 
-.dark .topc-btn {
-  border: 1px solid var(--common-shadow-2);
-}
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
 
-.danger-btn {
-  color: var(--tgc-od-red);
+  &:hover:not(:disabled) {
+    background: var(--box-bg-3);
+    color: var(--tgc-od-red);
+  }
 }
 </style>

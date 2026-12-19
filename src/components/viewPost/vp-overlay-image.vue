@@ -1,6 +1,6 @@
 <!-- 图片浮窗 -->
 <template>
-  <TOverlay v-model="visible" :outer-close="outerClose" blur-val="10px">
+  <TOverlay v-model="visible" :outer-close="outerClose" blur-val="10px" motion="fluent">
     <div class="tpoi-box">
       <div
         ref="VpOiTopRef"
@@ -79,7 +79,7 @@
           <button
             v-if="!showOri"
             aria-label="查看原图"
-            class="tg-icon-button"
+            class="tpoi-tool-btn tg-icon-button"
             title="查看原图"
             type="button"
             @click="showOri = true"
@@ -89,7 +89,7 @@
           <button
             v-else
             aria-label="切换背景色"
-            class="tg-icon-button"
+            class="tpoi-tool-btn tg-icon-button"
             title="切换背景色"
             type="button"
             @click="setBlackBg"
@@ -99,7 +99,7 @@
           <button
             v-if="showCopy"
             aria-label="复制到剪贴板"
-            class="tg-icon-button"
+            class="tpoi-tool-btn tg-icon-button"
             title="复制到剪贴板"
             type="button"
             @click="onCopy"
@@ -108,7 +108,7 @@
           </button>
           <button
             aria-label="下载到本地"
-            class="tg-icon-button"
+            class="tpoi-tool-btn tg-icon-button"
             title="下载到本地"
             type="button"
             @click="onDownload"
@@ -117,7 +117,7 @@
           </button>
           <button
             aria-label="关闭浮窗"
-            class="tg-icon-button"
+            class="tpoi-tool-btn tg-icon-button"
             title="关闭浮窗"
             type="button"
             @click="visible = false"
@@ -636,6 +636,13 @@ async function onDownload(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .tpoi-box,
+  .tpoi-scale-hint {
+    transition: none;
+  }
+}
+
 .tpoi-box {
   position: relative;
   display: flex;
@@ -645,7 +652,9 @@ async function onDownload(): Promise<void> {
   align-items: center;
   justify-content: flex-start;
   row-gap: 12px;
-  transition: all 0.8s ease;
+  transition:
+    transform var(--motion-duration-normal) var(--motion-ease-standard),
+    opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .tpoi-top {
@@ -698,8 +707,21 @@ async function onDownload(): Promise<void> {
   gap: 4px;
 }
 
-.tpoi-tools v-icon {
+.tpoi-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .tpoi-scale-hint {
@@ -709,13 +731,13 @@ async function onDownload(): Promise<void> {
   left: 50%;
   padding: 8px 16px;
   border-radius: 4px;
-  background: rgb(0 0 0 / 70%);
+  background: #000000b3;
   color: #ffffffff;
   font-size: 18px;
   font-weight: bold;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  transition: opacity 0.3s ease-in-out;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 
   &.hide {
     opacity: 0;

@@ -1,37 +1,49 @@
 <!-- 游戏扫码登录浮窗 -->
 <template>
-  <TOverlay v-model="model" blur-val="20px" hide>
-    <div class="tog-box">
-      <div class="tog-top">
-        <div class="tog-title">请使用米游社进行扫码操作</div>
-        <div class="tog-hint">仅用于登录米社账号，与实际游戏账号无关</div>
+  <TopOverlay
+    v-model="model"
+    :titleId
+    blurVal="20px"
+    class="tog-overlay"
+    closeAriaLabel="关闭米游社扫码登录"
+    panelWidth="360px"
+    shareAriaLabel="生成扫码卡片分享图"
+    shareCaption="米游社扫码登录"
+    shareTitle="tco-gameLogin"
+  >
+    <template #icon>
+      <img alt="" class="tog-icon" src="/platforms/mhy/mys.webp" />
+    </template>
+    <template #header>
+      <div class="tog-heading">
+        <h2 :id="titleId" class="tog-title">米游社扫码登录</h2>
+        <span class="tog-hint">仅登录米游社账号，不影响游戏客户端登录</span>
       </div>
-      <div class="tog-divider" />
-      <div class="tog-mid">
-        <QrcodeVue
-          v-if="codeUrl"
-          :background="'var(--tgc-white-1)'"
-          :foreground="'var(--tgc-dark-7)'"
-          :value="codeUrl"
-          class="tog-qr"
-          render-as="svg"
-        />
-      </div>
-      <div class="tog-bottom" @click="share()">
-        <img alt="icon" src="/platforms/mhy/mys.webp" />
+    </template>
+    <div class="tog-mid">
+      <QrcodeVue
+        v-if="codeUrl"
+        :background="'var(--tgc-white-1)'"
+        :foreground="'var(--tgc-dark-7)'"
+        :value="codeUrl"
+        class="tog-qr"
+        render-as="svg"
+      />
+      <div v-else class="tog-loading">
+        <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="28" />
+        <span>正在生成二维码…</span>
       </div>
     </div>
-  </TOverlay>
+  </TopOverlay>
 </template>
 <script lang="ts" setup>
-import TOverlay from "@comp/app/t-overlay.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import passportReq from "@req/passportReq.js";
 import TGHttps from "@utils/network/TGHttps.js";
-import { generateShareImg } from "@utils/share/TGShare.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import QrcodeVue from "qrcode.vue";
-import { onUnmounted, ref, watch } from "vue";
+import { onUnmounted, ref, useId, watch } from "vue";
 
 type ToGameLoginEmits = { success: [data: TGApp.App.Account.Cookie] };
 
@@ -40,6 +52,7 @@ let cycleTimer: NodeJS.Timeout | null = null;
 
 const model = defineModel<boolean>({ default: false });
 const emits = defineEmits<ToGameLoginEmits>();
+const titleId = useId();
 const codeGid = ref<number>(7);
 const codeUrl = ref<string>();
 const codeTicket = ref<string>("");
@@ -77,15 +90,6 @@ watch(
     cycleTimer = setInterval(cycleGetDataGame, 1000);
   },
 );
-
-async function share(): Promise<void> {
-  const shareDom = document.querySelector<HTMLDivElement>(".tog-box");
-  if (shareDom === null) {
-    showSnackbar.error("分享失败");
-    return;
-  }
-  await generateShareImg(`tco-gameLogin`, shareDom);
-}
 
 async function freshQr(): Promise<void> {
   let resp: TGApp.BBS.GameLogin.GetLoginQrResponse | undefined;
@@ -178,52 +182,56 @@ onUnmounted(() => {
 });
 </script>
 <style lang="scss" scoped>
-.tog-box {
-  display: flex;
-  flex-direction: column;
-  padding: 10px;
-  border-radius: 5px;
-  background-color: var(--box-bg-1);
-  color: var(--app-page-content);
-  gap: 10px;
+.tog-overlay {
+  :deep(.tolp-icon) {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+  }
 }
 
-.tog-top {
-  position: relative;
+.tog-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.tog-heading {
   display: flex;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-title);
-  row-gap: 4px;
-  text-align: center;
+  gap: 2px;
 }
 
 .tog-title {
+  margin: 0;
   color: var(--common-text-title);
-  font-size: 20px;
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
 }
 
 .tog-hint {
-  color: var(--tgc-od-red);
-  font-size: 14px;
-}
-
-.tog-divider {
-  width: 100%;
-  height: 1px;
-  background-color: var(--common-shadow-2);
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .tog-mid {
   display: flex;
-  width: 100%;
+  width: 280px;
+  height: 280px;
+  box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--common-shadow-2);
-  border-radius: 5px;
-  aspect-ratio: 1;
+  border-radius: 8px;
+  margin: 0 auto;
   background: var(--tgc-white-1);
 }
 
@@ -232,14 +240,13 @@ onUnmounted(() => {
   height: 256px;
 }
 
-.tog-bottom {
-  margin: 0 auto;
-  cursor: pointer;
-
-  img {
-    width: 32px;
-    height: 32px;
-    border-radius: 4px;
-  }
+.tog-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--tgc-dark-7);
+  font-size: 13px;
+  gap: 8px;
 }
 </style>

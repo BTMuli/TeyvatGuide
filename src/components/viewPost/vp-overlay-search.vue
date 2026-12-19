@@ -1,60 +1,72 @@
 ﻿<!-- 搜索悬浮层 -->
 <template>
-  <TOverlay v-model="visible" :topOffset>
-    <div class="tops-box">
-      <div class="tops-top">查找：{{ search }}</div>
-      <div class="tops-act">
-        <div class="tops-game">
-          <span>分区：{{ label }}</span>
-          <span>加载帖子：{{ results.length }}</span>
-        </div>
-        <div class="tops-right">
-          <v-btn-toggle
-            v-model="gridMode"
-            :divided="false"
-            :mandatory="true"
-            class="tops-toggle"
-            color="var(--tgc-od-blue)"
-            variant="outlined"
-          >
-            <v-btn :value="true" size="small" title="网格布局">
-              <v-icon size="16">mdi-view-grid</v-icon>
-            </v-btn>
-            <v-btn :value="false" size="small" title="列表布局">
-              <v-icon size="20">mdi-view-list</v-icon>
-            </v-btn>
-          </v-btn-toggle>
-          <div class="tops-sort">
-            <v-select
-              v-model="sortType"
-              :disabled="load"
-              :items="sortOrderList"
-              density="compact"
-              item-title="text"
-              item-value="value"
-              label="排序"
-              variant="outlined"
-            />
-          </div>
-        </div>
+  <TopOverlay
+    v-model="visible"
+    :showShare="false"
+    :titleId
+    :topOffset
+    closeAriaLabel="关闭帖子搜索结果"
+    contentMaxHeight="none"
+    panelWidth="min(1080px, calc(100vw - 160px))"
+  >
+    <template #header>
+      <div class="tops-heading">
+        <h2 :id="titleId" class="tops-title">搜索：{{ search }}</h2>
+        <span class="tops-meta">{{ label }} · 已加载 {{ results.length }} 篇</span>
       </div>
-      <div class="tops-divider" />
-      <div ref="listRef" :class="{ grid: gridMode }" class="tops-list">
-        <TPostCard
-          v-for="post in results"
-          :key="post.post.post_id"
-          :listMode="!gridMode"
-          :post
-          class="tops-item"
-          @user-click="onUserClick"
+    </template>
+    <div class="tops-toolbar">
+      <v-btn-toggle
+        v-model="gridMode"
+        :divided="false"
+        :mandatory="true"
+        aria-label="结果视图模式"
+        class="tops-toggle"
+        color="var(--tgc-od-blue)"
+        density="compact"
+        variant="outlined"
+      >
+        <v-btn :value="true" aria-label="网格布局" size="small" title="网格布局">
+          <v-icon size="16">mdi-view-grid</v-icon>
+        </v-btn>
+        <v-btn :value="false" aria-label="列表布局" size="small" title="列表布局">
+          <v-icon size="18">mdi-view-list</v-icon>
+        </v-btn>
+      </v-btn-toggle>
+      <div class="tops-sort">
+        <v-select
+          v-model="sortType"
+          :disabled="load"
+          :hide-details="true"
+          :items="sortOrderList"
+          density="compact"
+          item-title="text"
+          item-value="value"
+          label="排序"
+          variant="outlined"
         />
       </div>
     </div>
-  </TOverlay>
+    <div ref="listRef" :class="{ grid: gridMode && results.length > 0 }" class="tops-list">
+      <div v-if="load && results.length === 0" class="tops-state">
+        <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
+        <span>正在搜索帖子…</span>
+      </div>
+      <div v-else-if="results.length === 0" class="tops-state">未找到匹配的帖子</div>
+      <TPostCard
+        v-for="post in results"
+        :key="post.post.post_id"
+        :listMode="!gridMode"
+        :post
+        class="tops-item"
+        @user-click="onUserClick"
+      />
+    </div>
+  </TopOverlay>
 </template>
 <script lang="ts" setup>
-import TOverlay from "@comp/app/t-overlay.vue";
 import TPostCard from "@comp/app/t-postcard.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import bbsEnum from "@enum/bbs.js";
 import { useBoxReachBottom } from "@hooks/reachBottom.js";
@@ -64,12 +76,11 @@ import useBBSStore from "@store/bbs.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 type ToPostSearchProps = { gid: number; keyword?: string; topOffset?: string };
 type SortSelect<T extends number = number> = { text: string; value: T };
 
-// 简单封装选项
 const genSortItem = (
   sort: TGApp.BBS.Post.SearchSortTypeEnum,
 ): SortSelect<TGApp.BBS.Post.SearchSortTypeEnum> => ({
@@ -89,6 +100,7 @@ const { isReachBottom } = useBoxReachBottom(listEl);
 
 const props = defineProps<ToPostSearchProps>();
 const visible = defineModel<boolean>();
+const titleId = useId();
 const emits = defineEmits<{ userClick: [u: TGApp.BBS.Post.User, g: number] }>();
 
 const search = ref<string>();
@@ -132,7 +144,6 @@ watch(
   async () => {
     if (visible.value && results.value.length === 0) {
       await searchPosts();
-      return;
     }
   },
 );
@@ -211,86 +222,61 @@ async function searchPosts(): Promise<void> {
   isLast.value = res.data.is_last;
   load.value = false;
   if (!visible.value) visible.value = true;
-  showSnackbar.success(`成功加载${res.data.posts.length}条数据`);
+  showSnackbar.success(`成功加载 ${res.data.posts.length} 条数据`);
 }
 
 function onUserClick(user: TGApp.BBS.Post.User, gid: number): void {
   emits("userClick", user, gid);
 }
 </script>
-<style lang="css" scoped>
-.tops-box {
-  position: relative;
+<style lang="scss" scoped>
+.tops-heading {
   display: flex;
-  width: 1080px;
-  height: 600px;
-  box-sizing: border-box;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: 8px;
-  border-radius: 4px;
-  background-color: var(--app-page-bg);
-  row-gap: 8px;
+  gap: 2px;
 }
 
-.tops-top {
-  position: relative;
-  display: flex;
-  width: 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
+.tops-title {
+  overflow: hidden;
+  margin: 0;
   color: var(--common-text-title);
   font-family: var(--font-title);
-  font-size: 20px;
-  word-break: break-all;
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tops-act {
-  position: relative;
+.tops-meta {
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.tops-toolbar {
   display: flex;
   width: 100%;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-
-.tops-game {
-  position: relative;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  column-gap: 8px;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
-.tops-right {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  column-gap: 8px;
-}
-
-.tops-toggle.v-btn-toggle {
-  height: 40px;
+.tops-toggle {
+  border-radius: 4px;
 }
 
 .tops-sort {
-  width: 100px;
-  height: 40px;
-}
-
-.tops-divider {
-  position: relative;
-  width: 100%;
-  height: 1px;
-  background-color: var(--common-shadow-2);
+  width: 120px;
 }
 
 .tops-list {
   position: relative;
   display: flex;
   width: 100%;
+  max-height: 460px;
   box-sizing: border-box;
   flex-direction: column;
   padding-right: 4px;
@@ -301,5 +287,15 @@ function onUserClick(user: TGApp.BBS.Post.User, gid: number): void {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   }
+}
+
+.tops-state {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  color: var(--box-text-4);
+  font-size: 13px;
+  gap: 8px;
 }
 </style>

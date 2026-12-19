@@ -1,94 +1,108 @@
 <!-- 米游币获取/消耗记录浮窗 -->
 <template>
-  <TOverlay v-model="visible" blurVal="4px" topOffset="64px">
-    <div class="tus-mr-box">
-      <div class="tus-mr-top">
-        <span class="tus-mr-title">
-          <img alt="米游币" src="/UI/app/miyou-coin.webp" />
-          米游币记录
+  <TopOverlay
+    v-model="visible"
+    :showShare="false"
+    :titleId
+    blurVal="4px"
+    class="tus-mr-overlay"
+    closeAriaLabel="关闭米游币记录"
+    contentMaxHeight="none"
+    panelWidth="480px"
+    topOffset="64px"
+  >
+    <template #icon>
+      <img alt="" class="tus-mr-coin-icon" src="/UI/app/miyou-coin.webp" />
+    </template>
+    <template #header>
+      <div class="tus-mr-heading">
+        <h2 :id="titleId" class="tus-mr-title">米游币记录</h2>
+        <span v-if="recordList.length > 0" class="tus-mr-count">
+          已加载 {{ recordList.length }} 条
         </span>
-        <div class="tus-mr-actions">
-          <v-btn-toggle
-            v-model="isCost"
-            :divided="false"
-            :mandatory="true"
-            aria-label="记录类型"
-            class="tus-mr-switch"
-            color="var(--tgc-od-blue)"
-            density="compact"
-            variant="tonal"
-          >
-            <v-btn :value="false">获取记录</v-btn>
-            <v-btn :value="true">消耗记录</v-btn>
-          </v-btn-toggle>
-          <v-icon-btn
-            :loading="loadState"
-            class="tus-mr-refresh"
-            icon="mdi-refresh"
-            size="14"
-            title="刷新"
-            variant="flat"
-            @click="tryRefresh()"
-          />
-        </div>
       </div>
-      <div ref="listRef" class="tus-mr-content">
-        <div v-if="recordList.length === 0 && !loadState" class="tus-mr-empty">暂无记录</div>
-        <div
-          v-for="(item, idx) in recordList"
-          :key="idx"
+    </template>
+    <div class="tus-mr-toolbar">
+      <v-btn-toggle
+        v-model="isCost"
+        :divided="false"
+        :mandatory="true"
+        aria-label="记录类型"
+        class="tus-mr-switch"
+        color="var(--tgc-od-blue)"
+        density="compact"
+        variant="outlined"
+      >
+        <v-btn :value="false" size="small">获取记录</v-btn>
+        <v-btn :value="true" size="small">消耗记录</v-btn>
+      </v-btn-toggle>
+      <v-btn
+        :loading="loadState"
+        aria-label="刷新米游币记录"
+        icon="mdi-refresh"
+        size="small"
+        title="刷新"
+        variant="tonal"
+        @click="tryRefresh()"
+      />
+    </div>
+    <div ref="listRef" class="tus-mr-content">
+      <div v-if="recordList.length === 0 && !loadState" class="tus-mr-empty">暂无记录</div>
+      <div
+        v-for="(item, idx) in recordList"
+        :key="idx"
+        :class="isCost ? 'cost' : 'gain'"
+        class="tus-mr-item"
+      >
+        <v-icon
           :class="isCost ? 'cost' : 'gain'"
-          class="tus-mr-item"
-        >
-          <v-icon
-            :class="isCost ? 'cost' : 'gain'"
-            :icon="isCost ? 'mdi-arrow-down' : 'mdi-arrow-up'"
-            class="tus-mr-item-icon"
-            size="18"
-          />
-          <div class="tus-mr-item-body">
-            <div class="tus-mr-item-main">
-              <span :title="item.title" class="tus-mr-item-title">{{ item.title }}</span>
-              <span :class="isCost ? 'cost' : 'gain'" class="tus-mr-item-num">
-                <span>{{ isCost ? "-" : "+" }}{{ item.num }}</span>
-                <img alt="米游币" src="/UI/app/miyou-coin.webp" />
-              </span>
-            </div>
-            <div class="tus-mr-item-meta">
-              <span class="tus-mr-item-type">{{ item.type_name }}</span>
-              <span
-                :title="fmtUtil.dateTime(Number(item.order_time) * 1000)"
-                class="tus-mr-item-time"
-              >
-                <v-icon size="12">mdi-clock-outline</v-icon>
-                {{ fmtUtil.nearTime(Number(item.order_time)) }}
-              </span>
-            </div>
+          :icon="isCost ? 'mdi-arrow-down' : 'mdi-arrow-up'"
+          class="tus-mr-item-icon"
+          size="18"
+        />
+        <div class="tus-mr-item-body">
+          <div class="tus-mr-item-main">
+            <span :title="item.title" class="tus-mr-item-title">{{ item.title }}</span>
+            <span :class="isCost ? 'cost' : 'gain'" class="tus-mr-item-num">
+              <span>{{ isCost ? "-" : "+" }}{{ item.num }}</span>
+              <img alt="米游币" src="/UI/app/miyou-coin.webp" />
+            </span>
+          </div>
+          <div class="tus-mr-item-meta">
+            <span class="tus-mr-item-type">{{ item.type_name }}</span>
+            <span
+              :title="fmtUtil.dateTime(Number(item.order_time) * 1000)"
+              class="tus-mr-item-time"
+            >
+              <v-icon size="12">mdi-clock-outline</v-icon>
+              {{ fmtUtil.nearTime(Number(item.order_time)) }}
+            </span>
           </div>
         </div>
-        <div v-if="hasMore" class="tus-mr-more" @click="loadMore()">
-          <v-progress-circular
-            v-if="loadState"
-            :size="16"
-            :width="2"
-            color="var(--tgc-od-blue)"
-            indeterminate
-          />
-          <span v-else>加载更多</span>
-        </div>
       </div>
+      <button v-if="hasMore" class="tus-mr-more" type="button" @click="loadMore()">
+        <v-progress-circular
+          v-if="loadState"
+          :size="16"
+          :width="2"
+          color="var(--tgc-od-blue)"
+          indeterminate
+          tag="span"
+        />
+        <span v-else>加载更多</span>
+      </button>
     </div>
-  </TOverlay>
+  </TopOverlay>
 </template>
 <script lang="ts" setup>
-import TOverlay from "@comp/app/t-overlay.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import { useBoxReachBottom } from "@hooks/reachBottom.js";
 import bbsReq from "@req/bbsReq.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
-import { ref, shallowRef, useTemplateRef, watch } from "vue";
+import { ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 /** 组件参数 */
 type TusMoRecordProps = {
@@ -100,6 +114,7 @@ const listEl = useTemplateRef<HTMLDivElement>("listRef");
 const { isReachBottom } = useBoxReachBottom(listEl);
 
 const visible = defineModel<boolean>();
+const titleId = useId();
 const props = defineProps<TusMoRecordProps>();
 
 const loadState = ref<boolean>(false);
@@ -184,110 +199,62 @@ async function loadMore(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
-.tus-mr-box {
-  position: relative;
-  display: flex;
-  width: 400px;
-  height: 500px;
-  box-sizing: border-box;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: 8px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 12px;
-  background-color: var(--app-page-bg);
-  box-shadow:
-    0 8px 24px var(--common-shadow-2),
-    0 2px 8px var(--common-shadow-1);
-  color: var(--app-page-content);
-  row-gap: 8px;
+.tus-mr-overlay {
+  :deep(.tolp-icon) {
+    width: 32px;
+    height: 32px;
+  }
 }
 
-.tus-mr-top {
-  position: relative;
+.tus-mr-coin-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.tus-mr-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tus-mr-title {
+  margin: 0;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
+}
+
+.tus-mr-count {
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.tus-mr-toolbar {
   display: flex;
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  color: var(--common-text-title);
-  column-gap: 8px;
-  font-family: var(--font-title);
-  font-size: 16px;
-  font-weight: normal;
-  line-height: 22px;
-}
-
-.tus-mr-title {
-  display: flex;
-  align-items: center;
-  column-gap: 6px;
-
-  img {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-  }
-}
-
-.tus-mr-refresh {
-  position: relative;
-  display: flex;
-  align-items: center;
-  background: transparent;
-  color: var(--tgc-od-orange);
-  gap: 8px;
-}
-
-.tus-mr-actions {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
   gap: 8px;
 }
 
 .tus-mr-switch {
   overflow: hidden;
-  flex-shrink: 0;
   border-radius: 4px;
-
-  :deep(.v-btn) {
-    min-width: 0;
-    flex: 1 1 50%;
-    border-color: var(--box-bg-3);
-    border-radius: 0;
-    color: var(--box-text-2);
-    font-size: 14px;
-    font-weight: normal;
-  }
-
-  :deep(.v-btn:first-child) {
-    border-bottom-left-radius: 4px;
-    border-top-left-radius: 4px;
-  }
-
-  :deep(.v-btn:last-child) {
-    border-bottom-right-radius: 4px;
-    border-top-right-radius: 4px;
-  }
-
-  :deep(.v-btn--selected) {
-    background: var(--box-bg-4);
-    color: var(--common-text-title);
-  }
-}
-
-.tus-mr-btn {
-  background: var(--tgc-btn-1);
-  color: var(--btn-text);
 }
 
 .tus-mr-content {
   position: relative;
   display: flex;
   width: 100%;
-  min-height: 0;
-  flex: 1;
+  max-height: 400px;
+  box-sizing: border-box;
   flex-direction: column;
   padding-right: 4px;
   overflow-y: auto;
@@ -296,14 +263,20 @@ async function loadMore(): Promise<void> {
 
 .tus-mr-empty {
   display: flex;
-  height: 100%;
+  min-height: 120px;
   align-items: center;
   justify-content: center;
-  color: var(--box-text-2);
-  font-size: 14px;
+  border: 1px dashed var(--common-shadow-1);
+  border-radius: 8px;
+  color: var(--box-text-4);
+  font-size: 13px;
 }
 
 .tus-mr-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: flex;
   width: 100%;
@@ -311,11 +284,14 @@ async function loadMore(): Promise<void> {
   align-items: center;
   padding: 8px 12px 8px 8px;
   border: 1px solid var(--common-shadow-1);
-  border-radius: 4px;
+  border-radius: 8px;
   border-left: 3px solid var(--common-shadow-1);
   background: var(--box-bg-1);
   color: var(--box-text-1);
   gap: 8px;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.gain {
     border-left-color: var(--tgc-od-green);
@@ -327,7 +303,6 @@ async function loadMore(): Promise<void> {
 
   &:hover {
     background: var(--box-bg-2);
-    box-shadow: 0 1px 4px var(--common-shadow-1);
   }
 }
 
@@ -373,7 +348,7 @@ async function loadMore(): Promise<void> {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  column-gap: 2px;
+  column-gap: 4px;
   font-family: var(--font-title);
   font-size: 14px;
   font-weight: normal;
@@ -399,20 +374,19 @@ async function loadMore(): Promise<void> {
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  color: var(--box-text-2);
+  color: var(--box-text-4);
   column-gap: 8px;
   font-size: 12px;
   line-height: 16px;
-  opacity: 0.75;
 }
 
 .tus-mr-item-type {
   overflow: hidden;
   min-width: 0;
-  max-width: 80px;
+  max-width: 96px;
   padding: 2px 6px;
-  border-radius: 2px;
-  background: var(--box-bg-4);
+  border-radius: 4px;
+  background: var(--box-bg-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -421,25 +395,39 @@ async function loadMore(): Promise<void> {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  column-gap: 2px;
+  column-gap: 4px;
   white-space: nowrap;
 }
 
 .tus-mr-more {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: flex;
+  width: 100%;
   height: 32px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 6px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   color: var(--tgc-od-blue);
   cursor: pointer;
+  font: inherit;
   font-size: 13px;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover {
-    border-radius: 4px;
     background: var(--box-bg-3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: -2px;
   }
 }
 </style>

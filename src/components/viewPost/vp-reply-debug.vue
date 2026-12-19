@@ -1,28 +1,47 @@
 <template>
-  <TOverlay v-model="visible" blur-val="0">
-    <div class="tpr-debug-box">
-      <div class="tpr-debug-title">
-        <span>文件：</span>
-        <span :title="filePath">{{ filePath }}</span>
-        <v-btn size="small" @click="selectFile" color="blue">选择文件</v-btn>
-      </div>
-      <div class="tpr-debug-reply">
-        <TprReply mode="main" :modelValue="replyData" v-if="replyData !== null" pinId="0" />
-      </div>
+  <TopOverlay
+    v-model="visible"
+    :showShare="false"
+    :titleId
+    blurVal="4px"
+    closeAriaLabel="关闭回复调试预览"
+    panelWidth="800px"
+  >
+    <template #header>
+      <h2 :id="titleId" class="tpr-debug-heading">回复调试预览</h2>
+    </template>
+    <div class="tpr-debug-bar">
+      <span class="tpr-debug-label">JSON 文件</span>
+      <span :title="filePath || '尚未选择文件'" class="tpr-debug-path">
+        {{ filePath || "尚未选择文件" }}
+      </span>
+      <v-btn
+        prepend-icon="mdi-folder-open-outline"
+        size="small"
+        variant="tonal"
+        @click="selectFile"
+      >
+        选择文件
+      </v-btn>
     </div>
-  </TOverlay>
+    <div class="tpr-debug-reply">
+      <TprReply v-if="replyData !== null" :modelValue="replyData" mode="main" pinId="0" />
+      <div v-else class="tpr-debug-empty">选择回复 JSON 文件后在此预览渲染结果</div>
+    </div>
+  </TopOverlay>
 </template>
 <script lang="ts" setup>
-import TOverlay from "@comp/app/t-overlay.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import TGLogger from "@utils/system/TGLogger.js";
-import { ref, shallowRef } from "vue";
+import { ref, shallowRef, useId } from "vue";
 
 import TprReply from "./vp-reply-item.vue";
 
 const visible = defineModel<boolean>();
+const titleId = useId();
 const filePath = ref<string>("");
 const replyData = shallowRef<TGApp.BBS.Reply.ReplyFull | null>(null);
 
@@ -51,55 +70,59 @@ async function selectFile(): Promise<void> {
   }
 }
 </script>
-<style lang="css" scoped>
-.tpr-debug-box {
-  position: relative;
-  display: flex;
-  width: 800px;
-  max-height: 600px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 8px;
-  border-radius: 4px;
-  background: var(--box-bg-1);
-  box-shadow: 0 0 5px var(--common-shadow-1);
-  row-gap: 8px;
+<style lang="scss" scoped>
+.tpr-debug-heading {
+  margin: 0;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
 }
 
-.tpr-debug-title {
-  position: relative;
+.tpr-debug-bar {
   display: flex;
-  overflow: hidden;
   width: 100%;
-  flex-shrink: 0;
+  box-sizing: border-box;
   align-items: center;
-  justify-content: flex-start;
-  padding: 4px;
-  border-bottom: 1px solid var(--box-bg-2);
-  font-family: var(--font-title);
+  padding: 8px 12px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  gap: 8px;
+}
+
+.tpr-debug-label {
+  flex-shrink: 0;
+  color: var(--box-text-4);
+  font-size: 13px;
+}
+
+.tpr-debug-path {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  color: var(--box-text-1);
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
-
-  span:nth-child(2) {
-    overflow: hidden;
-    max-width: 600px;
-    margin-right: auto;
-    color: var(--common-text-title);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
 }
 
 .tpr-debug-reply {
   display: flex;
   width: 100%;
-  min-height: 50px;
-  max-height: 800px;
   flex-direction: column;
+}
+
+.tpr-debug-empty {
+  display: flex;
+  min-height: 120px;
   align-items: center;
-  justify-content: flex-start;
-  padding: 5px;
-  overflow-y: auto;
+  justify-content: center;
+  padding: 16px;
+  border: 1px dashed var(--common-shadow-1);
+  border-radius: 8px;
+  color: var(--box-text-4);
+  font-size: 13px;
 }
 </style>

@@ -1,6 +1,6 @@
 <!-- 游戏内公告浮窗 -->
 <template>
-  <TOverlay v-model="visible">
+  <TOverlay v-model="visible" motion="fluent">
     <div class="tao-iframe-box">
       <!-- TODO:加载完成后修改样式 -->
       <iframe ref="annoIframe" :src="link" class="tao-iframe" @load="handleIframeLoad" />

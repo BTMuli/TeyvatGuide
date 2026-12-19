@@ -1,69 +1,73 @@
 <template>
   <Teleport to="body">
-    <TOverlay v-model="visible">
-      <div class="vp-ou-box">
+    <TopOverlay
+      v-model="visible"
+      :showShare="false"
+      :titleId
+      closeAriaLabel="关闭用户动态浮窗"
+      contentMaxHeight="none"
+      panelWidth="480px"
+    >
+      <template #header>
         <div v-if="userInfo" class="vp-ou-user" @click="toCurrentUserProfile()">
-          <div class="vp-ouu-info">
-            <div class="left">
-              <div class="avatar">
-                <img v-if="avatarUrl.endsWith('.gif')" :src="avatarUrl" alt="avatar" />
-                <TMiImg v-else :ori="true" :src="avatarUrl" alt="avatar" />
-              </div>
-              <div v-if="userInfo.pendant !== ''" class="pendant">
-                <TMiImg :ori="true" :src="userInfo.pendant" alt="pendant" />
-              </div>
+          <div class="vp-ouu-avatar-wrap">
+            <div class="vp-ouu-avatar">
+              <img v-if="avatarUrl.endsWith('.gif')" :src="avatarUrl" alt="avatar" />
+              <TMiImg v-else :ori="true" :src="avatarUrl" alt="avatar" />
             </div>
-            <div class="right">
-              <div class="title">
-                <div class="nickname">{{ userInfo.nickname }}</div>
-                <div class="level">Lv.{{ userInfo.level_exp.level }}</div>
-              </div>
-              <div v-if="userDesc" :title="userDesc" class="desc">{{ userDesc }}</div>
+            <div v-if="userInfo.pendant !== ''" class="vp-ouu-pendant">
+              <TMiImg :ori="true" :src="userInfo.pendant" alt="pendant" />
             </div>
           </div>
-        </div>
-        <div class="vp-ou-mid">
-          <div v-if="userInfo" class="vp-ouu-extra">
-            <span>ID:{{ userInfo.uid }}</span>
-            <span>IP:{{ userInfo.ip_region }}</span>
+          <div class="vp-ouu-right">
+            <div class="vp-ouu-title-row">
+              <h2 :id="titleId" class="vp-ouu-nickname">{{ userInfo.nickname }}</h2>
+              <span class="vp-ouu-level">Lv.{{ userInfo.level_exp.level }}</span>
+            </div>
+            <div v-if="userDesc" :title="userDesc" class="vp-ouu-desc">{{ userDesc }}</div>
           </div>
-          <button
-            v-if="canFollow && followState"
-            :aria-label="followState.label"
-            :disabled="followLoading"
-            :title="followState.label"
-            class="vp-ou-follow"
-            type="button"
-            @click="toggleFollow()"
-          >
-            <v-progress-circular
-              v-if="followLoading"
-              indeterminate
-              size="14"
-              tag="span"
-              width="2"
-            />
-            <v-icon v-else aria-hidden="true" size="16">{{ followState.icon }}</v-icon>
-          </button>
         </div>
-        <div class="vp-ou-divider" />
-        <div ref="listRef" class="vp-ou-list">
-          <TPostCard
-            v-for="post in results"
-            :key="post.post.post_id"
-            :post
-            class="vp-ou-item"
-            @user-click="toUserProfile"
-          />
+        <h2 v-else :id="titleId" class="vp-ou-fallback-title">用户动态</h2>
+      </template>
+      <div v-if="userInfo || (canFollow && followState)" class="vp-ou-mid">
+        <div v-if="userInfo" class="vp-ouu-extra">
+          <span>UID {{ userInfo.uid }}</span>
+          <span v-if="userInfo.ip_region">IP {{ userInfo.ip_region }}</span>
         </div>
+        <button
+          v-if="canFollow && followState"
+          :aria-label="followState.label"
+          :disabled="followLoading"
+          :title="followState.label"
+          class="vp-ou-follow"
+          type="button"
+          @click="toggleFollow()"
+        >
+          <v-progress-circular v-if="followLoading" indeterminate size="14" tag="span" width="2" />
+          <v-icon v-else aria-hidden="true" size="16">{{ followState.icon }}</v-icon>
+        </button>
       </div>
-    </TOverlay>
+      <div ref="listRef" class="vp-ou-list">
+        <div v-if="load && results.length === 0" class="vp-ou-state">
+          <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
+          <span>正在加载用户帖子…</span>
+        </div>
+        <div v-else-if="results.length === 0" class="vp-ou-state">暂无已发布帖子</div>
+        <TPostCard
+          v-for="post in results"
+          :key="post.post.post_id"
+          :post
+          class="vp-ou-item"
+          @user-click="toUserProfile"
+        />
+      </div>
+    </TopOverlay>
   </Teleport>
 </template>
 <script lang="ts" setup>
 import TMiImg from "@comp/app/t-mi-img.vue";
-import TOverlay from "@comp/app/t-overlay.vue";
 import TPostCard from "@comp/app/t-postcard.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import { useBoxReachBottom } from "@hooks/reachBottom.js";
@@ -77,7 +81,7 @@ import { openCommunityProfile } from "@utils/community/profile.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
-import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 type ToPostUserProps = { gid: number; uid: string; postId?: string };
 type FollowState = { icon: string; label: string };
@@ -92,6 +96,7 @@ const { isReachBottom } = useBoxReachBottom(listEl);
 
 const props = defineProps<ToPostUserProps>();
 const visible = defineModel<boolean>();
+const titleId = useId();
 const { isLogin } = storeToRefs(useAppStore());
 const { uid: accountUid, cookie } = storeToRefs(useUserStore());
 const offset = ref<string>();
@@ -141,17 +146,20 @@ watch(
 watch(
   () => visible.value,
   async () => {
-    if (visible.value && results.value.length === 0) await loadPosts();
+    if (!visible.value) return;
+    if (!userInfo.value || userInfo.value.uid !== props.uid) await loadUser();
+    if (results.value.length === 0) await loadPosts();
   },
 );
 
 watch(
   () => props.uid,
   async () => {
+    offset.value = "";
+    isLast.value = false;
+    results.value = [];
+    userInfo.value = undefined;
     if (visible.value) {
-      offset.value = "";
-      isLast.value = false;
-      results.value = [];
       await loadUser();
       await loadPosts();
     }
@@ -284,164 +292,153 @@ async function loadPosts(): Promise<void> {
   isLast.value = resp.data.is_last;
   results.value = results.value.concat(resp.data.list);
   load.value = false;
-  showSnackbar.success(`成功加载${resp.data.list.length}条数据`);
+  showSnackbar.success(`成功加载 ${resp.data.list.length} 条数据`);
 }
 </script>
 <style lang="scss" scoped>
-.vp-ou-box {
-  position: relative;
-  display: flex;
-  width: 400px;
-  height: 500px;
-  box-sizing: border-box;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: 10px;
-  border-radius: 5px;
-  background-color: var(--box-bg-1);
-  row-gap: 8px;
+.vp-ou-fallback-title {
+  margin: 0;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
 }
 
 .vp-ou-user {
-  position: relative;
   display: flex;
-  max-width: 100%;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  border-radius: 4px;
   cursor: pointer;
-  row-gap: 4px;
+  gap: 8px;
 }
 
-.vp-ouu-info {
+.vp-ouu-avatar-wrap {
   position: relative;
   display: flex;
-  max-width: 100%;
+  width: 48px;
+  height: 48px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+}
+
+.vp-ouu-avatar {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--common-shadow-1);
+
+  img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: contain;
+  }
+}
+
+.vp-ouu-pendant {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 48px;
+  height: 48px;
   align-items: center;
   justify-content: center;
 
-  .left {
-    position: relative;
-    display: flex;
-    width: 50px;
-    height: 50px;
-    box-sizing: border-box;
-    align-items: center;
-    justify-content: center;
-    padding: 5px;
-
-    .avatar {
-      position: relative;
-      display: flex;
-      width: 40px;
-      height: 40px;
-      align-items: center;
-      justify-content: center;
-      border-radius: 50%;
-      background: var(--common-shadow-1);
-
-      img {
-        width: 100%;
-        height: 100%;
-        border-radius: 50%;
-        object-fit: contain;
-      }
-    }
-
-    .pendant {
-      position: absolute;
-      top: 0;
-      left: 0;
-      display: flex;
-      width: 50px;
-      height: 50px;
-      align-items: center;
-      justify-content: center;
-
-      img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-      }
-    }
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
+}
 
-  .right {
-    position: relative;
-    display: flex;
-    max-width: calc(100% - 50px);
-    height: 50px;
-    flex-direction: column;
-    align-items: flex-start;
-    color: var(--box-text-4);
+.vp-ouu-right {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
 
-    .title {
-      position: relative;
-      display: flex;
-      overflow: hidden;
-      align-items: center;
-      justify-content: center;
-      column-gap: 4px;
-      font-family: var(--font-title);
-      font-size: 16px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+.vp-ouu-title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  column-gap: 6px;
+}
 
-      .title {
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
+.vp-ouu-nickname {
+  overflow: hidden;
+  margin: 0;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-      .level {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0 2px;
-        border-radius: 2px;
-        background: v-bind(levelColor); /* stylelint-disable-line value-keyword-case */
-        color: var(--tgc-white-1);
-        font-size: 12px;
-      }
-    }
+.vp-ouu-level {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: v-bind(levelColor); /* stylelint-disable-line value-keyword-case */
+  color: var(--tgc-white-1);
+  font-family: var(--font-title);
+  font-size: 11px;
+  font-weight: normal;
+  line-height: 16px;
+}
 
-    .desc {
-      overflow: hidden;
-      width: 100%;
-      max-width: 100%;
-      height: 26px;
-      border-top: 2px solid var(--common-shadow-2);
-      font-size: 14px;
-      opacity: 0.7;
-      text-align: left;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      word-break: break-all;
-    }
-  }
+.vp-ouu-desc {
+  overflow: hidden;
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .vp-ou-mid {
-  position: relative;
   display: flex;
   width: 100%;
+  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
+  padding: 6px 10px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
+  background: var(--box-bg-1);
   gap: 8px;
 }
 
 .vp-ouu-extra {
-  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
   color: var(--box-text-4);
-  column-gap: 8px;
+  column-gap: 12px;
   font-size: 12px;
-  opacity: 0.6;
+  line-height: 16px;
 }
 
 .vp-ou-follow {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: inline-flex;
   width: 28px;
   height: 28px;
@@ -456,8 +453,8 @@ async function loadPosts(): Promise<void> {
   color: var(--box-text-2);
   cursor: pointer;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:disabled {
     cursor: default;
@@ -465,8 +462,8 @@ async function loadPosts(): Promise<void> {
   }
 
   &:focus-visible {
-    outline: 1px solid var(--tgc-od-orange);
-    outline-offset: 1px;
+    outline: 2px solid var(--tgc-od-orange);
+    outline-offset: 2px;
   }
 
   &:hover:not(:disabled) {
@@ -475,23 +472,26 @@ async function loadPosts(): Promise<void> {
   }
 }
 
-.vp-ou-divider {
-  position: relative;
-  width: 100%;
-  height: 1px;
-  background-color: var(--common-shadow-2);
-}
-
 .vp-ou-list {
   position: relative;
   display: flex;
   width: 100%;
-  height: 100%;
+  max-height: 420px;
   box-sizing: border-box;
   flex-direction: column;
-  padding-bottom: 8px;
+  padding-right: 4px;
   overflow-y: auto;
   row-gap: 10px;
+}
+
+.vp-ou-state {
+  display: flex;
+  min-height: 140px;
+  align-items: center;
+  justify-content: center;
+  color: var(--box-text-4);
+  font-size: 13px;
+  gap: 8px;
 }
 
 .vp-ou-item {
