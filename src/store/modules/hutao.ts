@@ -1,6 +1,6 @@
 /**
  * 胡桃账号
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 import showDialog from "@comp/func/dialog.js";
@@ -37,10 +37,11 @@ const useHutaoStore = defineStore(
     const canDelete = ref<boolean>(false);
     // null 表示当前服务端尚未提供资格查询，提交时由上传接口判断。
     const canUpload = ref<boolean | null>();
-    const rewardEmail = ref<string>("");
-    const maskedRewardEmail = computed<string>(() => {
-      const email = rewardEmail.value;
-      return email ? email.slice(0, 1) + "***" + email.slice(email.indexOf("@")) : "";
+    const verifiedEmail = computed<string | null>(() => {
+      const email = profile.value?.email?.trim();
+      return isLogin.value && profile.value?.emailVerified && email && validEmail(email)
+        ? email
+        : null;
     });
     const sessionId = ref<number>(0);
     let refreshing: Promise<void> | undefined;
@@ -60,8 +61,8 @@ const useHutaoStore = defineStore(
     }
 
     /**
-     * 退出或替换账号时丢弃之前的上传资格和奖励邮箱。
-     * @since Beta v0.14.2
+     * 退出时清除通行证资料、凭据和上传资格。
+     * @since Beta v0.14.4
      */
     function logout(): void {
       sessionId.value++;
@@ -76,7 +77,6 @@ const useHutaoStore = defineStore(
       retryAt.value = 0;
       canUpload.value = undefined;
       canDelete.value = false;
-      rewardEmail.value = "";
       useHutaoStore().$persist();
     }
 
@@ -265,7 +265,7 @@ const useHutaoStore = defineStore(
 
     /**
      * 仅在浏览器授权成功后替换会话，扩权时必须核对完整账号标识。
-     * @since Beta v0.14.2
+     * @since Beta v0.14.4
      * @param allowDelete - 是否为当前账号追加删除权限
      * @returns 是否成功建立所请求的会话
      */
@@ -284,7 +284,6 @@ const useHutaoStore = defineStore(
           if (attempt !== loginAttempt || id !== sessionId.value) return false;
           if (current !== next) throw new Error("授权账号与当前胡桃通行证不一致，请重新授权");
         } else {
-          rewardEmail.value = "";
           userName.value = "胡桃通行证";
           profile.value = undefined;
         }
@@ -313,18 +312,11 @@ const useHutaoStore = defineStore(
     }
 
     /**
-     * 发起普通授权，切换通行证前提示将清除奖励邮箱。
-     * @since Beta v0.14.2
+     * 发起普通授权，已登录时先确认是否重新授权。
+     * @since Beta v0.14.4
      */
     async function tryLogin(): Promise<void> {
-      if (
-        isLogin.value &&
-        !(await showDialog.check(
-          "重新授权胡桃云？",
-          rewardEmail.value ? "授权成功后需要重新设置深渊奖励邮箱。" : undefined,
-        ))
-      )
-        return;
+      if (isLogin.value && !(await showDialog.check("重新授权胡桃云？"))) return;
       await loginDesktop(false);
     }
 
@@ -364,29 +356,6 @@ const useHutaoStore = defineStore(
     }
 
     /**
-     * 单独设置深渊奖励邮箱，不从登录信息推断或沿用旧账号邮箱。
-     * @since Beta v0.14.2
-     */
-    async function editRewardEmail(): Promise<void> {
-      if (!isLogin.value) return;
-      const id = sessionId.value;
-      const input = await showDialog.inputF({
-        title: "深渊奖励邮箱",
-        text: "请填写胡桃通行证绑定的邮箱，留空可清除。",
-        input: rewardEmail.value,
-        type: "email",
-        confirmLabel: "保存",
-      });
-      if (id !== sessionId.value || typeof input !== "string") return;
-      const email = input.trim();
-      if (email && !validEmail(email)) {
-        showSnackbar.warn("请输入有效的胡桃通行证邮箱");
-        return;
-      }
-      rewardEmail.value = email;
-    }
-
-    /**
      * 进入首页和设置页时按需恢复授权信息。
      * @since Beta v0.14.2
      */
@@ -414,13 +383,11 @@ const useHutaoStore = defineStore(
       canUpload,
       canDelete,
       sessionId,
-      rewardEmail,
-      maskedRewardEmail,
+      verifiedEmail,
       tryLogin,
       authorizeDelete,
       cancelLogin,
       logout,
-      editRewardEmail,
       requestDesktop,
       checkDesktopUpload,
       tryRefreshInfo,
@@ -438,7 +405,6 @@ const useHutaoStore = defineStore(
         "accessExpire",
         "retryAt",
         "canDelete",
-        "rewardEmail",
       ],
       afterHydrate: ({ store }) => {
         if (
@@ -450,10 +416,7 @@ const useHutaoStore = defineStore(
         ) {
           store.needsReauth = store.isLogin;
           store.logout();
-          return;
         }
-        if (typeof store.rewardEmail !== "string" || !validEmail(store.rewardEmail))
-          store.rewardEmail = "";
       },
     },
   },
