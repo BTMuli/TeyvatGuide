@@ -351,15 +351,15 @@ async function selectGame(gid: number): Promise<void> {
 }
 
 async function toggleFollow(): Promise<void> {
-  const relation = followRelation.value;
-  if (relation === undefined || followLoading.value) return;
+  const initialRelation = followRelation.value;
+  if (initialRelation === undefined || followLoading.value) return;
   const snapshot = getAccountSnapshot();
   if (snapshot === undefined) {
     showSnackbar.warn("当前账号凭据不可用，请重新登录米游社账号。");
     return;
   }
   const version = requestVersion;
-  const follow = !relation.is_following;
+  const follow = !initialRelation.is_following;
   if (!follow) {
     const nickname = profile.value?.nickname.trim() || `用户 ${snapshot.profileUid}`;
     const confirmed = await showDialog.checkF({
@@ -370,6 +370,8 @@ async function toggleFollow(): Promise<void> {
     });
     if (!confirmed || !isCurrentRequest(version, snapshot) || followLoading.value) return;
   }
+  const relation = followRelation.value;
+  if (relation === undefined || relation.is_following === follow) return;
   followLoading.value = true;
   try {
     const response = await communityReq.setFollow(snapshot.cookie, snapshot.profileUid, follow);
