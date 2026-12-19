@@ -140,7 +140,15 @@ export function useWindowResize(
       else await setWindowPos();
       if (!disposed) {
         await win.show();
-        if (!isMain.value) await win.setFocus();
+        if (!isMain.value) {
+          try {
+            await win.setFocus();
+          } catch (error) {
+            await TGLogger.Warn(`[App][windowResize] 聚焦窗口失败：${String(error)}`).catch(
+              console.error,
+            );
+          }
+        }
       }
     }
     for (const method of <const>["onScaleChanged", "onMoved", "onResized"]) {
