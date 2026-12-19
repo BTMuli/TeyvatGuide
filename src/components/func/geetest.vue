@@ -1,6 +1,6 @@
 <!-- 极验验证组件 -->
 <template>
-  <Transition name="func-geetest" @after-leave="handleAfterLeave">
+  <Transition name="func-geetest" @before-enter="handleBeforeEnter" @after-leave="handleAfterLeave">
     <div v-show="show" class="geetest-overlay" @click.self.prevent>
       <div class="geetest-box">
         <div class="geetest-top">
@@ -14,13 +14,19 @@
   </Transition>
 </template>
 <script lang="ts" setup>
-import { nextTick, ref, useTemplateRef } from "vue";
+import { ref, useTemplateRef } from "vue";
 
 const show = ref<boolean>(false);
 const geetestEl = useTemplateRef<HTMLDivElement>("geetestRef");
+let hasRendered = false;
 let resolveLeave: (() => void) | undefined;
 
+function handleBeforeEnter(): void {
+  hasRendered = true;
+}
+
 function handleAfterLeave(): void {
+  hasRendered = false;
   resolveLeave?.();
   resolveLeave = undefined;
 }
@@ -46,6 +52,7 @@ async function displayBox(
         function attach(captcha: TGApp.BBS.Geetest.GeetestCaptcha): void {
           if (finished) return;
           if (!geetestEl.value) {
+            finished = true;
             resolve(false);
             return;
           }
@@ -106,12 +113,13 @@ async function displayBox(
   } finally {
     finished = true;
     if (show.value) {
-      // SDK 可能在同一轮回调中就绪并关闭，先让 v-show 完成显示。
-      await nextTick();
-      await new Promise<void>((resolve) => {
-        resolveLeave = resolve;
-        show.value = false;
-      });
+      show.value = false;
+      // SDK 可能在同一轮回调中就绪并关闭，未实际渲染时跳过退场等待避免闪现。
+      if (hasRendered) {
+        await new Promise<void>((resolve) => {
+          resolveLeave = resolve;
+        });
+      }
     }
   }
 }
