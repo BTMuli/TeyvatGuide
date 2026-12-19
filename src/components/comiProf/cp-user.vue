@@ -7,6 +7,7 @@
           v-if="action || following || relation.is_followed"
           :following
           :followed="action === 'follow-back' || relation.is_followed"
+          :size="20"
           :readonly="!action"
           :disabled="actionDisabled"
           :loading="actionLoading"

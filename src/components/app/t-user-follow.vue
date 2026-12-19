@@ -107,7 +107,7 @@ const state = computed<{ icon: string; label: string }>(() => {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--common-text-title);
+    outline: 2px solid var(--common-focus-ring);
     outline-offset: 2px;
   }
 }

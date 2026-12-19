@@ -343,7 +343,7 @@ function selectGame(gid: number): void {
   flex-direction: column;
   flex-shrink: 0;
   align-items: stretch;
-  padding: 16px;
+  padding: 16px 16px 24px;
   border: 1px solid var(--common-shadow-1);
   border-radius: 8px;
   background: var(--box-bg-1);
@@ -466,7 +466,7 @@ function selectGame(gid: number): void {
   font-size: 10px;
   gap: 8px;
   line-height: 16px;
-  opacity: 0.4;
+  opacity: 0.65;
   white-space: nowrap;
 }
 
