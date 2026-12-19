@@ -142,6 +142,7 @@ const ltInset = computed<string>(() => `calc(${props.modelValue.size} * 0.03)`);
   border-top-right-radius: 4px;
   color: v-bind("props.modelValue.rtColor ?? 'var(--tgc-white-1)'");
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .tib-inner {
@@ -162,6 +163,7 @@ const ltInset = computed<string>(() => `calc(${props.modelValue.size} * 0.03)`);
   color: var(--tgc-white-1);
   font-family: var(--font-title);
   font-size: v-bind("`${(props.modelValue.innerHeight ?? 0)/2}px`");
+  font-weight: normal;
   line-height: v-bind(
     "props.modelValue.innerHeight ? `${props.modelValue.innerHeight}px` : 'auto'"
   );

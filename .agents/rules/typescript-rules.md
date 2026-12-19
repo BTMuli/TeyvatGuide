@@ -82,7 +82,9 @@ type GameServerEnum = (typeof GameServer)[keyof typeof GameServer];
   `export`，宏只接收类型名，如 `const emits = defineEmits<TopOverlayEmits>();`。
 - 仅单个组件使用的类型留在该文件，不新建 `types.ts`；跨组件或跨文件复用的契约按上一节抽离到对应
   领域 `.d.ts`。提取出的类型若已有注释，按源文件元数据规则维护其 `@since`。
-- 既有内联写法不批量迁移；改造到该组件时顺带提取，保持 diff 只覆盖本次任务范围。
+- 常规小改不强求顺带大面积重构未触及代码；但在全仓库规范化优化中，除「我的角色」界面豁免文件外，
+  所触及文件应同步提取复杂宏内联类型、清理 Vue 2 遗留语法（如 `v-slot:`、Vue 2 过渡类名）、修复模板
+  属性拼写错误，并清零 `eslint` / `oxlint` / `stylelint` 告警。
 
 ```typescript
 // 不推荐：复杂事件对象直接内联，宏调用被类型文本淹没

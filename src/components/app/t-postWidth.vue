@@ -1,17 +1,21 @@
 <!-- 改变帖子视图 -->
 <template>
-  <div
-    class="tpw2-box"
-    :class="postViewWide ? '' : 'active'"
+  <button
+    :aria-label="postViewWide ? '切换为窄屏视图' : '切换为宽屏视图'"
+    :aria-pressed="!postViewWide"
+    :class="{ active: !postViewWide }"
     :title="postViewWide ? '切换为窄屏视图' : '切换为宽屏视图'"
+    class="tpw2-box"
     data-html2canvas-ignore
+    type="button"
+    @click="switchPostWidth()"
   >
-    <div class="tpw2-btn" @click="switchPostWidth()">
-      <v-icon size="20">
+    <span class="tpw2-btn">
+      <v-icon aria-hidden="true" size="20">
         {{ postViewWide ? "mdi-arrow-collapse-horizontal" : "mdi-arrow-expand-horizontal" }}
       </v-icon>
-    </div>
-  </div>
+    </span>
+  </button>
 </template>
 <script lang="ts" setup>
 import useAppStore from "@store/app.js";
@@ -25,6 +29,16 @@ function switchPostWidth(): void {
 </script>
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
+
+@media (prefers-reduced-motion: reduce) {
+  .tpw2-box {
+    transition: none;
+
+    &.active {
+      animation: none;
+    }
+  }
+}
 
 .tpw2-box {
   @include github-styles.github-card;
@@ -42,22 +56,28 @@ function switchPostWidth(): void {
   border-radius: 50%;
   cursor: pointer;
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:active {
     transform: scale(0.92);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+
   &.active {
-    animation: width-pulse 0.3s ease;
+    animation: width-pulse 0.24s var(--motion-ease-decelerate);
     background: var(--tgc-btn-1);
     box-shadow: 1px 3px 6px var(--common-shadow-2);
     color: var(--btn-text);
   }
 
   &:hover:not(.active) {
-    background: var(--common-shadow-1);
+    background: var(--box-bg-4);
     transform: scale(1.05);
   }
 }
@@ -72,7 +92,7 @@ function switchPostWidth(): void {
     @include github-styles.github-card("dark");
 
     &:hover {
-      background: var(--common-shadow-6);
+      background: var(--box-bg-4);
     }
   }
 }
@@ -95,7 +115,7 @@ function switchPostWidth(): void {
   }
 
   50% {
-    transform: scale(1.15);
+    transform: scale(1.12);
   }
 
   100% {

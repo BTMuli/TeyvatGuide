@@ -3,6 +3,7 @@
   <TOverlay
     v-model="visible"
     :blurVal="props.blurVal"
+    :motion="props.motion"
     :outerClose="props.outerClose && !props.closeDisabled"
     :leftOffset="props.leftOffset"
     :topOffset="props.topOffset"
@@ -64,7 +65,7 @@ import { useSlots, useTemplateRef } from "vue";
 
 /**
  * 带面板壳的浮窗属性
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 type TopOverlayProps = {
   /** 背景 blur，透传 TOverlay */
@@ -80,6 +81,8 @@ type TopOverlayProps = {
   contentMaxHeight?: string;
   /** 浮窗左侧偏移，透传 TOverlay */
   leftOffset?: string;
+  /** 浮层动效风格，默认使用 Fluent 2 过渡 */
+  motion?: "legacy" | "fluent";
   /** 点击外部关闭，透传 TOverlay */
   outerClose?: boolean;
   /** 面板固定高度 */
@@ -146,6 +149,7 @@ const props = withDefaults(defineProps<TopOverlayProps>(), {
   closeAriaLabel: "关闭",
   contentMaxHeight: "480px",
   leftOffset: "0px",
+  motion: "fluent",
   outerClose: true,
   panelWidth: "800px",
   shareAriaLabel: "保存分享图",

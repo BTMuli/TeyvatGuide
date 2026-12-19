@@ -16,11 +16,14 @@
   [边界校验规则](.agents/rules/boundary-validation-rules.md)，遵守混合渐进策略，不重复校验
   内部强类型数据。
 - Vue 组件、组合式 API 或 Vue 现代化改造：使用 `.agents/skills/vue3-standards/SKILL.md`。
+- 界面设计、双主题语义 token、排版间距或圆角描边：使用 `.agents/skills/fluent2-design/SKILL.md`。
+- 界面切换、路由过渡、Tab/浮层动效与无障碍降级：读取
+  [界面切换与动效规则](.agents/rules/ui-motion-rules.md)。
 - 界面布局、信息层级或用户可见文案：读取
   [界面信息与辅助文案规则](.agents/rules/ui-content-rules.md)。多行或多列布局统一使用 Flex，只有用户
   明确指定时才使用 Grid。避免不必要的辅助标签与说明，让布局本身发挥解释作用。
 - 界面消息、确认或浮层：读取 [界面反馈与浮层规则](.agents/rules/ui-components-rules.md)；不使用
-  `v-alert` / `v-dialog`（既有遗留不批量迁移），消息统一 `showSnackbar`，浮层统一 `TopOverlay`。
+  `v-alert` / `v-dialog` / `v-snackbar`，消息统一 `showSnackbar`，浮层统一 `TopOverlay`。
 - 控件、可点击卡片或整块点击区域：读取 [交互元素与点击区域规则](.agents/rules/interaction-rules.md)。
   控件用原生 `button`；整块卡片/列表行用容器 + `@click`，默认只做鼠标入口；需要键盘入口时在区域内放
   真实按钮/链接。
@@ -39,6 +42,15 @@
 - Git 提交、拆分规划、提交信息或就绪审查：使用 `.agents/skills/git-workflow/SKILL.md`，并遵循
   `.agents/rules/git-commit-rules.md`；只有明确要求创建提交才可暂存和提交。暂存区已有无关内容时按
   该规则的「隔离提交」执行（`git commit --only`），不要提交整份暂存区。
+
+## 全仓库优化与保留边界
+
+- **「我的角色」界面豁免**：`/user/characters`（`src/pages/User/Characters.vue`、`src/components/userAvatar/*`
+  以及 `TuaDetailOverlay` 依赖 `TOverlay` 的既有进出场切换效果）为已定稿保留基准；进行全仓库级 UI 与切换效果
+  优化时，必须保持该界面的 UI 与切换效果原样不动。
+- **全仓库规范对齐**：除上述豁免范围外，开展全仓库优化任务时应按照 `.agents/rules/*` 与 `.agents/skills/*`
+  统一对齐主题语义变量、Fluent 2 视觉规范、切换动效、交互语义、Vue 3 / TS 标准及已知可修复缺陷，
+  不得因“历史遗留”借口保留明显不一致或有缺陷的实现。
 
 ## 分享截图
 

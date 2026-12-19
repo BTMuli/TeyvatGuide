@@ -153,40 +153,69 @@ async function displayBox(params: LoadingParams): Promise<void> {
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-loading-outer-enter-active,
-.func-loading-outer-leave-active,
+@media (prefers-reduced-motion: reduce) {
+  .func-loading-enter-active,
+  .func-loading-leave-active,
+  .func-loading-inner-enter-active,
+  .func-loading-inner-leave-active {
+    transition: none;
+  }
+
+  .func-loading-inner-enter-from,
+  .func-loading-inner-leave-to {
+    transform: none;
+  }
+
+  .loading-circle > div:first-child,
+  .loading-circle > div:last-child {
+    animation: none;
+  }
+}
+
+.func-loading-enter-active {
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.func-loading-leave-active {
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
+.func-loading-enter-from,
+.func-loading-leave-to {
+  opacity: 0;
+}
+
+.func-loading-enter-to,
+.func-loading-leave-from {
+  opacity: 1;
+}
+
 .func-loading-inner-enter-active {
-  transition: all 0.3s;
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
 }
 
 .func-loading-inner-leave-active {
-  transition: all 0.5s ease-in-out;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
 }
 
 .func-loading-inner-enter-from {
   opacity: 0;
-  transform: scale(1.5);
+  transform: translateY(8px) scale(0.96);
 }
 
 .func-loading-inner-enter-to,
 .func-loading-inner-leave-from {
   opacity: 1;
-  transform: scale(1);
-}
-
-.func-loading-outer-enter-to,
-.func-loading-outer-leave-from {
-  opacity: 1;
-}
-
-.func-loading-outer-enter-from,
-.func-loading-outer-leave-to {
-  opacity: 0;
+  transform: translateY(0) scale(1);
 }
 
 .func-loading-inner-leave-to {
   opacity: 0;
-  transform: scale(0);
+  transform: translateY(4px) scale(0.97);
 }
 
 .loading-overlay {
@@ -205,13 +234,13 @@ defineExpose({ displayBox });
 
 .loading-container {
   display: flex;
-  width: 800px;
+  width: min(800px, calc(100vw - 32px));
   min-height: 300px;
   box-sizing: border-box;
-  padding: 15px;
-  border-radius: 15px;
+  padding: 16px;
+  border-radius: 12px;
   background: #ffffff0d;
-  box-shadow: 0 0 10px #00000080;
+  box-shadow: 0 8px 24px #00000080;
 }
 
 .loading-box {
@@ -221,9 +250,9 @@ defineExpose({ displayBox });
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 12px;
   border: var(--tgc-yellow-3) 1px solid;
-  border-radius: 5px;
+  border-radius: 8px;
   color: var(--tgc-yellow-2);
 }
 
@@ -232,9 +261,10 @@ defineExpose({ displayBox });
   width: 100%;
   align-items: center;
   justify-content: center;
-  column-gap: 5px;
+  column-gap: 8px;
   font-family: var(--font-title);
   font-size: 1.75rem;
+  font-weight: normal;
   word-break: break-all;
 }
 

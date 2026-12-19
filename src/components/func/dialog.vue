@@ -24,23 +24,23 @@
           </div>
           <div class="dialog-btn-box">
             <button class="dialog-btn no-btn" type="button" @click="handleCancel">
-              <span>></span>
+              <span aria-hidden="true">></span>
               <span>{{ data.cancelLabel }}</span>
             </button>
             <button class="dialog-btn ok-btn" type="button" @click="handleConfirm">
-              <span>></span>
+              <span aria-hidden="true">></span>
               <span>{{ data.confirmLabel }}</span>
             </button>
           </div>
           <button
             v-if="!!data.otcancel"
-            aria-label="关闭"
+            aria-label="关闭弹窗"
             class="dialog-close-btn"
             title="关闭"
             type="button"
             @click="handleOuter"
           >
-            x
+            <v-icon aria-hidden="true" size="16">mdi-close</v-icon>
           </button>
         </div>
       </transition>
@@ -203,25 +203,51 @@ function handleOuter(): void {
 defineExpose({ displayInputBox, displayCheckBox });
 </script>
 <style lang="scss" scoped>
-.func-dialog-outer-enter-active,
-.func-dialog-outer-leave-active,
+@media (prefers-reduced-motion: reduce) {
+  .func-dialog-outer-enter-active,
+  .func-dialog-outer-leave-active,
+  .func-dialog-inner-enter-active,
+  .func-dialog-inner-leave-active,
+  .dialog-btn,
+  .dialog-close-btn {
+    transition: none;
+  }
+
+  .func-dialog-inner-enter-from,
+  .func-dialog-inner-leave-to {
+    transform: none;
+  }
+}
+
+.func-dialog-outer-enter-active {
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.func-dialog-outer-leave-active {
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
 .func-dialog-inner-enter-active {
-  transition: all 0.3s;
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
 }
 
 .func-dialog-inner-leave-active {
-  transition: all 0.5s ease-in-out;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
 }
 
 .func-dialog-inner-enter-from {
   opacity: 0;
-  transform: scale(1.5);
+  transform: translateY(8px) scale(0.96);
 }
 
 .func-dialog-inner-enter-to,
 .func-dialog-inner-leave-from {
   opacity: 1;
-  transform: scale(1);
+  transform: translateY(0) scale(1);
 }
 
 .func-dialog-outer-enter-to,
@@ -236,7 +262,7 @@ defineExpose({ displayInputBox, displayCheckBox });
 
 .func-dialog-inner-leave-to {
   opacity: 0;
-  transform: scale(0);
+  transform: translateY(4px) scale(0.97);
 }
 
 .dialog-overlay {
@@ -274,21 +300,23 @@ defineExpose({ displayInputBox, displayCheckBox });
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 8px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 12px;
   background: var(--dialog-bg);
-  box-shadow: 0 0 10px var(--common-shadow-t-2);
+  box-shadow: 0 8px 24px var(--common-shadow-t-4);
   color: var(--tgc-yellow-3);
+  gap: 8px;
 }
 
 .dialog-title {
   width: 100%;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--dialog-title);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--common-shadow-1);
   color: var(--dialog-title);
   font-family: var(--font-title);
-  font-size: 24px;
+  font-size: 20px;
+  font-weight: normal;
   text-align: center;
 }
 
@@ -343,16 +371,22 @@ defineExpose({ displayInputBox, displayCheckBox });
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 8px;
+  padding: 4px 12px;
   border: unset;
   border-radius: 4px;
   background: unset;
   column-gap: 8px;
   cursor: pointer;
   font-size: 14px;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   span:first-child {
     font-weight: bold;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -361,21 +395,31 @@ defineExpose({ displayInputBox, displayCheckBox });
   right: 50%;
   bottom: -40px;
   display: flex;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   align-items: center;
   justify-content: center;
-  padding: 0 0 3px 1px;
-  border: 1px solid var(--common-shadow-1);
+  padding: 0;
+  border: 1px solid var(--common-shadow-2);
   border-radius: 50%;
   background: var(--dialog-bg);
   color: var(--tgc-yellow-3);
   cursor: pointer;
-  font-family: var(--font-title);
-  font-size: 16px;
-  line-height: 24px;
   transform: translateX(50%);
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
   user-select: none;
+
+  &:hover {
+    background: var(--box-bg-4);
+    transform: translateX(50%) scale(1.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .no-btn {

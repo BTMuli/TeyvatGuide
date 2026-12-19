@@ -1,6 +1,6 @@
 /**
  * 全局样式文件
- * @since Beta v0.11.3
+ * @since Beta v0.14.4
  */
 
 @use "fonts/index";
@@ -12,6 +12,14 @@
   /* font */
   --font-text: "JetBrians mono", "Genshin-Light", sans-serif;
   --font-title: "JetBrians mono Bold", "Genshin", serif;
+
+  /* motion */
+  --motion-duration-fast: 140ms;
+  --motion-duration-normal: 220ms;
+  --motion-duration-slow: 320ms;
+  --motion-ease-standard: cubic-bezier(0.33, 0, 0.67, 1);
+  --motion-ease-decelerate: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --motion-ease-accelerate: cubic-bezier(0.7, 0, 1, 0.5);
 
   /* color white */
   --tgc-white-1: #ffffffff; /* normal white */
@@ -55,6 +63,33 @@
   --tgi-loading: 100;
   --tgi-hyperlink: 100;
   --tgi-snackbar: 9999;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-fast: 0.01ms;
+    --motion-duration-normal: 0.01ms;
+    --motion-duration-slow: 0.01ms;
+  }
+
+  .v-window__container,
+  .v-window-x-transition-enter-active,
+  .v-window-x-transition-leave-active,
+  .v-window-x-reverse-transition-enter-active,
+  .v-window-x-reverse-transition-leave-active,
+  .v-window-y-transition-enter-active,
+  .v-window-y-transition-leave-active,
+  .v-window-y-reverse-transition-enter-active,
+  .v-window-y-reverse-transition-leave-active,
+  .v-tabs-window-transition-enter-active,
+  .v-tabs-window-transition-leave-active {
+    transition-duration: 0.01ms !important;
+  }
+
+  .twg-detail-enter-active,
+  .twg-detail-leave-active {
+    transition: none;
+  }
 }
 
 /**
@@ -158,4 +193,22 @@ html {
 .tg-text-button:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+.twg-detail-enter-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-decelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-decelerate);
+}
+
+.twg-detail-leave-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
+.twg-detail-enter-from,
+.twg-detail-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
 }

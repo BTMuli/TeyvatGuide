@@ -202,6 +202,10 @@ onUnmounted(() => {
   box-shadow: 0 0 4px var(--common-shadow-2);
   color: var(--toc-item-text);
   cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover,
   &:focus-visible {
@@ -215,8 +219,14 @@ onUnmounted(() => {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--box-text-4);
+    outline: 2px solid var(--common-focus-ring);
     outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tur-toc-item {
+    transition: none;
   }
 }
 </style>

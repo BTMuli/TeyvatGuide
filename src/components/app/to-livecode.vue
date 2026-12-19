@@ -1,6 +1,6 @@
 <!-- 兑换码浮窗组件 -->
 <template>
-  <TOverlay v-model="visible" class="tolc-overlay">
+  <TOverlay v-model="visible" class="tolc-overlay" motion="fluent">
     <div ref="TolcRef" class="tolc-box">
       <TRedeemCode :gid :liveCodes="data.map((item) => item.code)">
         <template #title>

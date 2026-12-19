@@ -18,6 +18,7 @@
   background: var(--box-bg-1);
   color: var(--box-text-1);
   font-family: var(--font-title);
+  font-weight: normal;
   gap: 4px;
 }
 

@@ -72,15 +72,22 @@ onUnmounted(() => {
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-snackbar-enter-active,
+.func-snackbar-enter-active {
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
 .func-snackbar-leave-active {
-  transition: all 0.3s;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
 }
 
 .func-snackbar-enter-from,
 .func-snackbar-leave-to {
   opacity: 0;
-  transform: translateY(20px);
+  transform: translateY(16px);
 }
 
 .func-snackbar-enter-to,
@@ -110,17 +117,30 @@ defineExpose({ displayBox });
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  padding: 10px 20px;
-  border-radius: 5px;
+  padding: 8px 16px;
+  border-radius: 8px;
   background-color: v-bind(bgColor); /* stylelint-disable-line value-keyword-case */
-  box-shadow: 0 0 10px #00000033;
+  box-shadow: 0 4px 16px #0000003d;
   pointer-events: auto;
   word-break: break-all;
 }
 
 .func-snackbar-text {
   color: #ffffffff;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .func-snackbar-enter-active,
+  .func-snackbar-leave-active {
+    transition: none;
+  }
+
+  .func-snackbar-enter-from,
+  .func-snackbar-leave-to {
+    transform: none;
+  }
 }
 </style>

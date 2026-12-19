@@ -1,9 +1,16 @@
 <!-- 回顶组件 -->
 <template>
   <transition name="fade">
-    <div v-show="canTop" class="back-top" @click="handleScrollTop">
-      <img alt="back-icon" src="@/assets/icons/back-top.svg" />
-    </div>
+    <button
+      v-show="canTop"
+      aria-label="返回顶部"
+      class="back-top"
+      title="返回顶部"
+      type="button"
+      @click="handleScrollTop"
+    >
+      <img alt="" aria-hidden="true" src="@/assets/icons/back-top.svg" />
+    </button>
   </transition>
 </template>
 <script lang="ts" setup>
@@ -23,57 +30,83 @@ function handleScroll(): void {
 }
 
 function handleScrollTop(): void {
-  let timer = 0;
-  cancelAnimationFrame(timer);
-  timer = requestAnimationFrame(function fn() {
-    if (scrollTop.value > 0) {
-      scrollTop.value -= 100;
-      document.body.scrollTop = document.documentElement.scrollTop = scrollTop.value;
-      timer = requestAnimationFrame(fn);
-    } else {
-      cancelAnimationFrame(timer);
-      canTop.value = false;
-    }
-  });
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    scrollTop.value = 0;
+    canTop.value = false;
+    return;
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-onMounted(() => window.addEventListener("scroll", handleScroll));
+onMounted(() => window.addEventListener("scroll", handleScroll, { passive: true }));
 onUnmounted(() => window.removeEventListener("scroll", handleScroll));
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .back-top,
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: none;
+  }
+
+  .fade-enter-from,
+  .fade-leave-to {
+    transform: none;
+  }
+}
+
 .back-top {
   position: fixed;
   z-index: var(--tgi-top);
-  right: 10px;
-  bottom: 10px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
   width: 40px;
   height: 40px;
+  padding: 0;
+  border: 1px solid var(--common-shadow-1);
   border-radius: 50%;
-  transition: all 0.3s ease-in-out;
-}
-
-.back-top:hover {
-  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 2px 8px var(--common-shadow-2);
   cursor: pointer;
-  transform: scale(1.2);
-  transition: all 0.3s ease-in-out;
-}
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
-.back-top img {
-  width: 100%;
-  height: 100%;
-  transition: all 0.3s ease-in-out;
+  &:hover {
+    box-shadow: 0 4px 12px var(--common-shadow-4);
+    transform: scale(1.1);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+  }
 }
 
 /* 动画 */
 
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.5s;
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-standard),
+    transform var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
-.fade-enter,
+.fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+  transform: translateY(8px) scale(0.92);
 }
 </style>
