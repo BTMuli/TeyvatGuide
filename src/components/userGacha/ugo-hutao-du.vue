@@ -2,11 +2,11 @@
 <template>
   <TopOverlay
     v-model="visible"
+    :showShare="false"
     :titleId
     class="hutao-du"
-    :showShare="false"
-    panelWidth="420px"
     closeAriaLabel="关闭胡桃云祈愿记录选择"
+    panelWidth="420px"
   >
     <template #icon>
       <img alt="" class="hutao-icon" src="/platforms/other/hutao.webp" />
@@ -22,8 +22,8 @@
       <label v-for="item in uidList" :key="item.uid" class="hutao-uid">
         <input
           v-model="selectedUid"
-          type="checkbox"
           :value="item.uid"
+          type="checkbox"
           @change="handleUidChange(item.uid)"
         />
         <span>UID {{ maskUidTail(item.uid) }}</span>
@@ -130,6 +130,12 @@ function handleUidChange(uid: string): void {
 </script>
 
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .hutao-uid {
+    transition: none;
+  }
+}
+
 .hutao-du {
   :deep(.tolp-icon) {
     width: auto;
@@ -166,6 +172,7 @@ function handleUidChange(uid: string): void {
 .hutao-uid {
   display: flex;
   width: 100%;
+  box-sizing: border-box;
   align-items: center;
   padding: 12px;
   border: 1px solid var(--common-shadow-2);
@@ -173,6 +180,13 @@ function handleUidChange(uid: string): void {
   background: var(--box-bg-1);
   cursor: pointer;
   gap: 12px;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:hover {
+    background: var(--box-bg-2);
+  }
 
   &:has(input:checked) {
     border-color: var(--tgc-od-blue);
@@ -187,5 +201,9 @@ function handleUidChange(uid: string): void {
   span:last-child {
     margin-left: auto;
   }
+}
+
+.danger-btn {
+  color: var(--tgc-od-red);
 }
 </style>

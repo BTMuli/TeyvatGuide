@@ -482,7 +482,7 @@ async function shareSummary(): Promise<void> {
 .ucpts-details,
 .ucpts-meta,
 .ucpts-section-label {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
 }
@@ -529,7 +529,7 @@ async function shareSummary(): Promise<void> {
   }
 
   > span {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 16px;
     font-weight: 600;
     line-height: 22px;
@@ -551,7 +551,7 @@ async function shareSummary(): Promise<void> {
     gap: 4px;
 
     > span {
-      color: var(--common-text-sub);
+      color: var(--box-text-4);
       font-size: 12px;
     }
 
@@ -584,7 +584,7 @@ async function shareSummary(): Promise<void> {
 }
 
 .ucpts-talent-label {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 11px;
 }
 
@@ -620,7 +620,7 @@ async function shareSummary(): Promise<void> {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   gap: 8px;
 }
 

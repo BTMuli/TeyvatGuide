@@ -95,6 +95,7 @@ const props = defineProps<TucOvcItemProps>();
   color: #a67754ff;
   font-family: var(--font-title);
   font-size: 14px;
+  font-weight: normal;
   white-space: nowrap;
 }
 </style>

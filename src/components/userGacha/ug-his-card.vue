@@ -2,16 +2,21 @@
 <template>
   <div class="ug-his-cc">
     <!-- 卡池封面 -->
-    <div class="ug-hisc-banner">
-      <TMiImg :ori="true" :src="props.pool.banner" alt="banner" @click="createPost(pool.postId)" />
-    </div>
+    <button
+      :aria-label="`查看 ${props.pool.name} 活动详情`"
+      class="ug-hisc-banner"
+      type="button"
+      @click="createPost(pool.postId)"
+    >
+      <TMiImg :ori="true" :src="props.pool.banner" alt="banner" />
+    </button>
     <!-- 卡池信息 -->
     <div class="ug-hisc-info">
-      <div class="ug-hisci-title" title="查看卡池详情" @click="openPoolOverlay()">
+      <button class="ug-hisci-title" title="查看卡池详情" type="button" @click="openPoolOverlay()">
         <span>{{ props.pool.name }}</span>
         <span class="ug-hisci-tag">{{ props.pool.order === 1 ? "上半" : "下半" }}</span>
         <span class="ug-hisci-tag">{{ getType(props.pool.type) }}</span>
-      </div>
+      </button>
       <div :title="getTimeStr(props.pool)" class="ug-hisci-time">{{ getTimeStr(props.pool) }}</div>
       <div class="ug-hisci-sub">Up 五星</div>
       <div class="ug-hisci-up">
@@ -340,6 +345,17 @@ function getBox2(item: UgcHisCardBox): TItemBoxData {
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
 
+@media (prefers-reduced-motion: reduce) {
+  .ug-hisc-banner {
+    transition: none;
+
+    &:hover,
+    &:focus-visible {
+      transform: none;
+    }
+  }
+}
+
 .ug-his-cc {
   position: relative;
   display: flex;
@@ -363,10 +379,12 @@ function getBox2(item: UgcHisCardBox): TItemBoxData {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: none;
   border-radius: 4px;
   background: var(--box-bg-2);
   cursor: pointer;
-  transition: 0.5s ease-in-out;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 
   img {
     width: 100%;
@@ -374,9 +392,14 @@ function getBox2(item: UgcHisCardBox): TItemBoxData {
     border-radius: 4px;
   }
 
-  &:hover {
-    scale: 0.95;
-    transition: 0.5s ease-in-out;
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+
+  &:hover,
+  &:focus-visible {
+    transform: scale(0.98);
   }
 }
 
@@ -402,19 +425,30 @@ function getBox2(item: UgcHisCardBox): TItemBoxData {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   gap: 4px;
 }
 
 .ug-hisci-title {
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   cursor: pointer;
+  text-align: left;
 
   &:hover {
     color: var(--tgc-yellow-2);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .ug-hisci-tag {
-  @include github-styles.github-tag-dark-gen(#e06c63);
+  @include github-styles.github-tag-dark-gen(#e06c63ff);
 
   display: flex;
   height: fit-content;
@@ -441,6 +475,7 @@ function getBox2(item: UgcHisCardBox): TItemBoxData {
 .ug-hisci-sub {
   font-family: var(--font-title);
   font-size: 16px;
+  font-weight: normal;
 }
 
 .ug-hisci-up {

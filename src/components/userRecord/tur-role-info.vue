@@ -40,12 +40,12 @@ defineProps<TurRoleInfoProps>();
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  padding: 4px 12px 4px 4px;
-  border-radius: 24px;
+  padding: 4px 12px 4px 6px;
+  border-radius: 8px;
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   background: var(--common-shadow-1);
-  column-gap: 4px;
+  column-gap: 8px;
 }
 
 .dark .tur-ri-box {

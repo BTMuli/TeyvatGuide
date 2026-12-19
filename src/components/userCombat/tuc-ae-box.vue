@@ -100,6 +100,7 @@ function getAvatarBox(item: TGApp.Game.Combat.Avatar): TItemBoxData {
 .tuc-ae-title {
   color: var(--box-text-2);
   font-family: var(--font-title);
+  font-weight: normal;
   white-space: nowrap;
 }
 
@@ -188,6 +189,7 @@ function getAvatarBox(item: TGApp.Game.Combat.Avatar): TItemBoxData {
 
     &:first-child {
       font-family: var(--font-title);
+      font-weight: normal;
     }
   }
 }

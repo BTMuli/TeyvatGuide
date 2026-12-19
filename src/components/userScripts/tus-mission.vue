@@ -2,11 +2,12 @@
 <template>
   <div ref="tusmRef" class="tusm-box">
     <div class="tusm-top">
-      <div class="tusm-title" @click="genShare()">
+      <div class="tusm-title" title="点击生成分享" @click="genShare()">
         <span>米游币任务({{ todayPoints }}/{{ totalPoints }})</span>
         <button
           aria-label="相关记录"
           class="tg-icon-button"
+          data-html2canvas-ignore
           title="相关记录"
           type="button"
           @click.stop="openRecord()"
@@ -16,6 +17,7 @@
         <button
           aria-label="相关公告"
           class="tg-icon-button"
+          data-html2canvas-ignore
           title="相关公告"
           type="button"
           @click.stop="toInfoPost()"
@@ -337,9 +339,13 @@ function openRecord(): void {
 }
 
 .tusm-title {
+  display: inline-flex;
+  align-items: center;
+  column-gap: 4px;
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
 }
 
 .tusm-total {

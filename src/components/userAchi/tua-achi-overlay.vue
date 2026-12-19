@@ -1,5 +1,5 @@
 <template>
-  <TOverlay v-model="visible" blur-val="5px" leftOffset="auto" topOffset="112px">
+  <TOverlay v-model="visible" blur-val="5px" leftOffset="auto" motion="fluent" topOffset="112px">
     <div v-if="props.data" class="tua-ao-container">
       <slot name="left"></slot>
       <div :class="{ 'has-stage-chain': achievementStageChain.length > 1 }" class="tua-ao-box">
@@ -498,6 +498,7 @@ function getTaskTypeLabel(taskType: string): string {
   color: var(--tgc-od-orange);
   font-family: var(--font-title);
   font-size: 10px;
+  font-weight: normal;
   line-height: 14px;
   white-space: nowrap;
 }

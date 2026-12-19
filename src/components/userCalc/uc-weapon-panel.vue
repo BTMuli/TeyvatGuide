@@ -379,6 +379,13 @@ watch(showSelector, (visible) => {
 </script>
 
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .ucw-slider-field,
+  .ucw-ascension-state {
+    transition: none;
+  }
+}
+
 .ucw-panel {
   display: flex;
   height: 100%;
@@ -401,6 +408,7 @@ watch(showSelector, (visible) => {
   padding: 8px 12px;
   font-family: var(--font-title);
   font-size: 16px;
+  font-weight: normal;
   gap: 8px;
 }
 
@@ -423,7 +431,7 @@ watch(showSelector, (visible) => {
 .ucw-source-control {
   display: flex;
   align-items: center;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-family: var(--font-text);
   font-size: 14px;
   white-space: nowrap;
@@ -500,6 +508,7 @@ watch(showSelector, (visible) => {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 14px;
+  font-weight: normal;
 }
 
 .ucw-picker-actions {
@@ -543,7 +552,7 @@ watch(showSelector, (visible) => {
 
 .ucw-picker-empty {
   padding: 24px 8px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   text-align: center;
 }
@@ -579,7 +588,7 @@ watch(showSelector, (visible) => {
     flex-direction: column;
     justify-content: center;
     padding: 8px;
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
     opacity: 0.5;
   }
@@ -597,7 +606,7 @@ watch(showSelector, (visible) => {
 .ucw-name {
   overflow: hidden;
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -610,7 +619,7 @@ watch(showSelector, (visible) => {
   gap: 4px 8px;
 
   &.secondary {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
   }
 }
 
@@ -619,7 +628,7 @@ watch(showSelector, (visible) => {
   max-width: 100%;
   align-self: flex-end;
   margin-top: auto;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -638,7 +647,7 @@ watch(showSelector, (visible) => {
   padding: 0 8px;
   border: 1px solid var(--common-shadow-1);
   border-radius: 4px;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 
   &.is-unavailable {
     opacity: 0.38;
@@ -656,7 +665,7 @@ watch(showSelector, (visible) => {
   flex-direction: column;
   padding: 0 4px;
   border-left: 4px solid var(--tgc-od-blue);
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 
   :deep(.v-selection-control) {
     min-height: 28px;
@@ -683,7 +692,7 @@ watch(showSelector, (visible) => {
 
 .ucw-ascension-hint {
   padding-left: 4px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 10px;
 }
 
@@ -712,6 +721,7 @@ watch(showSelector, (visible) => {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 14px;
+  font-weight: normal;
   gap: 8px;
 
   > span {
@@ -719,7 +729,7 @@ watch(showSelector, (visible) => {
   }
 
   > span:last-child {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-family: var(--font-text);
     font-size: 11px;
   }
@@ -760,7 +770,7 @@ watch(showSelector, (visible) => {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 11px;
 
   > div {
@@ -768,6 +778,7 @@ watch(showSelector, (visible) => {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 13px;
+    font-weight: normal;
     gap: 4px;
   }
 
@@ -778,7 +789,7 @@ watch(showSelector, (visible) => {
 
 .ucw-description {
   margin: auto 0 0;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 11px;
   line-height: 1.5;
 }

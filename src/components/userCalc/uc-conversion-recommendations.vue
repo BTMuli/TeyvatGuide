@@ -247,7 +247,7 @@ function getCostShortage(cost: ConversionCost): number {
 }
 
 .ucr-option-count {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 16px;
@@ -259,7 +259,7 @@ function getCostShortage(cost: ConversionCost): number {
 
 .ucr-note {
   margin: 0;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
 }
@@ -308,7 +308,7 @@ function getCostShortage(cost: ConversionCost): number {
 }
 
 .ucr-entry-name {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
 }

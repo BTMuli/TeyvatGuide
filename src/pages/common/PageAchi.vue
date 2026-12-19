@@ -63,7 +63,7 @@
         <v-btn class="top-btn" prepend-icon="mdi-import" variant="elevated" @click="importJson()">
           导入
         </v-btn>
-        <v-btn class="top-btn" prepend-icon="mdi-export" variantelevated @click="exportJson()">
+        <v-btn class="top-btn" prepend-icon="mdi-export" variant="elevated" @click="exportJson()">
           导出
         </v-btn>
         <v-btn class="top-btn" prepend-icon="mdi-plus" variant="elevated" @click="createUid()">
@@ -77,13 +77,13 @@
         >
           删除存档
         </v-btn>
-        <div class="top-switch" @click="switchHideFin">
+        <button :aria-pressed="hideFin" class="top-switch" type="button" @click="switchHideFin">
           <v-icon v-if="hideFin" color="var(--tgc-od-green)">
             mdi-checkbox-marked-circle-outline
           </v-icon>
-          <v-icon v-else color="var(--tgc-od-white)">mdi-circle</v-icon>
+          <v-icon v-else color="var(--box-text-4)">mdi-circle</v-icon>
           <span>隐藏已完成</span>
-        </div>
+        </button>
       </div>
       <div class="top-extension-actions">
         <TuaRecentMenu :items="recentAchievements" @select="handleRecentSelect" />
@@ -569,6 +569,7 @@ async function toYae(): Promise<void> {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -610,6 +611,7 @@ async function toYae(): Promise<void> {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .top-switch {
@@ -617,9 +619,21 @@ async function toYae(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  column-gap: 4px;
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .top-link {

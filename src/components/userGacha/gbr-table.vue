@@ -1,7 +1,7 @@
 <!-- 颂愿数据表格 -->
 <template>
   <v-data-table :headers :items="props.modelValue" class="gbr-t-box" fixed-footer fixed-header>
-    <template v-slot:item="{ item }">
+    <template #item="{ item }">
       <tr class="gbr-t-tr">
         <td>{{ item.time }}</td>
         <td>{{ getPool(item.opGachaType) }}</td>
@@ -58,11 +58,12 @@ function getIcon(id: string): string {
   return `/WIKI/gachaB/${find.icon}.webp`;
 }
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
 .gbr-t-box {
   height: calc(100vh - 200px);
-  padding-right: 5px;
-  border-radius: 5px;
+  padding-right: 4px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
   overflow-y: auto;
 }
 

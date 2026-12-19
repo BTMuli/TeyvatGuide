@@ -272,6 +272,10 @@ const displayMaterials = computed<Array<TGApp.App.UserCalc.ResultMaterial>>(() =
 
 <style lang="scss" scoped>
 .ucptc-card {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
   overflow: hidden;
   height: calc(100% - 2px);
@@ -280,10 +284,10 @@ const displayMaterials = computed<Array<TGApp.App.UserCalc.ResultMaterial>>(() =
   border-color: var(--common-shadow-1);
   background: var(--box-bg-1);
   transition:
-    border-color 160ms ease,
-    background 160ms ease,
-    box-shadow 160ms ease,
-    opacity 160ms ease;
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard),
+    opacity var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.today {
     border-color: var(--tgc-od-orange);
@@ -343,9 +347,9 @@ const displayMaterials = computed<Array<TGApp.App.UserCalc.ResultMaterial>>(() =
   align-items: center;
   padding: 2px 8px;
   border: 1px solid var(--common-shadow-1);
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--common-shadow-t-1);
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 10px;
   gap: 2px;
   line-height: 16px;
@@ -355,6 +359,7 @@ const displayMaterials = computed<Array<TGApp.App.UserCalc.ResultMaterial>>(() =
     color: var(--tgc-od-orange);
     font-family: var(--font-title);
     font-variant-numeric: tabular-nums;
+    font-weight: normal;
   }
 }
 
@@ -385,7 +390,7 @@ const displayMaterials = computed<Array<TGApp.App.UserCalc.ResultMaterial>>(() =
 
 .ucptc-talents,
 .ucptc-progress-row span {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
 }
@@ -398,7 +403,7 @@ const displayMaterials = computed<Array<TGApp.App.UserCalc.ResultMaterial>>(() =
 }
 
 .ucptc-talent {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

@@ -55,6 +55,7 @@ const props = defineProps<TucOverviewProps>();
   .title {
     font-family: var(--font-title);
     font-size: 18px;
+    font-weight: normal;
     white-space: nowrap;
   }
 

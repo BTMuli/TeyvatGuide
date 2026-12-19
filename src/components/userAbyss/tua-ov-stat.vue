@@ -6,9 +6,9 @@
     :titleId
     class="tua-ovs"
     contentMaxHeight="none"
+    leftOffset="auto"
     panelHeight="min(760px, calc(100dvh - 144px))"
     panelWidth="min(1280px, calc(100vw - clamp(24px, 8vw, 112px)))"
-    leftOffset="auto"
     topOffset="112px"
   >
     <template #header>

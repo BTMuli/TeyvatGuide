@@ -23,7 +23,9 @@
         @click="switchW(item)"
       />
     </template>
-    <TwcWeapon :item="curItem" @error="toOuter(curItem)" />
+    <Transition mode="out-in" name="twg-detail">
+      <TwcWeapon :key="curItem.id" :item="curItem" @error="toOuter(curItem)" />
+    </Transition>
   </TwgCatalog>
   <TwoSelectW v-model="showSelect" v-model:reset="resetSelect" @select-w="handleSelectW" />
 </template>

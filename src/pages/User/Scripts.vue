@@ -232,6 +232,7 @@ async function tryExecAllAccounts(): Promise<void> {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -262,6 +263,7 @@ async function tryExecAllAccounts(): Promise<void> {
   :first-child {
     font-family: var(--font-title);
     font-size: 12px;
+    font-weight: normal;
   }
 
   :last-child {
@@ -302,6 +304,7 @@ async function tryExecAllAccounts(): Promise<void> {
   :first-child {
     font-family: var(--font-title);
     font-size: 12px;
+    font-weight: normal;
   }
 
   :last-child {
@@ -323,6 +326,7 @@ async function tryExecAllAccounts(): Promise<void> {
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 }
 
 .us-page-container {

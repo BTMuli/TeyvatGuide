@@ -91,7 +91,7 @@
         show-current-page
         show-first-last-page
       >
-        <template v-slot:[`item.name`]="{ item }">
+        <template #[`item.name`]="{ item }">
           <div class="gro-t-item">
             <div class="gro-t-icon">
               <img :src="getStarBg(item.rank)" alt="" class="bg" />
@@ -103,21 +103,21 @@
             </div>
           </div>
         </template>
-        <template v-slot:[`item.gachaType`]="{ item }">
+        <template #[`item.gachaType`]="{ item }">
           <span class="gro-t-pool">{{ getPoolLabel(item.gachaType) }}</span>
         </template>
-        <template v-slot:[`item.poolName`]="{ item }">
+        <template #[`item.poolName`]="{ item }">
           <span class="gro-t-pool-name" :title="item.poolName || undefined">
             {{ item.poolName || "—" }}
           </span>
         </template>
-        <template v-slot:[`item.version`]="{ item }">
+        <template #[`item.version`]="{ item }">
           <span class="gro-t-version">{{ item.version || "—" }}</span>
         </template>
-        <template v-slot:[`item.time`]="{ item }">
+        <template #[`item.time`]="{ item }">
           <span class="gro-t-time">{{ item.time }}</span>
         </template>
-        <template v-slot:[`item.rank`]="{ item }">
+        <template #[`item.rank`]="{ item }">
           <span :class="`rank-${item.rank}`" class="gro-t-rank">{{ item.rank }}★</span>
         </template>
         <template #no-data>

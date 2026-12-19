@@ -21,11 +21,11 @@
             <span>{{ maskUidTail(item) }}</span>
           </template>
         </v-select>
-        <v-btn class="uc-btn" rounded variant="elevated" @click="toAbyss()">
+        <v-btn class="uc-btn" variant="elevated" @click="toAbyss()">
           <img alt="abyss" src="/UI/nav/userAbyss.webp" />
           <span>深境螺旋</span>
         </v-btn>
-        <v-btn class="uc-btn" rounded variant="elevated" @click="toChallenge()">
+        <v-btn class="uc-btn" variant="elevated" @click="toChallenge()">
           <img alt="challenge" src="/UI/nav/userChallenge.webp" />
           <span>幽境危战</span>
         </v-btn>
@@ -138,7 +138,7 @@
         </span>
       </v-tab>
     </v-tabs>
-    <v-window v-model="userTab" class="uc-window">
+    <v-window v-model="userTab" class="uc-window" direction="vertical">
       <v-window-item
         v-for="item in localCombat"
         :key="item.id"
@@ -584,6 +584,7 @@ async function uploadCombat(): Promise<void> {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -619,6 +620,10 @@ async function uploadCombat(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   color: var(--tgc-od-red);
   column-gap: 4px;
 
@@ -771,6 +776,7 @@ async function uploadCombat(): Promise<void> {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 1.5rem;
+  font-weight: normal;
   row-gap: 12px;
 }
 

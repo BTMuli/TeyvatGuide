@@ -717,6 +717,7 @@ async function applyRouteTarget(): Promise<void> {
   padding-left: 12px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   gap: 8px;
 }
 
@@ -818,7 +819,7 @@ async function applyRouteTarget(): Promise<void> {
 .cultivation-plan-statuses {
   display: flex;
   align-items: center;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   gap: 8px;
 
@@ -877,7 +878,7 @@ async function applyRouteTarget(): Promise<void> {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   gap: 12px;
 }
 

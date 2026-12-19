@@ -937,7 +937,7 @@ async function openPlan(): Promise<void> {
   }
 
   span {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
     line-height: 16px;
   }
@@ -984,7 +984,7 @@ async function openPlan(): Promise<void> {
 }
 
 .pwcc-talent-level {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
 }
 

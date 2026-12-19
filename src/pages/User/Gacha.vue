@@ -462,6 +462,7 @@ async function toBeyond(): Promise<void> {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -491,6 +492,10 @@ async function toBeyond(): Promise<void> {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   color: var(--tgc-od-red);
   column-gap: 4px;
 
@@ -519,7 +524,7 @@ async function toBeyond(): Promise<void> {
 
 .gacha-top-cal {
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--box-bg-1);
   box-shadow: 0 8px 24px var(--common-shadow-4);
 }
@@ -649,6 +654,7 @@ async function toBeyond(): Promise<void> {
   flex: none;
   color: var(--box-text-4);
   font-family: var(--font-title);
+  font-weight: normal;
 
   img {
     width: 16px;

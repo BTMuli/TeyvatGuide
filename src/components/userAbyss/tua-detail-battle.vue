@@ -144,6 +144,7 @@ function getAvatarBox(avatar: TGApp.Sqlite.Abyss.CharacterInfo): TItemBoxData {
 
     &:first-child {
       font-family: var(--font-title);
+      font-weight: normal;
     }
   }
 }

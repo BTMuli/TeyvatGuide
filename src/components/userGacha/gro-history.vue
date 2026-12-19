@@ -6,7 +6,7 @@
         {{ item.tab }}
       </v-tab>
     </v-tabs>
-    <v-window v-model="historyTab" class="gro-window">
+    <v-window v-model="historyTab" class="gro-window" direction="vertical">
       <v-window-item
         v-for="(item, index) in visibleTabList"
         :key="index"

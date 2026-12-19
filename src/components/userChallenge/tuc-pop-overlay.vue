@@ -266,6 +266,14 @@ async function refreshPopList(hint: boolean = true): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .tucpo-pop-move,
+  .tucpo-pop-enter-active,
+  .tucpo-pop-leave-active {
+    transition: none;
+  }
+}
+
 .tucpo-icon {
   position: relative;
   display: flex;
@@ -376,7 +384,7 @@ async function refreshPopList(hint: boolean = true): Promise<void> {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 14px;
   gap: 12px;
   line-height: 20px;
@@ -404,12 +412,12 @@ async function refreshPopList(hint: boolean = true): Promise<void> {
 }
 
 .tucpo-pop-move {
-  transition: transform 0.4s ease;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .tucpo-pop-enter-active,
 .tucpo-pop-leave-active {
-  transition: opacity 0.4s ease;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .tucpo-pop-enter-from,

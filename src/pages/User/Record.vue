@@ -348,6 +348,7 @@ async function deleteRecord(): Promise<void> {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -403,6 +404,7 @@ async function deleteRecord(): Promise<void> {
   align-items: center;
   justify-content: center;
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .danger-btn {

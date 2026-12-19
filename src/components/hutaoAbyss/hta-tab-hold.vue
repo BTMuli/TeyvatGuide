@@ -11,7 +11,7 @@
     items-per-page-text="每页"
     page-text="{0}–{1} / {2}"
   >
-    <template v-slot:item="{ item }">
+    <template #item="{ item }">
       <tr class="hta-th-tr">
         <td class="hta-th-icon">
           <TItemBox :model-value="getBoxData(item.AvatarId)" />

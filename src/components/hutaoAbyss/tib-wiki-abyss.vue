@@ -95,7 +95,7 @@ function getDiffStr(): string {
   return `↑${diff}%`;
 }
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
 .twa-container {
   --twa-blue: var(--tgc-od-blue);
   --twa-up: var(--tgc-od-green);
@@ -108,7 +108,7 @@ function getDiffStr(): string {
   align-items: center;
   justify-content: flex-start;
   border: 1px solid var(--common-shadow-2);
-  border-radius: 5px;
+  border-radius: 4px;
   border-right: 0;
   background: var(--box-bg-1);
   column-gap: 8px;

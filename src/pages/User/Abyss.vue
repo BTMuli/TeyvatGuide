@@ -21,11 +21,11 @@
             <span>{{ maskUidTail(item) }}</span>
           </template>
         </v-select>
-        <v-btn :rounded="true" class="ua-btn" variant="elevated" @click="toCombat()">
+        <v-btn class="ua-btn" variant="elevated" @click="toCombat()">
           <img alt="combat" src="/UI/nav/userCombat.webp" />
           <span>真境剧诗</span>
         </v-btn>
-        <v-btn :rounded="true" class="ua-btn" variant="elevated" @click="toChallenge()">
+        <v-btn class="ua-btn" variant="elevated" @click="toChallenge()">
           <img alt="challenge" src="/UI/nav/userChallenge.webp" />
           <span>幽境危战</span>
         </v-btn>
@@ -57,7 +57,7 @@
     </template>
     <template #extension>
       <div class="uat-extension">
-        <v-btn :rounded="true" class="ua-btn" variant="elevated" @click="showStat = true">
+        <v-btn class="ua-btn" variant="elevated" @click="showStat = true">
           <img alt="wiki" src="/platforms/other/hutao.webp" />
           <span>统计数据</span>
         </v-btn>
@@ -108,7 +108,7 @@
         </span>
       </v-tab>
     </v-tabs>
-    <v-window v-model="userTab" class="ua-window">
+    <v-window v-model="userTab" class="ua-window" direction="vertical">
       <v-window-item
         v-for="item in localAbyss"
         :key="item.id"
@@ -658,6 +658,7 @@ async function refreshAvatars(
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -707,6 +708,10 @@ async function refreshAvatars(
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   color: var(--tgc-od-red);
   column-gap: 4px;
 
@@ -866,6 +871,7 @@ async function refreshAvatars(
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 1.5rem;
+  font-weight: normal;
   row-gap: 12px;
 }
 

@@ -457,6 +457,7 @@ async function toWiki(): Promise<void> {
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   line-height: 26px;
 
   img {

@@ -428,6 +428,7 @@ async function toBirth(date: string): Promise<void> {
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 
   img {
     width: 20px;

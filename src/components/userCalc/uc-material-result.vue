@@ -291,7 +291,7 @@ function switchMaterial(isNext: boolean): void {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   gap: 8px;
 }
 

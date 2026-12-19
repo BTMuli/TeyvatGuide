@@ -469,7 +469,7 @@ async function shareSummary(): Promise<void> {
 
 .ucps-overview-label,
 .ucps-section-hint {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
 }
@@ -504,7 +504,7 @@ async function shareSummary(): Promise<void> {
   }
 
   > span {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
     white-space: nowrap;
   }
@@ -528,7 +528,7 @@ async function shareSummary(): Promise<void> {
   gap: 8px;
 
   span {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
   }
 
@@ -600,7 +600,7 @@ async function shareSummary(): Promise<void> {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   gap: 8px;
 }
 
@@ -609,7 +609,7 @@ async function shareSummary(): Promise<void> {
 }
 
 .ucps-conversion-entry-fallback {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
 }
