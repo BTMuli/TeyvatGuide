@@ -11,6 +11,31 @@
 namespace {
 using Microsoft::WRL::ComPtr;
 
+// 仅允许修改属于当前应用、启动目标和图标均为当前 EXE 的旧版默认入口。
+// @since Beta v0.14.4
+HRESULT CheckDefaultShortcut(const ComPtr<IShellLinkW>& link, const wchar_t* appId,
+                             const wchar_t* executable) {
+  ComPtr<IPropertyStore> properties;
+  HRESULT hr = link.As(&properties);
+  if (FAILED(hr)) return hr;
+  PROPVARIANT id{};
+  if (FAILED(hr = properties->GetValue(PKEY_AppUserModel_ID, &id))) return hr;
+  const bool matches = id.vt == VT_LPWSTR && id.pwszVal && wcscmp(id.pwszVal, appId) == 0;
+  PropVariantClear(&id);
+  if (!matches) return S_FALSE;
+
+  wchar_t target[MAX_PATH]{};
+  hr = link->GetPath(target, MAX_PATH, nullptr, SLGP_RAWPATH);
+  if (hr != S_OK) return hr;
+  if (_wcsicmp(target, executable) != 0) return S_FALSE;
+
+  wchar_t icon[MAX_PATH]{};
+  int index = 0;
+  hr = link->GetIconLocation(icon, MAX_PATH, &index);
+  if (hr != S_OK) return hr;
+  return index == 0 && _wcsicmp(icon, executable) == 0 ? S_OK : S_FALSE;
+}
+
 // 只处理绑定当前应用、目标和图标均为本程序的默认入口。缺失或自定义时不写入。
 // @since Beta v0.14.4
 HRESULT RepairShortcut(const wchar_t* path, const wchar_t* appId, const wchar_t* executable) {
@@ -28,23 +53,8 @@ HRESULT RepairShortcut(const wchar_t* path, const wchar_t* appId, const wchar_t*
   if (FAILED(hr = link.As(&file))) return hr;
   if (FAILED(hr = file->Load(path, STGM_READ))) return hr;
 
-  ComPtr<IPropertyStore> properties;
-  if (FAILED(hr = link.As(&properties))) return hr;
-  PROPVARIANT id{};
-  if (FAILED(hr = properties->GetValue(PKEY_AppUserModel_ID, &id))) return hr;
-  const bool matches = id.vt == VT_LPWSTR && id.pwszVal && wcscmp(id.pwszVal, appId) == 0;
-  PropVariantClear(&id);
-  if (!matches) return S_FALSE;
-
-  wchar_t target[MAX_PATH]{};
-  wchar_t icon[MAX_PATH]{};
-  int index = 0;
-  if (link->GetPath(target, MAX_PATH, nullptr, SLGP_RAWPATH) != S_OK ||
-      _wcsicmp(target, executable) != 0 ||
-      link->GetIconLocation(icon, MAX_PATH, &index) != S_OK ||
-      index != 0 || _wcsicmp(icon, executable) != 0) {
-    return S_FALSE;
-  }
+  hr = CheckDefaultShortcut(link, appId, executable);
+  if (hr != S_OK) return hr;
 
   // desktop7 的 ms-resource 图标引用可以解析出路径，但 Shell 仍可能返回白纸。
   // 清除图标覆盖后由 Shell 使用目标 EXE 的内嵌图标，后续启动不再重复保存。
