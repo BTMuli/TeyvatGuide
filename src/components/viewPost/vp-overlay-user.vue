@@ -21,29 +21,32 @@
           </div>
           <div class="vp-ouu-right">
             <div class="vp-ouu-title-row">
+              <v-btn
+                v-if="canFollow && followState"
+                :aria-label="followState.label"
+                :class="{ following: followRelation?.is_following }"
+                :disabled="followLoading"
+                :icon="followState.icon"
+                :loading="followLoading"
+                :title="followState.label"
+                class="vp-ou-follow"
+                size="16"
+                variant="outlined"
+                @click.stop="toggleFollow()"
+              />
               <h2 :id="titleId" class="vp-ouu-nickname">{{ userInfo.nickname }}</h2>
               <span class="vp-ouu-level">Lv.{{ userInfo.level_exp.level }}</span>
-              <span class="vp-ouu-meta">UID {{ userInfo.uid }}</span>
-              <span v-if="userInfo.ip_region" class="vp-ouu-meta">IP {{ userInfo.ip_region }}</span>
             </div>
             <div v-if="userDesc" :title="userDesc" class="vp-ouu-desc">{{ userDesc }}</div>
           </div>
         </div>
         <h2 v-else :id="titleId" class="vp-ou-fallback-title">用户动态</h2>
-        <button
-          v-if="canFollow && followState"
-          :aria-label="followState.label"
-          :class="{ following: followRelation?.is_following }"
-          :disabled="followLoading"
-          :title="followState.label"
-          class="vp-ou-follow"
-          type="button"
-          @click.stop="toggleFollow()"
-        >
-          <v-progress-circular v-if="followLoading" indeterminate size="14" tag="span" width="2" />
-          <v-icon v-else aria-hidden="true" size="16">{{ followState.icon }}</v-icon>
-          <span>{{ followState.shortText }}</span>
-        </button>
+      </template>
+      <template #share>
+        <div v-if="userInfo" class="vp-ou-info">
+          <span>UID·{{ userInfo.uid }}</span>
+          <span>IP·{{ userInfo.ip_region }}</span>
+        </div>
       </template>
       <div ref="listRef" class="vp-ou-list">
         <div v-if="load && results.length === 0" class="vp-ou-state">
@@ -83,7 +86,7 @@ import { storeToRefs } from "pinia";
 import { computed, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 type ToPostUserProps = { gid: number; uid: string; postId?: string };
-type FollowState = { icon: string; label: string; shortText: string };
+type FollowState = { icon: string; label: string };
 type AccountSnapshot = {
   uid: string;
   targetUid: string;
@@ -120,12 +123,12 @@ const followState = computed<FollowState | undefined>(() => {
     };
   }
   if (relation.is_following) {
-    return { icon: "mdi-account-check-outline", label: "已关注，点击取关", shortText: "已关注" };
+    return { icon: "mdi-account-check-outline", label: "已关注，点击取关" };
   }
   if (relation.is_followed) {
-    return { icon: "mdi-account-heart-outline", label: "粉丝，点击回关", shortText: "回关" };
+    return { icon: "mdi-account-heart-outline", label: "粉丝，点击回关" };
   }
-  return { icon: "mdi-account-plus-outline", label: "未关注，点击关注", shortText: "关注" };
+  return { icon: "mdi-account-plus-outline", label: "未关注，点击关注" };
 });
 const avatarUrl = computed<string>(() => {
   if (!userInfo.value) return "";
@@ -362,9 +365,9 @@ async function loadPosts(sessionId: number, targetUid: string): Promise<void> {
 }
 
 .vp-ou-user {
+  position: relative;
   display: flex;
-  min-width: 0;
-  flex: 1;
+  width: fit-content;
   align-items: center;
   border-radius: 4px;
   cursor: pointer;
@@ -469,59 +472,44 @@ async function loadPosts(sessionId: number, targetUid: string): Promise<void> {
   white-space: nowrap;
 }
 
-.vp-ouu-meta {
-  flex-shrink: 0;
-  padding: 0 6px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 4px;
-  background: var(--box-bg-2);
-  color: var(--box-text-4);
-  font-size: 11px;
-  line-height: 16px;
-}
-
 .vp-ou-follow {
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
 
+  position: relative;
   display: inline-flex;
-  height: 32px;
   box-sizing: border-box;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
-  border: 1px solid var(--common-shadow-1);
+  border: 1px solid;
   border-radius: 4px;
   background: var(--box-bg-2);
-  color: var(--box-text-1);
-  column-gap: 4px;
+  color: var(--tgc-od-white);
   cursor: pointer;
-  font-size: 12px;
-  transition:
-    background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+  font-size: 8px;
+  transition: color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.following {
-    border-color: var(--tgc-od-green);
     color: var(--tgc-od-green);
+
+    &:hover {
+      color: var(--tgc-od-red);
+    }
   }
 
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
+  &:hover {
+    color: var(--tgc-od-blue);
   }
+}
 
-  &:focus-visible {
-    outline: 2px solid var(--tgc-od-orange);
-    outline-offset: 2px;
-  }
-
-  &:hover:not(:disabled) {
-    border-color: var(--common-shadow-2);
-    background: var(--box-bg-3);
-  }
+.vp-ou-info {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  column-gap: 12px;
 }
 
 .vp-ou-list {
