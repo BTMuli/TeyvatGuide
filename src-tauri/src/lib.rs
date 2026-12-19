@@ -23,8 +23,8 @@ use crate::client::create_mhy_client;
 use crate::commands::{
   app_fs_exists, app_fs_mkdir, app_fs_read_dir, app_fs_read_text_file, app_fs_write_text_file,
   clear_app_cache, clear_app_logs, create_window, destroy_window, destroy_window_by_label,
-  ensure_user_data_dir, execute_js, execute_sql_transaction, get_dir_size, hide_main_window,
-  init_app, is_in_admin, is_msix, is_process_running, quit_app, read_text_scale,
+  ensure_user_data_dir, execute_js, execute_sql_transaction, get_dir_size, get_machine_uid,
+  hide_main_window, init_app, is_in_admin, is_msix, is_process_running, quit_app, read_text_scale,
   resolve_external_path, trim_app_cache,
 };
 use crate::game::commands::{
@@ -181,7 +181,6 @@ pub fn run() {
     .plugin(tauri_plugin_process::init())
     .plugin(tauri_plugin_sql::Builder::default().build())
     .plugin(sync::init())
-    .plugin(tauri_plugin_machine_uid::init())
     .plugin(plugins::custom_log::build_log_plugin())
     .setup(move |_app| {
       #[cfg(target_os = "macos")]
@@ -231,6 +230,7 @@ pub fn run() {
       hutao::hutao_refresh,
       tray::sync_tray_login,
       init_app,
+      get_machine_uid,
       create_window,
       destroy_window,
       execute_js,

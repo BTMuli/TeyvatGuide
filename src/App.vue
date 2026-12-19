@@ -28,7 +28,6 @@ import gameEnum from "@enum/game.js";
 import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import { useWindowResize } from "@hooks/useWindowResize.js";
 import type { FeedbackInternalOptions } from "@sentry/core";
-import { commands } from "@skipperndt/plugin-machine-uid";
 import TGSqlite from "@Sql/index.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
 import useAppStore from "@store/app.js";
@@ -473,8 +472,8 @@ async function captureDatabaseAppVersion(): Promise<void> {
 }
 
 async function setSentryUser(): Promise<void> {
-  const deviceRes = await commands.getMachineUid();
-  if (deviceRes.status === "ok") await reportSentryUser({ id: deviceRes.data.id! });
+  const machineId = await core.invoke<string | null>("get_machine_uid").catch(() => null);
+  if (machineId) await reportSentryUser({ id: machineId });
 }
 
 async function checkAppLoad(): Promise<void> {

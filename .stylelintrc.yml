@@ -5,7 +5,6 @@ extends:
   - stylelint-declaration-block-no-ignored-properties
   - stylelint-config-standard-vue
   - stylelint-config-standard-scss
-  - stylelint-config-idiomatic-order
 overrides:
   - customSyntax: postcss-scss
     files:
@@ -34,6 +33,73 @@ rules:
     - rules
     - name: keyframes
       type: at-rule
+  # 沿用 stylelint-config-idiomatic-order 10.0.0 的属性顺序，其余属性按字母顺序置于末尾。
+  order/properties-order:
+    - - composes
+      - all
+      - position
+      - z-index
+      - top
+      - right
+      - bottom
+      - left
+      - display
+      - overflow
+      - width
+      - min-width
+      - max-width
+      - height
+      - min-height
+      - max-height
+      - box-sizing
+      - flex
+      - flex-basis
+      - flex-direction
+      - flex-flow
+      - flex-grow
+      - flex-shrink
+      - flex-wrap
+      - align-content
+      - align-items
+      - align-self
+      - justify-content
+      - order
+      - padding
+      - padding-top
+      - padding-right
+      - padding-bottom
+      - padding-left
+      - border
+      - border-width
+      - border-style
+      - border-color
+      - border-radius
+      - border-top
+      - border-top-width
+      - border-top-style
+      - border-top-color
+      - border-top-radius
+      - border-right
+      - border-right-width
+      - border-right-style
+      - border-right-color
+      - border-right-radius
+      - border-bottom
+      - border-bottom-width
+      - border-bottom-style
+      - border-bottom-color
+      - border-bottom-radius
+      - border-left
+      - border-left-width
+      - border-left-style
+      - border-left-color
+      - border-left-radius
+      - margin
+      - margin-top
+      - margin-right
+      - margin-bottom
+      - margin-left
+    - unspecified: bottomAlphabetical
   prettier/prettier: true
   property-no-vendor-prefix:
     - true

@@ -26,44 +26,44 @@ debug = 2
 strip = "none"
 
 [build-dependencies]
-cc = "1.12.0"
-tauri-build = { version = "2.8.0", features = [] }
+cc = "1.15.0"
+tauri-build = { version = "2.8.1", features = [] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
 
 [dependencies]
-base64 = "0.22.1"
-chrono = "0.4.45"
+base64 = "0.23.1"
+chrono = "0.4.46"
 fs2 = "0.4.3"
 futures-util = "0.3.34"
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 hex = "0.4.3"
 image = "0.25.10"
 log = "0.4.35"
+machine-uid = "0.5.4"
 md-5 = "0.11.0"
 percent-encoding = "2.3.2"
 prost = "0.14.6"
 quick-xml = "0.42.0"
 reqwest = { version = "0.13.5", features = ["json", "stream"] }
 sentry = { version = "0.49.6", features = ["backtrace", "panic"] }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 # 同步规范化旧字段并重新序列化时，要保留危战用时的原始浮点值。
-serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 sha2 = "0.11.3"
 # 与 tauri-plugin-sql 的 SQLx 0.9 系列保持一致，避免 SQLite 原生链接冲突。
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
-tauri = { version = "2.13.0", features = ["tray-icon"] }
-tauri-utils = "2.11.0"
+tauri = { version = "2.13.1", features = ["tray-icon"] }
+tauri-utils = "2.11.1"
 tauri-plugin-connector = { version = "0.17.12", default-features = false, features = ["xcap"] }
-tauri-plugin-machine-uid = "0.1.3"
-tokio = { version = "1.54.1", features = ["fs", "io-util", "net", "rt", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["fs", "io-util", "net", "rt", "sync", "time"] }
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
-walkdir = "2.5.1"
+walkdir = "3.1.1"
 xxhash-rust = { version = "0.8.21", features = ["xxh64"] }
-zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
-zeroize = "1.9.1"
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
+zeroize = "1.9.2"
 zstd = "0.14.5"
 zstd-sys = { version = "2.2.0", default-features = false }
 
@@ -87,7 +87,7 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = [
   "WKWebsiteDataStore",
   "WKHTTPCookieStore",
 ] }
-tauri = { version = "2.12.5", features = ["image-png"] }
+tauri = { version = "2.13.1", features = ["image-png"] }
 tauri-plugin-clipboard-manager = "2.5.0"
 
 [target.'cfg(windows)'.dependencies]
