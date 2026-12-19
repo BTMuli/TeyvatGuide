@@ -56,7 +56,9 @@
           variant="outlined"
           width="360px"
         />
-        <v-btn class="select-btn" variant="elevated" @click="submitHome">确定</v-btn>
+        <v-btn class="select-btn" prepend-icon="mdi-check" variant="elevated" @click="submitHome">
+          确定
+        </v-btn>
       </div>
     </div>
   </v-app-bar>
@@ -305,10 +307,12 @@ async function checkAppUpdate(): Promise<void> {
 }
 
 .select-btn {
-  width: 100px;
   height: 40px;
+  padding: 0 16px;
   background: var(--tgc-btn-1);
   color: var(--btn-text);
+  font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .select-item {

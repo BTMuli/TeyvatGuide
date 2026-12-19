@@ -15,10 +15,7 @@
       <img alt="" class="tog-icon" src="/platforms/mhy/mys.webp" />
     </template>
     <template #header>
-      <div class="tog-heading">
-        <h2 :id="titleId" class="tog-title">米游社扫码登录</h2>
-        <span class="tog-hint">仅登录米游社账号，不影响游戏客户端登录</span>
-      </div>
+      <h2 :id="titleId" class="tog-title">米游社扫码登录</h2>
     </template>
     <div class="tog-mid">
       <QrcodeVue
@@ -34,6 +31,7 @@
         <span>正在生成二维码…</span>
       </div>
     </div>
+    <p class="tog-hint">仅登录米游社账号，与游戏客户端无关</p>
   </TopOverlay>
 </template>
 <script lang="ts" setup>
@@ -198,14 +196,6 @@ onUnmounted(() => {
   object-fit: cover;
 }
 
-.tog-heading {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .tog-title {
   margin: 0;
   color: var(--common-text-title);
@@ -213,12 +203,15 @@ onUnmounted(() => {
   font-size: 18px;
   font-weight: normal;
   line-height: 24px;
+  white-space: nowrap;
 }
 
 .tog-hint {
+  margin: 0;
   color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
+  text-align: center;
 }
 
 .tog-mid {

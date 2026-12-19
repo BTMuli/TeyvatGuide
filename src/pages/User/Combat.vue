@@ -21,11 +21,11 @@
             <span>{{ maskUidTail(item) }}</span>
           </template>
         </v-select>
-        <v-btn class="uc-btn" variant="elevated" @click="toAbyss()">
+        <v-btn :rounded="true" class="uc-btn" variant="elevated" @click="toAbyss()">
           <img alt="abyss" src="/UI/nav/userAbyss.webp" />
           <span>深境螺旋</span>
         </v-btn>
-        <v-btn class="uc-btn" variant="elevated" @click="toChallenge()">
+        <v-btn :rounded="true" class="uc-btn" variant="elevated" @click="toChallenge()">
           <img alt="challenge" src="/UI/nav/userChallenge.webp" />
           <span>幽境危战</span>
         </v-btn>

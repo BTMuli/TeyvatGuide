@@ -5,48 +5,62 @@
     :showShare="false"
     :titleId
     :topOffset
+    class="tops-overlay"
     closeAriaLabel="关闭帖子搜索结果"
     contentMaxHeight="none"
     panelWidth="min(1080px, calc(100vw - 160px))"
   >
-    <template #header>
-      <div class="tops-heading">
-        <h2 :id="titleId" class="tops-title">搜索：{{ search }}</h2>
-        <span class="tops-meta">{{ label }} · 已加载 {{ results.length }} 篇</span>
+    <template #icon>
+      <div class="tops-icon-wrap">
+        <img :src="gameInfo.icon" alt="" class="tops-game-icon" />
+        <span class="tops-icon-badge">
+          <v-icon size="12">mdi-magnify</v-icon>
+        </span>
       </div>
     </template>
-    <div class="tops-toolbar">
-      <v-btn-toggle
-        v-model="gridMode"
-        :divided="false"
-        :mandatory="true"
-        aria-label="结果视图模式"
-        class="tops-toggle"
-        color="var(--tgc-od-blue)"
-        density="compact"
-        variant="outlined"
-      >
-        <v-btn :value="true" aria-label="网格布局" size="small" title="网格布局">
-          <v-icon size="16">mdi-view-grid</v-icon>
-        </v-btn>
-        <v-btn :value="false" aria-label="列表布局" size="small" title="列表布局">
-          <v-icon size="18">mdi-view-list</v-icon>
-        </v-btn>
-      </v-btn-toggle>
-      <div class="tops-sort">
-        <v-select
+    <template #header>
+      <div class="tops-heading">
+        <h2 :id="titleId" class="tops-title">
+          <span class="tops-title-label">搜索</span>
+          <span class="tops-title-keyword">{{ search }}</span>
+        </h2>
+        <span class="tops-meta">{{ gameInfo.name }} · 已加载 {{ results.length }} 篇</span>
+      </div>
+      <div class="tops-toolbar">
+        <v-btn-toggle
           v-model="sortType"
           :disabled="load"
-          :hide-details="true"
-          :items="sortOrderList"
+          :divided="false"
+          :mandatory="true"
+          aria-label="排序方式"
+          class="tops-toggle"
+          color="var(--tgc-od-orange)"
           density="compact"
-          item-title="text"
-          item-value="value"
-          label="排序"
           variant="outlined"
-        />
+        >
+          <v-btn v-for="item in sortOrderList" :key="item.value" :value="item.value" size="small">
+            {{ item.text }}
+          </v-btn>
+        </v-btn-toggle>
+        <v-btn-toggle
+          v-model="gridMode"
+          :divided="false"
+          :mandatory="true"
+          aria-label="结果视图模式"
+          class="tops-toggle"
+          color="var(--tgc-od-blue)"
+          density="compact"
+          variant="outlined"
+        >
+          <v-btn :value="true" aria-label="网格布局" size="small" title="网格布局">
+            <v-icon size="16">mdi-view-grid</v-icon>
+          </v-btn>
+          <v-btn :value="false" aria-label="列表布局" size="small" title="列表布局">
+            <v-icon size="18">mdi-view-list</v-icon>
+          </v-btn>
+        </v-btn-toggle>
       </div>
-    </div>
+    </template>
     <div ref="listRef" :class="{ grid: gridMode && results.length > 0 }" class="tops-list">
       <div v-if="load && results.length === 0" class="tops-state">
         <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
@@ -111,10 +125,10 @@ const load = ref<boolean>(false);
 const sortType = ref<TGApp.BBS.Post.SearchSortTypeEnum>(bbsEnum.post.searchSortType.HOT);
 const results = shallowRef<Array<TGApp.BBS.Post.FullData>>([]);
 let searchVersion = 0;
-const label = computed<string>(() => {
+const gameInfo = computed<{ icon: string; name: string }>(() => {
   const gameFind = gameList.value.find((v) => v.id.toString() === gameId.value);
-  if (gameFind === undefined) return "未知分区";
-  return gameFind.name;
+  if (gameFind === undefined) return { icon: "/platforms/mhy/mys.webp", name: "未知分区" };
+  return { icon: gameFind.app_icon, name: gameFind.name };
 });
 
 onMounted(async () => {
@@ -230,6 +244,44 @@ function onUserClick(user: TGApp.BBS.Post.User, gid: number): void {
 }
 </script>
 <style lang="scss" scoped>
+.tops-overlay {
+  :deep(.tolp-icon) {
+    overflow: visible;
+    background: none;
+  }
+}
+
+.tops-icon-wrap {
+  position: relative;
+  display: flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+}
+
+.tops-game-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.tops-icon-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 50%;
+  background: var(--app-page-bg);
+  color: var(--tgc-od-blue);
+}
+
 .tops-heading {
   display: flex;
   min-width: 0;
@@ -239,13 +291,34 @@ function onUserClick(user: TGApp.BBS.Post.User, gid: number): void {
 }
 
 .tops-title {
-  overflow: hidden;
+  display: flex;
+  min-width: 0;
+  align-items: center;
   margin: 0;
+  font-weight: normal;
+  gap: 8px;
+  line-height: 24px;
+}
+
+.tops-title-label {
+  flex-shrink: 0;
+  color: var(--box-text-4);
+  font-family: var(--font-title);
+  font-size: 16px;
+  font-weight: normal;
+}
+
+.tops-title-keyword {
+  overflow: hidden;
+  padding: 0 8px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 4px;
+  background: var(--box-bg-2);
   color: var(--common-text-title);
   font-family: var(--font-title);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: normal;
-  line-height: 24px;
+  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -258,9 +331,8 @@ function onUserClick(user: TGApp.BBS.Post.User, gid: number): void {
 
 .tops-toolbar {
   display: flex;
-  width: 100%;
+  flex-shrink: 0;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -268,15 +340,11 @@ function onUserClick(user: TGApp.BBS.Post.User, gid: number): void {
   border-radius: 4px;
 }
 
-.tops-sort {
-  width: 120px;
-}
-
 .tops-list {
   position: relative;
   display: flex;
   width: 100%;
-  max-height: 460px;
+  max-height: 520px;
   box-sizing: border-box;
   flex-direction: column;
   padding-right: 4px;

@@ -1,8 +1,8 @@
 <!-- 胡桃云账号 -->
 <template>
-  <v-card class="tch-box" variant="flat">
+  <v-card class="tch-box">
     <template #prepend>
-      <v-avatar image="/platforms/other/hutao.webp" size="36" />
+      <v-avatar image="/platforms/other/hutao.webp" />
     </template>
     <template #title>胡桃云</template>
     <template #subtitle>{{ hutao.userName ?? "未登录" }}</template>
@@ -14,26 +14,23 @@
         :disabled="disabled || !hutao.isLogin"
         aria-label="刷新授权信息"
         icon="mdi-refresh"
-        size="small"
         title="刷新授权信息"
-        variant="tonal"
+        variant="outlined"
         @click="hutao.tryRefreshInfo()"
       />
       <v-btn
         aria-label="祈愿云服务"
         icon="mdi-cart-outline"
-        size="small"
         title="祈愿云服务"
-        variant="tonal"
+        variant="outlined"
         @click="toDonate()"
       />
       <v-btn
         :disabled="disabled || !hutao.isLogin"
         aria-label="退出登录"
         icon="mdi-logout"
-        size="small"
         title="退出登录"
-        variant="tonal"
+        variant="outlined"
         @click="logout"
       />
     </template>
@@ -74,43 +71,34 @@ async function logout(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
-@use "@styles/github.styles.scss" as github-styles;
-
 .tch-box {
-  @include github-styles.github-card-shadow;
-
   position: relative;
   width: 100%;
   flex-shrink: 0;
-  border: 1px solid var(--common-shadow-1);
   border-radius: 8px;
-  background: var(--box-bg-1);
-  color: var(--box-text-1);
+  background-image: linear-gradient(135deg, #7a2828ff 0%, #a8383bff 52%, #c94b3dff 100%);
+  box-shadow: 0 4px 12px var(--common-shadow-2);
+  color: var(--tgc-white-1);
 
   :deep(.v-card-title) {
-    color: var(--common-text-title);
     font-family: var(--font-title);
-    font-size: 16px;
+    font-size: 18px;
     font-weight: normal;
-    line-height: 22px;
+    line-height: 24px;
   }
 
   :deep(.v-card-subtitle) {
-    color: var(--box-text-4);
+    color: var(--tgc-white-1);
     font-size: 12px;
-    opacity: 1;
+    opacity: 0.88;
   }
 
   :deep(.v-card-text) {
     padding-top: 4px;
     padding-bottom: 8px;
-    color: var(--box-text-2);
+    color: var(--tgc-white-1);
     font-size: 13px;
     line-height: 18px;
   }
-}
-
-.dark .tch-box {
-  @include github-styles.github-card-shadow("dark");
 }
 </style>

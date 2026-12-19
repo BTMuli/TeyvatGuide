@@ -21,11 +21,11 @@
             <span>{{ maskUidTail(item) }}</span>
           </template>
         </v-select>
-        <v-btn class="ua-btn" variant="elevated" @click="toCombat()">
+        <v-btn :rounded="true" class="ua-btn" variant="elevated" @click="toCombat()">
           <img alt="combat" src="/UI/nav/userCombat.webp" />
           <span>真境剧诗</span>
         </v-btn>
-        <v-btn class="ua-btn" variant="elevated" @click="toChallenge()">
+        <v-btn :rounded="true" class="ua-btn" variant="elevated" @click="toChallenge()">
           <img alt="challenge" src="/UI/nav/userChallenge.webp" />
           <span>幽境危战</span>
         </v-btn>

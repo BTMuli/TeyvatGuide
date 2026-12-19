@@ -403,10 +403,10 @@ async function shareCard(): Promise<void> {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 260ms ease-out;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 
   .post-card-cover:hover & {
-    transform: scale(1.08);
+    transform: scale(1.06);
   }
 }
 

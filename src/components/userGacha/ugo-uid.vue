@@ -9,25 +9,33 @@
     blurVal="8px"
     panelWidth="560px"
   >
+    <template #icon>
+      <v-icon size="22">
+        {{
+          props.mode === "import" ? "mdi-database-import-outline" : "mdi-database-export-outline"
+        }}
+      </v-icon>
+    </template>
     <template #header>
       <div class="ugo-heading">
-        <h2 :id="titleId" class="ugo-title">{{ title }}祈愿记录</h2>
-        <span v-if="data.length > 0" class="ugo-count">
-          已选 {{ selectedData.length }} / {{ data.length }}
-        </span>
+        <div class="ugo-title-row">
+          <h2 :id="titleId" class="ugo-title">{{ title }}祈愿记录</h2>
+          <span v-if="data.length > 0" class="ugo-count">
+            已选 {{ selectedData.length }} / {{ data.length }}
+          </span>
+        </div>
+        <button
+          :disabled="submitting"
+          :title="`选择 UIGF JSON 文件路径：${fp}`"
+          class="ugo-fp"
+          type="button"
+          @click="selectFile()"
+        >
+          <v-icon aria-hidden="true" size="14">mdi-folder-open-outline</v-icon>
+          <span class="ugo-fp-path">{{ fp }}</span>
+        </button>
       </div>
     </template>
-    <button
-      :disabled="submitting"
-      class="ugo-fp"
-      title="选择 UIGF JSON 文件路径"
-      type="button"
-      @click="selectFile()"
-    >
-      <v-icon aria-hidden="true" size="18">mdi-folder-open-outline</v-icon>
-      <span class="ugo-fp-label">文件路径</span>
-      <span class="ugo-fp-path">{{ fp }}</span>
-    </button>
     <div v-if="props.mode === 'import' && importRaw" class="ugo-header">
       <div class="ugo-header-item">
         <span>导出应用</span>
@@ -76,8 +84,10 @@
               type="button"
               @click.stop="toggle"
             >
-              <v-icon aria-hidden="true" size="18">
-                {{ isSelected ? "mdi-check" : "mdi-checkbox-blank-outline" }}
+              <v-icon aria-hidden="true" size="22">
+                {{
+                  isSelected ? "mdi-checkbox-marked-circle" : "mdi-checkbox-blank-circle-outline"
+                }}
               </v-icon>
             </button>
           </div>
@@ -381,6 +391,13 @@ async function handleExport(): Promise<void> {
   display: flex;
   min-width: 0;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ugo-title-row {
+  display: flex;
+  min-width: 0;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
@@ -396,6 +413,7 @@ async function handleExport(): Promise<void> {
 }
 
 .ugo-count {
+  flex-shrink: 0;
   color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
@@ -406,23 +424,24 @@ async function handleExport(): Promise<void> {
     transition: none;
   }
 
-  display: flex;
-  width: 100%;
-  box-sizing: border-box;
+  display: inline-flex;
+  max-width: 100%;
   align-items: center;
-  padding: 8px 12px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 8px;
-  background: var(--box-bg-1);
-  color: var(--box-text-2);
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  margin-left: -4px;
+  background: transparent;
+  color: var(--box-text-4);
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
-  gap: 8px;
+  font-size: 12px;
+  gap: 4px;
+  line-height: 16px;
   text-align: left;
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+    color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:focus-visible {
     outline: 2px solid var(--common-focus-ring);
@@ -435,21 +454,14 @@ async function handleExport(): Promise<void> {
   }
 
   &:hover:not(:disabled) {
-    border-color: var(--common-shadow-2);
-    background: var(--box-bg-2);
+    background: var(--common-shadow-1);
+    color: var(--box-text-1);
   }
-}
-
-.ugo-fp-label {
-  flex-shrink: 0;
-  color: var(--box-text-4);
 }
 
 .ugo-fp-path {
   overflow: hidden;
   min-width: 0;
-  flex: 1;
-  color: var(--box-text-1);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -583,21 +595,18 @@ async function handleExport(): Promise<void> {
   }
 
   display: inline-flex;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--common-shadow-2);
-  border-radius: 4px;
-  background: var(--box-bg-3);
+  border: none;
+  border-radius: 50%;
+  background: transparent;
   color: var(--box-text-4);
   cursor: pointer;
-  transition:
-    color var(--motion-duration-fast) var(--motion-ease-standard),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard),
-    background-color var(--motion-duration-fast) var(--motion-ease-standard);
+  transition: color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:focus-visible {
     outline: 2px solid var(--common-focus-ring);
@@ -605,8 +614,6 @@ async function handleExport(): Promise<void> {
   }
 
   &.active {
-    border-color: var(--tgc-od-green);
-    background: var(--tgc-btn-1);
     color: var(--tgc-od-green);
   }
 }

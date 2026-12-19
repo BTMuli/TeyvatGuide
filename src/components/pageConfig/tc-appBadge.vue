@@ -46,7 +46,7 @@
         type="button"
         @click="toSite()"
       >
-        <v-icon color="var(--app-page-content)" size="20">mdi-update</v-icon>
+        <v-icon color="var(--tgc-white-1)" size="22">mdi-update</v-icon>
       </button>
     </div>
   </div>
@@ -88,11 +88,7 @@ function toSite(): void {
 }
 </script>
 <style lang="scss" scoped>
-@use "@styles/github.styles.scss" as github-styles;
-
 .tab-box {
-  @include github-styles.github-card-shadow;
-
   position: relative;
   display: flex;
   width: 100%;
@@ -101,22 +97,24 @@ function toSite(): void {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 16px 12px;
-  border: 1px solid var(--common-shadow-1);
+  padding: 12px;
   border-radius: 8px;
-  background: var(--box-bg-1);
-  gap: 6px;
-}
-
-.dark .tab-box {
-  @include github-styles.github-card-shadow("dark");
+  background-image: linear-gradient(
+    to right,
+    #f78ca0ff 0%,
+    #f9748fff 19%,
+    #fd868cff 60%,
+    #fe9a8bff 100%
+  );
+  box-shadow: 0 4px 12px var(--common-shadow-2);
+  gap: 4px;
 }
 
 .tab-icon {
-  width: 112px;
-  height: 112px;
-  border-radius: 12px;
+  width: 180px;
+  height: 180px;
   aspect-ratio: 1 / 1;
+  filter: drop-shadow(0 4px 8px #00000026);
 }
 
 .tab-title {
@@ -128,34 +126,36 @@ function toSite(): void {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--common-text-title);
+  color: var(--tgc-yellow-1);
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 16px;
   font-weight: normal;
   line-height: 22px;
   text-align: center;
+  text-shadow: 0 0 2px #13547acc;
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    color var(--motion-duration-fast) var(--motion-ease-standard);
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover {
-    background: var(--box-bg-2);
-    color: var(--tgc-od-orange);
+    background: #ffffff24;
   }
 
   &:focus-visible {
-    outline: 2px solid var(--common-focus-ring);
+    outline: 2px solid var(--tgc-white-1);
     outline-offset: 2px;
   }
 }
 
 .tab-version {
-  color: var(--box-text-4);
-  font-family: var(--font-text);
-  font-size: 12px;
-  line-height: 16px;
+  color: var(--tgc-white-1);
+  font-family: var(--font-title);
+  font-size: 13px;
+  font-weight: normal;
+  line-height: 18px;
   text-align: center;
+  text-shadow: 0 0 2px #13547acc;
   word-break: break-all;
 }
 
@@ -164,7 +164,7 @@ function toSite(): void {
   align-items: center;
   justify-content: center;
   margin-top: 4px;
-  column-gap: 8px;
+  column-gap: 10px;
 }
 
 .tab-link {
@@ -178,28 +178,31 @@ function toSite(): void {
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  padding: 4px;
-  border: 1px solid var(--common-shadow-1);
+  padding: 2px;
+  border: 1px solid #ffffff40;
   border-radius: 8px;
-  background: var(--box-bg-2);
+  backdrop-filter: blur(12px);
+  background: #ffffff1f;
   cursor: pointer;
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover {
-    border-color: var(--common-shadow-2);
-    background: var(--box-bg-3);
+    border-color: #ffffff80;
+    background: #ffffff38;
+    transform: translateY(-1px);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--common-focus-ring);
+    outline: 2px solid var(--tgc-white-1);
     outline-offset: 2px;
   }
 
   img {
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     object-fit: contain;
   }
 }

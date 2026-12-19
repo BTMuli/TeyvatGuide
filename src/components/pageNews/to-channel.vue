@@ -3,6 +3,7 @@
     v-model="visible"
     :showShare="false"
     :titleId
+    class="toc-overlay"
     closeAriaLabel="关闭切换频道"
     panelWidth="560px"
   >
@@ -21,10 +22,8 @@
         @click="toChannel(item)"
       >
         <img :src="item.icon" alt="" />
-        <span class="toc-list-meta">
-          <span class="toc-list-title">{{ item.title }}</span>
-          <span class="toc-list-id">GID {{ item.gid }}</span>
-        </span>
+        <span class="toc-list-title">{{ item.title }}</span>
+        <span class="toc-list-id">GID:{{ item.gid }}</span>
       </button>
     </div>
   </TopOverlay>
@@ -78,13 +77,19 @@ async function toChannel(item: ChannelItem): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+.toc-overlay {
+  :deep(.tolp-header) {
+    padding: 8px 12px 8px 16px;
+  }
+}
+
 .toc-title {
   margin: 0;
   color: var(--common-text-title);
   font-family: var(--font-title);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: normal;
-  line-height: 24px;
+  line-height: 22px;
 }
 
 .toc-list {
@@ -142,16 +147,10 @@ async function toChannel(item: ChannelItem): Promise<void> {
   }
 }
 
-.toc-list-meta {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-}
-
 .toc-list-title {
   overflow: hidden;
+  min-width: 0;
+  flex: 1;
   color: var(--box-text-1);
   font-family: var(--font-title);
   font-size: 15px;
@@ -162,8 +161,12 @@ async function toChannel(item: ChannelItem): Promise<void> {
 }
 
 .toc-list-id {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
   color: var(--box-text-4);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 9px;
+  line-height: 12px;
+  opacity: 0.4;
 }
 </style>

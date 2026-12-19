@@ -4,10 +4,21 @@
     :showShare="false"
     :titleId
     blurVal="8px"
+    class="tpoc-overlay"
     closeAriaLabel="关闭合集帖子列表"
     contentMaxHeight="none"
-    panelWidth="480px"
+    panelWidth="min(760px, calc(100vw - 120px))"
   >
+    <template #icon>
+      <TMiImg
+        v-if="collectionCover"
+        :ori="true"
+        :src="collectionCover"
+        alt="cover"
+        class="tpoc-cover"
+      />
+      <v-icon v-else size="22">mdi-folder-multiple-outline</v-icon>
+    </template>
     <template #header>
       <div class="tpoc-heading">
         <h2 :id="titleId" class="tpoc-title">
@@ -15,9 +26,10 @@
             {{ props.collection.collection_title }}
           </button>
         </h2>
-        <span class="tpoc-sub">
+        <span :title="collectionDesc || undefined" class="tpoc-sub">
           ID {{ props.collection.collection_id }}
           <template v-if="postList.length > 0">· 共 {{ postList.length }} 篇</template>
+          <template v-if="collectionDesc">· {{ collectionDesc }}</template>
         </span>
       </div>
     </template>
@@ -30,6 +42,7 @@
         v-for="(post, index) in postList"
         :key="post.post.post_id"
         :class="{ selected: index === props.collection.cur - 1 }"
+        :listMode="true"
         :post
         class="tpoc-item"
         @user-click="toUserProfile"
@@ -38,6 +51,7 @@
   </TopOverlay>
 </template>
 <script lang="ts" setup>
+import TMiImg from "@comp/app/t-mi-img.vue";
 import TPostcard from "@comp/app/t-postcard.vue";
 import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
@@ -46,7 +60,7 @@ import postReq from "@req/postReq.js";
 import { openCommunityCollection, openCommunityProfile } from "@utils/community/profile.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
-import { nextTick, onMounted, shallowRef, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 type TpoCollectionProps = { collection: TGApp.BBS.Post.Collection; gid: number };
 
@@ -56,6 +70,8 @@ const titleId = useId();
 const info = shallowRef<TGApp.BBS.Collection.InfoRes>();
 const postList = shallowRef<Array<TGApp.BBS.Post.FullData>>([]);
 const postListEl = useTemplateRef<HTMLDivElement>("postListRef");
+const collectionCover = computed<string>(() => info.value?.collection_info.cover?.trim() ?? "");
+const collectionDesc = computed<string>(() => info.value?.collection_info.desc?.trim() ?? "");
 
 watch(
   () => [visible.value, postList.value],
@@ -63,7 +79,7 @@ watch(
     if (visible.value && postList.value.length > 0) {
       await nextTick();
       if (postListEl.value === null) return;
-      const selectedEl = document.querySelector<HTMLDivElement>(".tpoc-item.selected");
+      const selectedEl = postListEl.value.querySelector<HTMLDivElement>(".tpoc-item.selected");
       if (selectedEl === null) return;
       postListEl.value.scrollTo({
         top: selectedEl.offsetTop,
@@ -140,6 +156,22 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 }
 </script>
 <style lang="scss" scoped>
+.tpoc-overlay {
+  :deep(.tolp-icon) {
+    overflow: hidden;
+    width: 48px;
+    height: 48px;
+    border: 1px solid var(--common-shadow-1);
+    border-radius: 8px;
+  }
+}
+
+.tpoc-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .tpoc-heading {
   display: flex;
   min-width: 0;
@@ -177,21 +209,24 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 }
 
 .tpoc-sub {
+  overflow: hidden;
   color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tpoc-list {
   position: relative;
   display: flex;
   width: 100%;
-  max-height: 440px;
+  max-height: 520px;
   box-sizing: border-box;
   flex-direction: column;
   padding-right: 4px;
   overflow-y: auto;
-  row-gap: 12px;
+  row-gap: 8px;
 }
 
 .tpoc-load {
@@ -206,7 +241,8 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 }
 
 .tpoc-item {
-  height: fit-content;
+  height: 162px;
+  box-sizing: border-box;
   flex-shrink: 0;
 
   &.selected {

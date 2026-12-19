@@ -8,11 +8,16 @@
     class="tus-mr-overlay"
     closeAriaLabel="关闭米游币记录"
     contentMaxHeight="none"
-    panelWidth="480px"
+    panelWidth="540px"
     topOffset="64px"
   >
     <template #icon>
-      <img alt="" class="tus-mr-coin-icon" src="/UI/app/miyou-coin.webp" />
+      <div class="tus-mr-icon-wrap">
+        <img alt="" class="tus-mr-coin-icon" src="/UI/app/miyou-coin.webp" />
+        <span :class="isCost ? 'cost' : 'gain'" class="tus-mr-icon-badge">
+          <v-icon size="11">{{ isCost ? "mdi-arrow-down-bold" : "mdi-arrow-up-bold" }}</v-icon>
+        </span>
+      </div>
     </template>
     <template #header>
       <div class="tus-mr-heading">
@@ -21,31 +26,31 @@
           已加载 {{ recordList.length }} 条
         </span>
       </div>
+      <div class="tus-mr-toolbar">
+        <v-btn-toggle
+          v-model="isCost"
+          :divided="false"
+          :mandatory="true"
+          aria-label="记录类型"
+          class="tus-mr-switch"
+          color="var(--tgc-od-blue)"
+          density="compact"
+          variant="outlined"
+        >
+          <v-btn :value="false" size="small">获取</v-btn>
+          <v-btn :value="true" size="small">消耗</v-btn>
+        </v-btn-toggle>
+        <v-btn
+          :loading="loadState"
+          aria-label="刷新米游币记录"
+          icon="mdi-refresh"
+          size="small"
+          title="刷新"
+          variant="tonal"
+          @click="tryRefresh()"
+        />
+      </div>
     </template>
-    <div class="tus-mr-toolbar">
-      <v-btn-toggle
-        v-model="isCost"
-        :divided="false"
-        :mandatory="true"
-        aria-label="记录类型"
-        class="tus-mr-switch"
-        color="var(--tgc-od-blue)"
-        density="compact"
-        variant="outlined"
-      >
-        <v-btn :value="false" size="small">获取记录</v-btn>
-        <v-btn :value="true" size="small">消耗记录</v-btn>
-      </v-btn-toggle>
-      <v-btn
-        :loading="loadState"
-        aria-label="刷新米游币记录"
-        icon="mdi-refresh"
-        size="small"
-        title="刷新"
-        variant="tonal"
-        @click="tryRefresh()"
-      />
-    </div>
     <div ref="listRef" class="tus-mr-content">
       <div v-if="recordList.length === 0 && !loadState" class="tus-mr-empty">暂无记录</div>
       <div
@@ -201,24 +206,55 @@ async function loadMore(): Promise<void> {
 <style lang="scss" scoped>
 .tus-mr-overlay {
   :deep(.tolp-icon) {
-    width: 32px;
-    height: 32px;
+    overflow: visible;
+    width: 36px;
+    height: 36px;
   }
 }
 
+.tus-mr-icon-wrap {
+  position: relative;
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+}
+
 .tus-mr-coin-icon {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
+}
+
+.tus-mr-icon-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 50%;
+  background: var(--app-page-bg);
+
+  &.gain {
+    color: var(--tgc-od-green);
+  }
+
+  &.cost {
+    color: var(--tgc-od-red);
+  }
 }
 
 .tus-mr-heading {
   display: flex;
   min-width: 0;
   flex: 1;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .tus-mr-title {
@@ -238,9 +274,8 @@ async function loadMore(): Promise<void> {
 
 .tus-mr-toolbar {
   display: flex;
-  width: 100%;
+  flex-shrink: 0;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 
@@ -253,7 +288,7 @@ async function loadMore(): Promise<void> {
   position: relative;
   display: flex;
   width: 100%;
-  max-height: 400px;
+  max-height: 440px;
   box-sizing: border-box;
   flex-direction: column;
   padding-right: 4px;

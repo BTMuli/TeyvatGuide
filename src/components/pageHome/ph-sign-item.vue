@@ -532,27 +532,32 @@ async function shareItem(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
-@media (prefers-reduced-motion: reduce) {
-  .ph-si-box {
-    transition: none;
-  }
-}
-
 .ph-si-box {
   position: relative;
   display: flex;
   flex-direction: column;
   padding: 8px;
-  border: 1px solid var(--common-shadow-2);
+  border: 1px solid var(--common-shadow-1);
   border-radius: 4px;
   background: var(--box-bg-1);
   row-gap: 8px;
-  transition: border-color var(--motion-duration-fast) var(--motion-ease-standard);
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.ph-si-current {
-    border-width: 2px;
-    border-color: var(--common-shadow-2);
+    border-color: #e68a00ff;
+    box-shadow:
+      0 0 0 1px #e68a0040,
+      0 2px 10px #e68a0026;
   }
+}
+
+.dark .ph-si-box.ph-si-current {
+  border-color: var(--tgc-yellow-1);
+  box-shadow:
+    0 0 0 1px #ffcd0c4d,
+    0 2px 10px #ffcd0c26;
 }
 
 .ph-si-top {
@@ -708,6 +713,12 @@ async function shareItem(): Promise<void> {
   &:not(:disabled) {
     background: var(--tgc-od-orange);
     color: var(--tgc-white-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-si-box {
+    transition: none;
   }
 }
 </style>

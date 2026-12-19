@@ -7,7 +7,6 @@
         <button
           aria-label="相关记录"
           class="tg-icon-button"
-          data-html2canvas-ignore
           title="相关记录"
           type="button"
           @click.stop="openRecord()"
@@ -17,7 +16,6 @@
         <button
           aria-label="相关公告"
           class="tg-icon-button"
-          data-html2canvas-ignore
           title="相关公告"
           type="button"
           @click.stop="toInfoPost()"

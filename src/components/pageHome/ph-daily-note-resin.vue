@@ -116,13 +116,6 @@ function stopTimer(): void {
 }
 </script>
 <style lang="scss" scoped>
-@media (prefers-reduced-motion: reduce) {
-  .dn-flip-enter-active,
-  .dn-flip-leave-active {
-    transition: none;
-  }
-}
-
 .ph-dnr-box {
   position: relative;
   display: flex;
@@ -230,5 +223,17 @@ function stopTimer(): void {
 .dn-flip-leave-to {
   opacity: 0;
   transform: translateY(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dn-flip-enter-active,
+  .dn-flip-leave-active {
+    transition: none;
+  }
+
+  .dn-flip-enter-from,
+  .dn-flip-leave-to {
+    transform: none;
+  }
 }
 </style>

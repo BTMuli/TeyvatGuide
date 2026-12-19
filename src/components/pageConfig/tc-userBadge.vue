@@ -1,7 +1,7 @@
 <template>
-  <v-card class="tcu-box" variant="flat">
+  <v-card class="tcu-box">
     <template #prepend>
-      <v-avatar :image="userInfo.avatar" size="36" />
+      <v-avatar :image="userInfo.avatar" />
     </template>
     <template #title>{{ userInfo.nickname }}</template>
     <template #subtitle>{{ maskUid(userInfo.uid) }}</template>
@@ -12,10 +12,9 @@
           <v-btn
             aria-label="切换默认游戏账户"
             icon="mdi-gamepad-variant"
-            size="small"
             title="切换默认游戏账户"
             v-bind="props"
-            variant="tonal"
+            variant="outlined"
             @click="showAccounts()"
           />
         </template>
@@ -44,18 +43,16 @@
         :disabled="uid === undefined"
         aria-label="刷新用户信息"
         icon="mdi-refresh"
-        size="small"
         title="刷新用户信息"
-        variant="tonal"
+        variant="outlined"
         @click="confirmRefreshUser(uid!)"
       />
       <v-btn
         :disabled="cookie === undefined"
         aria-label="复制 Cookie"
         icon="mdi-cookie"
-        size="small"
         title="复制 Cookie"
-        variant="tonal"
+        variant="outlined"
         @click="confirmCopyCookie"
       />
       <v-menu location="start">
@@ -63,10 +60,9 @@
           <v-btn
             aria-label="切换账户"
             icon="mdi-account-switch"
-            size="small"
             title="切换账户"
             v-bind="props"
-            variant="tonal"
+            variant="outlined"
             @click="showMenu"
           />
         </template>
@@ -116,10 +112,9 @@
           <v-btn
             aria-label="添加账户"
             icon="mdi-account-plus"
-            size="small"
             title="添加账户"
             v-bind="props"
-            variant="tonal"
+            variant="outlined"
           />
         </template>
         <v-list>
@@ -404,44 +399,41 @@ async function clearUser(user: TGApp.App.Account.User): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
-@use "@styles/github.styles.scss" as github-styles;
-
 .tcu-box {
-  @include github-styles.github-card-shadow;
-
   position: relative;
   width: 100%;
   flex-shrink: 0;
-  border: 1px solid var(--common-shadow-1);
   border-radius: 8px;
-  background: var(--box-bg-1);
-  color: var(--box-text-1);
+  background-image: linear-gradient(
+    to right,
+    #f78ca0ff 0%,
+    #f9748fff 19%,
+    #fd868cff 60%,
+    #fe9a8bff 100%
+  );
+  box-shadow: 0 4px 12px var(--common-shadow-2);
+  color: var(--tgc-white-1);
 
   :deep(.v-card-title) {
-    color: var(--common-text-title);
     font-family: var(--font-title);
-    font-size: 16px;
+    font-size: 18px;
     font-weight: normal;
-    line-height: 22px;
+    line-height: 24px;
   }
 
   :deep(.v-card-subtitle) {
-    color: var(--box-text-4);
+    color: var(--tgc-white-1);
     font-size: 12px;
-    opacity: 1;
+    opacity: 0.88;
   }
 
   :deep(.v-card-text) {
     padding-top: 4px;
     padding-bottom: 8px;
-    color: var(--box-text-2);
+    color: var(--tgc-white-1);
     font-size: 13px;
     line-height: 18px;
   }
-}
-
-.dark .tcu-box {
-  @include github-styles.github-card-shadow("dark");
 }
 
 .tcu-btn {

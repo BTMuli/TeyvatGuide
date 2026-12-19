@@ -77,13 +77,18 @@
         >
           删除存档
         </v-btn>
-        <button :aria-pressed="hideFin" class="top-switch" type="button" @click="switchHideFin">
-          <v-icon v-if="hideFin" color="var(--tgc-od-green)">
-            mdi-checkbox-marked-circle-outline
-          </v-icon>
-          <v-icon v-else color="var(--box-text-4)">mdi-circle</v-icon>
-          <span>隐藏已完成</span>
-        </button>
+        <v-btn
+          :aria-pressed="hideFin"
+          :class="{ 'is-active': hideFin }"
+          :prepend-icon="
+            hideFin ? 'mdi-checkbox-marked-circle-outline' : 'mdi-checkbox-blank-circle-outline'
+          "
+          class="top-toggle-btn"
+          variant="outlined"
+          @click="switchHideFin"
+        >
+          隐藏已完成
+        </v-btn>
       </div>
       <div class="top-extension-actions">
         <TuaRecentMenu :items="recentAchievements" @select="handleRecentSelect" />
@@ -614,25 +619,18 @@ async function toYae(): Promise<void> {
   font-weight: normal;
 }
 
-.top-switch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 8px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  column-gap: 4px;
-  cursor: pointer;
+.top-toggle-btn {
+  height: 40px;
+  border-color: var(--common-shadow-2);
+  background: var(--box-bg-1);
+  color: var(--box-text-2);
   font-family: var(--font-title);
-  font-size: 18px;
   font-weight: normal;
 
-  &:focus-visible {
-    outline: 2px solid var(--common-focus-ring);
-    outline-offset: 2px;
+  &.is-active {
+    border-color: var(--tgc-od-green);
+    background: var(--tgc-btn-1);
+    color: var(--tgc-od-green);
   }
 }
 
