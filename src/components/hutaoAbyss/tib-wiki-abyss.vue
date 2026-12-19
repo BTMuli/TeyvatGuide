@@ -24,7 +24,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import { computed, onMounted, shallowRef } from "vue";
 
 import { AppCharacterData } from "@/data/index.js";

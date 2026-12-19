@@ -4,15 +4,6 @@
 
 **动效服务于空间定位与状态反馈，保持克制、流畅、高性能，并尊重系统减弱动态效果设置。**
 
-## 保留边界（「我的角色」界面豁免）
-
-- **豁免范围**：「我的角色」界面（`/user/characters`，对应 `src/pages/User/Characters.vue` 与
-  `src/components/userAvatar/*`）的既有 UI 与切换效果（卡片布局切换、名片灰度悬停过渡、
-  `TuaDetailOverlay` 通过 `TOverlay` 呈现的进出场动画、角色栏/左右切换以及 TPS 视图切换）保持原样，
-  不得在通用动效重构中被修改或覆盖。
-- 共享基础组件（如 `src/components/app/t-overlay.vue`）在升级其他页面或 `TopOverlay` 动效时，必须通过
-  显式参数或变体隔离，确保 `TuaDetailOverlay` 的现有切换效果完全不变。
-
 ## 动效语义 Token
 
 统一在 `src/assets/index.scss` 的 `:root` 中维护全局动效 token，不在组件内散落随意时长或夸张弹簧曲线：
@@ -56,13 +47,13 @@
 
 ### 3. 浮层、弹窗与面板
 
-- `TOverlay` 保留默认经典缩放行为以兼容「我的角色」`TuaDetailOverlay`；新增或提供 `motion="fluent"` 变体，
+- `TOverlay` 保留默认缩放行为以兼容依赖既有节奏的浮层，并提供 `motion="fluent"` 变体，
   由 `TopOverlay` 与现代浮层默认启用：遮罩平顺淡入，面板采用 `opacity` + `scale(0.96 -> 1)` +
   `translateY(8px -> 0)`，退场柔和收起，避免 `scale(1.5)` / `scale(0)` 突变。
 - 函数式全局组件（`dialog.vue`、`loading.vue`、`snackbar.vue`、`geetest.vue`、`hyperlink.vue`）统一使用
   Vue 3 标准过渡类名（`-enter-from` / `-leave-to`）和 Fluent 2 时长曲线，同时保持调用方 Promise 等待关闭的
   时序契约不被破坏。
-- `t-backTop.vue` 等遗留组件必须修复 Vue 2 残余过渡类名（`.fade-enter` → `.fade-enter-from`）。
+- `t-back-top.vue` 等组件使用 Vue 3 标准过渡类名（`.fade-enter-from` / `.fade-leave-to`）。
 
 ### 4. 微交互、状态切换与列表
 
@@ -75,6 +66,7 @@
 
 - 所有新增或修改的 `<Transition>`、`@keyframes` 与非瞬时 `transition` 必须配套
   `@media (prefers-reduced-motion: reduce)`，将动画禁用或降为 `0.01ms`（保证 Vue `transitionend` 事件仍可
-  按预期触发而不卡死关闭逻辑）。
+  按预期触发而不卡死关闭逻辑）；独立 `@media (prefers-reduced-motion: reduce)` 块必须放在对应普通样式与
+  `@keyframes` 之后，避免同优先级规则反过来覆盖降级声明。
 - JS 触发平滑滚动时（如回顶、目录定位）必须检测 `window.matchMedia("(prefers-reduced-motion: reduce)").matches`，
   为真时改用 `"instant"`。

@@ -68,7 +68,7 @@ import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 
-import TGameNavItem from "./t-gameNavItem.vue";
+import TGameNavItem from "./t-game-nav-item.vue";
 import TMiImg from "./t-mi-img.vue";
 import TRedeemCode from "./t-redeem-code.vue";
 import ToLivecode from "./to-livecode.vue";

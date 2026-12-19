@@ -47,12 +47,9 @@
 
 ## 迁移与例外
 
-- **「我的角色」界面豁免**：`src/pages/User/Characters.vue` 与 `src/components/userAvatar/*`（含
-  `TuaDetailOverlay` 使用 `TOverlay` 的既有外观和进出场切换效果）维持原样，不因全站规范整改而改动。
-- 全仓库除上述豁免组件外，不允许新增或保留 `<v-alert>`、`<v-dialog>`、`<v-snackbar>`；各旧组件中仍
-  直接基于 `TOverlay` 手写弹窗面板且适合收拢到 `TopOverlay` 的界面，应在改造该模块时按本规则统一迁移
-  （补齐 `titleId`、`closeAriaLabel`、`:closeDisabled` 与 `:showShare="false"`），并启用 `TopOverlay`
-  的 Fluent 2 浮层动效，同时保持业务数据流不变。
+- 既有 `v-dialog` / `v-alert` / `v-snackbar` 属于遗留用法：不因本规则批量重写，也不迁移任务范围外的组件。
+- 新增界面一律按本规则实现；修改既有组件时，只有该反馈/浮层本身属于当前任务范围才迁移，并保持文案、
+  交互与数据流不变。
 - 确需例外时先取得用户明确同意，并在交付说明中写清原因和范围。
 
 ## 验证

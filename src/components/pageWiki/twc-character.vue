@@ -206,7 +206,7 @@
 </template>
 <script lang="ts" setup>
 import TFloatingToc, { type FloatingTocItem } from "@comp/app/t-floating-toc.vue";
-import TItembox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItembox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import ToNameCard from "@comp/app/to-nameCard.vue";
 import TopNameCard from "@comp/app/top-nameCard.vue";
 import showSnackbar from "@comp/func/snackbar.js";

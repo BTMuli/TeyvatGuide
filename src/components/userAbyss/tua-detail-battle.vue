@@ -23,7 +23,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import TMiImg from "@comp/app/t-mi-img.vue";
 import { getRcStar } from "@utils/common/toolFunc.js";
 

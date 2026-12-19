@@ -161,8 +161,7 @@ onMounted(() => searchInput.value?.focus());
 - Choose `v-show` for frequently toggled content and `v-if` for lazy or infrequent branches.
 - Avoid legacy `.sync`, filters, event buses, `$refs`, Reactivity Transform macros, legacy Vue 2 `<Transition>`
   classes (`-enter` / `-leave`), `v-slot:` legacy syntax where `#` applies, and broad `getCurrentInstance()`
-  access. Modernize them within the requested scope (including repository-wide standardization passes outside the
-  protected `/user/characters` UI and transition effects).
+  access. Modernize them only within the requested scope.
 
 ## Reuse repository feedback and overlay primitives
 

@@ -23,8 +23,6 @@ description: Apply the Fluent 2 UI/UX design language to TeyvatGuide's Vue/Vueti
    详见[界面信息与辅助文案规则](../../rules/ui-content-rules.md)。
 7. 动效协调克制：路由、Tab、浮层与交互切换遵循[界面切换与动效规则](../../rules/ui-motion-rules.md)，
    并统一使用全局动效 token。
-8. 「我的角色」界面豁免：`/user/characters`（`src/pages/User/Characters.vue` 与
-   `src/components/userAvatar/*`，含 `TuaDetailOverlay` 的既有切换效果）保持原样，不在全站对齐中改动。
 
 ## 颜色
 
@@ -83,9 +81,9 @@ description: Apply the Fluent 2 UI/UX design language to TeyvatGuide's Vue/Vueti
 
 ## 组件（Vuetify 与容器）
 
-- Vuetify 组件圆角收敛到 `4px` / `8px` / `12px`，`v-btn` 不使用 `:rounded="true"` / `rounded="pill"`
-  胶囊形（除纯图标圆形按钮及豁免的「我的角色」界面外，全站优化时同步消除既有胶囊按钮并清理未定义
-  的 `--common-text-sub` / `--common-shadow-6`）。
+- Vuetify 组件圆角收敛到 `4px` / `8px` / `12px`，常规操作按钮不滥用 `:rounded="true"` / `rounded="pill"`
+  胶囊形（纯图标圆形按钮，或高难挑战顶栏用于区分跨模块跳转与页内操作的圆角按钮等明确层级设计除外）；
+  不使用未定义的 `--common-text-sub` / `--common-shadow-6`。
 - 按钮层级：
   - 主操作：常用 `variant="flat"` 搭配 `background: var(--tgc-btn-1); color: var(--btn-text)`（`TopOverlay`
     `#footer` 中的 `variant="flat"` 按钮已由公共面板自动应用 `utils.overlay-primary-button`；部分亮色强调按钮

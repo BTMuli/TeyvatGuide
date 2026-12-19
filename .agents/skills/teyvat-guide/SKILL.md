@@ -18,11 +18,8 @@ missing function comments. Use `package.json.conf.since` for version markers and
    with Rustfmt.
 6. Only use the desktop connector when the user explicitly requests tauri-connector screenshot recognition. Follow
    `../tauri-connector/SKILL.md` and reuse the running debug instance.
-7. Make the smallest coherent change for routine fixes; for explicitly requested repository-wide standardization,
-   follow the project rules across all modules except the protected "My Characters" (`/user/characters`) UI and
-   transition effects (`src/pages/User/Characters.vue`, `src/components/userAvatar/*`, and `TuaDetailOverlay`'s
-   existing `TOverlay` motion), and avoid bulk data rewrites or generated artifacts. Keep temporary work in a
-   dedicated subdirectory of the repository root's `temp/`. Follow the
+7. Make the smallest coherent change and avoid unrelated cleanup, bulk data rewrites, or generated artifacts.
+   Keep temporary work in a dedicated subdirectory of the repository root's `temp/`. Follow the
    [temporary file guidelines](../testing/SKILL.md#temporary-files) for tool output and cleanup.
 8. Use [testing and delivery checks](../testing/SKILL.md) to select validation proportional to the change. Add focused
    regression coverage when it protects changed behavior, and report the exact checks and any gaps. `pnpm lint`

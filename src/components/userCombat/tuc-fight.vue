@@ -19,7 +19,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import { getWikiBrief } from "@utils/game/wikiBrief.js";
 
 import { AppCharacterData } from "@/data/index.js";

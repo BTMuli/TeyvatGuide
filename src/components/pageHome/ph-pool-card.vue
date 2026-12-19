@@ -114,7 +114,7 @@ import "swiper/css";
 import "swiper/css/pagination";
 import "swiper/css/navigation";
 
-import TItemBox, { TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { TItemBoxData } from "@comp/app/t-item-box.vue";
 import TMiImg from "@comp/app/t-mi-img.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import postReq from "@req/postReq.js";

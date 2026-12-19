@@ -94,7 +94,7 @@
   </ToCalendar>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import useHomeStore from "@store/home.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
@@ -394,13 +394,6 @@ function getBoxData(item: TGApp.App.Calendar.Item): TItemBoxData {
 }
 </script>
 <style lang="scss" scoped>
-@media (prefers-reduced-motion: reduce) {
-  .tc-calendar-pane,
-  .tc-cultivation-pane {
-    animation: none;
-  }
-}
-
 .tc-top {
   display: grid;
   align-items: center;
@@ -508,6 +501,13 @@ function getBoxData(item: TGApp.App.Calendar.Item): TItemBoxData {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-calendar-pane,
+  .tc-cultivation-pane {
+    animation: none;
   }
 }
 </style>

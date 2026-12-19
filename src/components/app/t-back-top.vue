@@ -43,19 +43,6 @@ onMounted(() => window.addEventListener("scroll", handleScroll, { passive: true 
 onUnmounted(() => window.removeEventListener("scroll", handleScroll));
 </script>
 <style lang="scss" scoped>
-@media (prefers-reduced-motion: reduce) {
-  .back-top,
-  .fade-enter-active,
-  .fade-leave-active {
-    transition: none;
-  }
-
-  .fade-enter-from,
-  .fade-leave-to {
-    transform: none;
-  }
-}
-
 .back-top {
   position: fixed;
   z-index: var(--tgi-top);
@@ -108,5 +95,18 @@ onUnmounted(() => window.removeEventListener("scroll", handleScroll));
 .fade-leave-to {
   opacity: 0;
   transform: translateY(8px) scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back-top,
+  .fade-enter-active,
+  .fade-leave-active {
+    transition: none;
+  }
+
+  .fade-enter-from,
+  .fade-leave-to {
+    transform: none;
+  }
 }
 </style>

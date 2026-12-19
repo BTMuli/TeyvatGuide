@@ -50,7 +50,7 @@
   </v-data-table>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import { computed, shallowRef } from "vue";
 import type { DataTableHeader } from "vuetify/lib/components/VDataTable/types.js";
 

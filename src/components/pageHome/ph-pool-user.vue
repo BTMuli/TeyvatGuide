@@ -71,7 +71,7 @@
   />
 </template>
 <script lang="ts" setup>
-import TItemBox, { TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { TItemBoxData } from "@comp/app/t-item-box.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import gameEnum from "@enum/game.js";
 import fmtUtil from "@utils/display/fmtUtil.js";

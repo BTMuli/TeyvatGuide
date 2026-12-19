@@ -58,7 +58,7 @@ import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 
 import { type RouteLocationNormalizedLoaded, useRouter } from "vue-router";
 import { useTheme } from "vuetify";
 
-const TBackTop = defineAsyncComponent(() => import("@comp/app/t-backTop.vue"));
+const TBackTop = defineAsyncComponent(() => import("@comp/app/t-back-top.vue"));
 const TAppChangelog = defineAsyncComponent(() => import("@comp/app/t-app-changelog.vue"));
 
 const keepRouteInstanceNames: ReadonlySet<string> = new Set([
