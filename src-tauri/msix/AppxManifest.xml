@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Microsoft Store 版应用清单。@since Beta v0.14.4 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -67,7 +68,7 @@
         <desktop7:Extension Category="windows.shortcut">
           <desktop7:Shortcut
             File="$(Desktop)\TeyvatGuide.lnk"
-            Icon="TeyvatGuide.exe"
+            Icon="[{Package}]\Assets\TeyvatGuide.ico"
             Description="TeyvatGuide"
           />
         </desktop7:Extension>

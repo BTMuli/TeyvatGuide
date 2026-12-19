@@ -1,12 +1,12 @@
 // 构建文件
-// @since Beta v0.14.2
+// @since Beta v0.14.4
 
 use std::{env, path::Path};
 use tauri_build::{Attributes, DefaultPermissionRule, InlinedPlugin};
 
-/// 生成同步权限，并构建 Windows HDiffPatch 与原生托盘。
+/// 生成同步权限，并构建 Windows HDiffPatch 与桌面集成模块。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 fn main() {
   let record_sync = InlinedPlugin::new()
     .commands(&[
@@ -33,16 +33,17 @@ fn main() {
         if Path::new("lib/conf.json").is_file() { "conf.json" } else { "conf_dev.json" };
       println!("cargo:rustc-env=YAE_CONF_FILE={conf_file}");
       compile_hpatch();
-      compile_tray_menu();
+      compile_windows_shell();
     }
     _ => {}
   }
 }
 
-/// 编译 Windows Composition 托盘浮层并链接系统渲染库。
+/// 编译 Windows 快捷方式修复与 Composition 托盘浮层。
 ///
-/// @since Beta v0.14.2
-fn compile_tray_menu() {
+/// @since Beta v0.14.4
+fn compile_windows_shell() {
+  println!("cargo:rerun-if-changed=native/windows_icons.cpp");
   println!("cargo:rerun-if-changed=native/tray");
   cc::Build::new()
     .cpp(true)
@@ -52,9 +53,10 @@ fn compile_tray_menu() {
     .define("NOMINMAX", None)
     .flag_if_supported("/EHsc")
     .flag_if_supported("/utf-8")
+    .file("native/windows_icons.cpp")
     .file("native/tray/tray_menu.cpp")
     .file("native/tray/tray_menu_renderer.cpp")
-    .compile("teyvat_tray_menu");
+    .compile("teyvat_windows_shell");
   for library in [
     "advapi32",
     "comctl32",
@@ -66,7 +68,10 @@ fn compile_tray_menu() {
     "dxgi",
     "dxguid",
     "ole32",
+    "shell32",
     "shcore",
+    "user32",
+    "uuid",
     "windowsapp",
     "windowscodecs",
   ] {
