@@ -9,6 +9,7 @@
     contentMaxHeight="none"
     panelMaxHeight="calc(100dvh - 48px)"
     panelWidth="640px"
+    @after-leave="emits('afterLeave')"
   >
     <template #icon>
       <img alt="" class="tac-icon" src="/icon.webp" />
@@ -130,6 +131,7 @@ type ChangelogToken = {
   href?: string;
 };
 
+const emits = defineEmits<{ afterLeave: [] }>();
 const open = defineModel<boolean>({ required: true });
 const titleId = useId();
 const overlayRef = useTemplateRef<InstanceType<typeof TopOverlay>>("overlayRef");

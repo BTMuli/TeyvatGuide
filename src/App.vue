@@ -20,7 +20,11 @@
       </v-container>
     </v-main>
     <TBackTop />
-    <TAppChangelog v-if="showChangelog" v-model="showChangelog" />
+    <TAppChangelog
+      v-if="changelogMounted"
+      v-model="showChangelog"
+      @after-leave="changelogMounted = false"
+    />
   </v-app>
 </template>
 <script lang="ts" setup>
@@ -117,6 +121,7 @@ const showAndWatchWindow = useWindowResize(isMain, needResize);
  */
 type TrayClientAction = "daily_note" | "game_record";
 
+const changelogMounted = ref<boolean>(false);
 const showChangelog = ref<boolean>(false);
 const vuetifyTheme = computed<string>(() => (theme.value === "dark" ? "dark" : "light"));
 const vuetifyThemeApi = useTheme();
@@ -692,6 +697,7 @@ async function showChangelogIfNeeded(): Promise<void> {
       }
       if (displayedComparison !== 1) return;
     }
+    changelogMounted.value = true;
     showChangelog.value = true;
     lastChangelogVersion.value = currentVersion;
   } catch (error) {
