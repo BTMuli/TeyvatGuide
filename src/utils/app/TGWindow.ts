@@ -383,8 +383,32 @@ export function getWindowSize(label: string): PhysicalSize {
 }
 
 /**
+ * 将当前窗口居中于其当前所在的显示器工作区，避免跨平台默认 center 跳回系统主屏。
+ * @since Beta v0.14.4
+ * @param screen - 可选的已知显示器信息，缺省时自动读取当前显示器
+ * @returns 无返回值
+ */
+export async function centerWindowOnCurrentMonitor(screen?: Monitor | null): Promise<void> {
+  const monitor = screen === undefined ? await currentMonitor() : screen;
+  const windowCur = webviewWindow.getCurrentWebviewWindow();
+  if (monitor === null) {
+    await windowCur.center();
+    return;
+  }
+  const outerSize = await windowCur.outerSize();
+  await windowCur.setPosition(
+    new PhysicalPosition(
+      monitor.workArea.position.x +
+        Math.max(0, Math.round((monitor.workArea.size.width - outerSize.width) / 2)),
+      monitor.workArea.position.y +
+        Math.max(0, Math.round((monitor.workArea.size.height - outerSize.height) / 2)),
+    ),
+  );
+}
+
+/**
  * 按当前显示器工作区设置默认窗口大小并居中，屏幕不足时保留适配缩放。
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  * @returns 无返回值
  */
 export async function setWindowPos(): Promise<void> {
@@ -394,16 +418,7 @@ export async function setWindowPos(): Promise<void> {
     return;
   }
   if (!(await applyResizeForMonitor(screen, "reset"))) return;
-  const windowCur = webviewWindow.getCurrentWebviewWindow();
-  const outerSize = await windowCur.outerSize();
-  await windowCur.setPosition(
-    new PhysicalPosition(
-      screen.workArea.position.x +
-        Math.max(0, Math.round((screen.workArea.size.width - outerSize.width) / 2)),
-      screen.workArea.position.y +
-        Math.max(0, Math.round((screen.workArea.size.height - outerSize.height) / 2)),
-    ),
-  );
+  await centerWindowOnCurrentMonitor(screen);
 }
 
 /**

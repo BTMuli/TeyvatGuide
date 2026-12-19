@@ -311,11 +311,108 @@ pub async fn init_app(app_handle: AppHandle, cache_cleanup_threshold_mib: Option
   }
 }
 
-/// 创建或复用指定 label 的窗口。
+/// 解析子窗口应当锚定的目标显示器：优先跟随发起调用的窗口，其次跟随主窗口，最后回退主显示器。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.4
 ///
 /// # 参数
+/// - `app_handle`: 应用句柄。
+/// - `caller`: 发起调用的窗口（可选）。
+///
+/// # 返回
+/// 匹配到的目标显示器，无法获取时返回 `None`。
+pub(crate) fn resolve_anchor_monitor(
+  app_handle: &AppHandle,
+  caller: Option<&WebviewWindow>,
+) -> Option<tauri::Monitor> {
+  caller
+    .and_then(|window| window.current_monitor().ok().flatten())
+    .or_else(|| {
+      app_handle
+        .get_webview_window("TeyvatGuide")
+        .and_then(|window| window.current_monitor().ok().flatten())
+    })
+    .or_else(|| app_handle.primary_monitor().ok().flatten())
+    .or_else(|| {
+      app_handle.available_monitors().ok().and_then(|monitors| monitors.into_iter().next())
+    })
+}
+
+/// 计算窗口在目标工作区内的居中物理坐标，超出工作区时贴齐左上边界。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `work_area_pos`: 显示器工作区左上角物理坐标。
+/// - `work_area_size`: 显示器工作区物理尺寸。
+/// - `outer_size`: 窗口外框物理尺寸。
+///
+/// # 返回
+/// 居中后的窗口左上角物理坐标。
+pub(crate) fn calculate_centered_position(
+  work_area_pos: tauri::PhysicalPosition<i32>,
+  work_area_size: tauri::PhysicalSize<u32>,
+  outer_size: tauri::PhysicalSize<u32>,
+) -> tauri::PhysicalPosition<i32> {
+  let offset_x =
+    ((i64::from(work_area_size.width) - i64::from(outer_size.width)).max(0) / 2) as i32;
+  let offset_y =
+    ((i64::from(work_area_size.height) - i64::from(outer_size.height)).max(0) / 2) as i32;
+  tauri::PhysicalPosition::new(
+    work_area_pos.x.saturating_add(offset_x),
+    work_area_pos.y.saturating_add(offset_y),
+  )
+}
+
+/// 将窗口移动到目标显示器工作区、按该显示器 DPI 更新逻辑尺寸并居中。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `window`: 待定位的窗口。
+/// - `monitor`: 目标显示器；缺省时回退 Tauri 默认居中。
+/// - `logical_size`: 需要在目标显示器 DPI 下重新应用的逻辑宽高。
+///
+/// # 返回
+/// - `Ok(())`: 定位完成。
+/// - `Err(String)`: 窗口位置或尺寸设置失败的错误描述。
+pub(crate) fn center_window_on_monitor(
+  window: &WebviewWindow,
+  monitor: Option<&tauri::Monitor>,
+  logical_size: Option<(f64, f64)>,
+) -> Result<(), String> {
+  if let Some(target_monitor) = monitor {
+    let work_area = target_monitor.work_area();
+    // 先移入目标显示器工作区，使操作系统按目标显示器 DPI 更新窗口缩放上下文。
+    window
+      .set_position(tauri::Position::Physical(work_area.position))
+      .map_err(|error| error.to_string())?;
+    if let Some((width, height)) = logical_size {
+      window
+        .set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)))
+        .map_err(|error| error.to_string())?;
+    }
+    let outer_size = window.outer_size().map_err(|error| error.to_string())?;
+    let centered = calculate_centered_position(work_area.position, work_area.size, outer_size);
+    return window
+      .set_position(tauri::Position::Physical(centered))
+      .map_err(|error| error.to_string());
+  }
+
+  if let Some((width, height)) = logical_size {
+    window
+      .set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)))
+      .map_err(|error| error.to_string())?;
+  }
+  window.center().map_err(|error| error.to_string())
+}
+
+/// 创建或复用指定 label 的窗口，并默认跟随调用方或主窗口所在显示器居中。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `caller`: 发起调用的窗口。
 /// - `app_handle`: 应用句柄。
 /// - `label`: 窗口 label。
 /// - `url`: 窗口 URL。
@@ -326,40 +423,56 @@ pub async fn init_app(app_handle: AppHandle, cache_cleanup_threshold_mib: Option
 /// - `Err(String)`: 窗口操作失败的错误描述。
 #[tauri::command]
 pub async fn create_window(
+  caller: WebviewWindow,
   app_handle: AppHandle,
   label: String,
   url: String,
   option: WindowConfig,
 ) -> Result<(), String> {
   with_window_label_lock(&label, || {
+    let target_monitor = resolve_anchor_monitor(&app_handle, Some(&caller));
     if let Some(window) = app_handle.get_webview_window(&label) {
+      if window.is_minimized().unwrap_or(false) {
+        let _ = window.unminimize();
+      }
       let current_url = window.url().map_err(|error| error.to_string())?;
       let target_url = current_url.join(&url).map_err(|error| format!("窗口链接无效：{error}"))?;
-      window.navigate(target_url).map_err(|error| error.to_string())?;
-      window
-        .set_size(tauri::Size::Logical(tauri::LogicalSize::new(option.width, option.height)))
-        .map_err(|error| error.to_string())?;
+      if !option.visible {
+        window.hide().map_err(|error| error.to_string())?;
+      }
+      center_window_on_monitor(
+        &window,
+        target_monitor.as_ref(),
+        Some((option.width, option.height)),
+      )?;
       window.set_resizable(option.resizable).map_err(|error| error.to_string())?;
       window.set_title(&option.title).map_err(|error| error.to_string())?;
+      window.navigate(target_url).map_err(|error| error.to_string())?;
       if option.visible {
         window.show().map_err(|error| error.to_string())?;
         window.set_focus().map_err(|error| error.to_string())?;
-      } else {
-        window.hide().map_err(|error| error.to_string())?;
       }
-      return window.center().map_err(|error| error.to_string());
+      return Ok(());
     }
 
-    WebviewWindowBuilder::new(&app_handle, &label, WebviewUrl::App(url.into()))
+    let window = WebviewWindowBuilder::new(&app_handle, &label, WebviewUrl::App(url.into()))
       .inner_size(option.width, option.height)
       .resizable(option.resizable)
-      .visible(option.visible)
+      .visible(false)
       .title(option.title)
-      .center()
       .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required")
       .build()
-      .map(|_| ())
-      .map_err(|error| error.to_string())
+      .map_err(|error| error.to_string())?;
+    center_window_on_monitor(
+      &window,
+      target_monitor.as_ref(),
+      Some((option.width, option.height)),
+    )?;
+    if option.visible {
+      window.show().map_err(|error| error.to_string())?;
+      window.set_focus().map_err(|error| error.to_string())?;
+    }
+    Ok(())
   })
   .await
 }
@@ -1065,5 +1178,53 @@ pub fn is_process_running(process_name: String) -> bool {
       CloseHandle(snapshot);
       false
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::calculate_centered_position;
+  use tauri::{PhysicalPosition, PhysicalSize};
+
+  /// 验证主屏、正偏移副屏、负坐标副屏与超大窗口下的工作区居中坐标计算。
+  /// @since Beta v0.14.4
+  #[test]
+  fn calculates_centered_position_across_monitors() {
+    // 主屏 1920x1040 工作区
+    assert_eq!(
+      calculate_centered_position(
+        PhysicalPosition::new(0, 0),
+        PhysicalSize::new(1920, 1040),
+        PhysicalSize::new(960, 720),
+      ),
+      PhysicalPosition::new(480, 160),
+    );
+    // 右侧副屏 (x = 2560, y = 120)
+    assert_eq!(
+      calculate_centered_position(
+        PhysicalPosition::new(2560, 120),
+        PhysicalSize::new(1920, 1040),
+        PhysicalSize::new(960, 720),
+      ),
+      PhysicalPosition::new(3040, 280),
+    );
+    // 左侧/上方负坐标副屏 (x = -1920, y = -1080)
+    assert_eq!(
+      calculate_centered_position(
+        PhysicalPosition::new(-1920, -1080),
+        PhysicalSize::new(1920, 1040),
+        PhysicalSize::new(960, 720),
+      ),
+      PhysicalPosition::new(-1440, -920),
+    );
+    // 窗口大于工作区时贴齐目标工作区左上角，防止标题栏越界丢失
+    assert_eq!(
+      calculate_centered_position(
+        PhysicalPosition::new(-1920, 0),
+        PhysicalSize::new(800, 600),
+        PhysicalSize::new(960, 720),
+      ),
+      PhysicalPosition::new(-1920, 0),
+    );
   }
 }

@@ -1,5 +1,5 @@
 //! 客户端模块，负责操作米游社客户端
-//! @since Beta v0.14.2
+//! @since Beta v0.14.4
 
 mod account_cookies;
 #[cfg(target_os = "macos")]
@@ -23,9 +23,10 @@ const MHY_CLIENT_LABEL: &str = "mhy_client";
 
 /// 创建米游社客户端窗口，并在首次导航前绑定账号会话。
 ///
-/// @since Beta v0.14.1
+/// @since Beta v0.14.4
 ///
 /// # 参数
+/// - `caller`: 发起调用的窗口。
 /// - `handle`: Tauri 应用句柄。
 /// - `func`: 要打开的功能名。
 /// - `url`: 可选的自定义 URL。
@@ -37,6 +38,7 @@ const MHY_CLIENT_LABEL: &str = "mhy_client";
 /// - `Err(String)`: 链接无效或窗口操作失败的错误描述。
 #[tauri::command]
 pub async fn create_mhy_client(
+  caller: WebviewWindow,
   handle: AppHandle,
   func: String,
   url: String,
@@ -65,6 +67,7 @@ pub async fn create_mhy_client(
   tauri::async_runtime::spawn_blocking(move || {
     tauri::async_runtime::block_on(with_window_label_lock(MHY_CLIENT_LABEL, || {
       create_mhy_client_locked(
+        caller,
         handle,
         target_url,
         about_blank,
@@ -82,8 +85,10 @@ pub async fn create_mhy_client(
 
 /// 在米游社窗口锁内销毁旧窗口、轮换 Cookie 并创建新页面。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
+#[allow(clippy::too_many_arguments)]
 fn create_mhy_client_locked(
+  caller: WebviewWindow,
   handle: AppHandle,
   target_url: Url,
   about_blank: Url,
@@ -101,7 +106,8 @@ fn create_mhy_client_locked(
   #[cfg(not(target_os = "macos"))]
   let mhy_menu = menu::create_mhy_menu(handle.clone())?;
 
-  let trans_size = utils::get_window_size(&handle, win_width, win_height);
+  let target_monitor = crate::commands::resolve_anchor_monitor(&handle, Some(&caller));
+  let trans_size = utils::get_window_size(&handle, Some(&caller), win_width, win_height);
   let window_builder = WebviewWindowBuilder::new(
     &handle,
     MHY_CLIENT_LABEL,
@@ -110,7 +116,6 @@ fn create_mhy_client_locked(
     .inner_size(trans_size.0, trans_size.1)
     .visible(false)
     .title("米游社")
-    .center()
     .user_agent(&win_ua)
     .initialization_script(initialization_script)
     .additional_browser_args(
@@ -144,7 +149,9 @@ fn create_mhy_client_locked(
     return fail_mhy_client_initialization(&handle, error);
   }
 
-  if let Err(error) = window.center().map_err(|error| error.to_string()) {
+  if let Err(error) =
+    crate::commands::center_window_on_monitor(&window, target_monitor.as_ref(), Some(trans_size))
+  {
     return fail_mhy_client_initialization(&handle, error);
   }
   if let Err(error) = window.show().map_err(|error| error.to_string()) {
