@@ -67,14 +67,7 @@ async function toDonate(): Promise<void> {
 }
 
 async function logout(): Promise<void> {
-  if (
-    await showDialog.check(
-      "退出胡桃云账号？",
-      hutao.rewardEmail ? "同时清除本机保存的深渊奖励邮箱。" : undefined,
-    )
-  ) {
-    hutao.logout();
-  }
+  if (await showDialog.check("退出胡桃云账号？")) hutao.logout();
 }
 </script>
 <style lang="css" scoped>
