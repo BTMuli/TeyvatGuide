@@ -1,5 +1,5 @@
 //! 系统浏览器授权，随机值只在当前登录操作中有效。
-//! @since Beta v0.14.2
+//! @since Beta v0.14.4
 
 use super::{
   API, CLIENT_ID, DELETE_SCOPE, DesktopAuth, LoginRes, SCOPE, check_window, client, exchange,
@@ -53,13 +53,17 @@ fn authorize_url(state: &str, verifier: &str, allow_delete: bool) -> Url {
   url
 }
 
-/// 拒绝错配、重复、带片段的回调，错误 state 不消耗正在等待的授权。
-/// @since Beta v0.14.2
-fn parse_callback(raw: &str, expected: &str) -> Option<Result<String, &'static str>> {
+/// 仅提取固定回调地址上不带片段且长度受限的查询串。
+/// @since Beta v0.14.4
+pub(crate) fn callback_query(raw: &str) -> Option<&str> {
   let query = raw.strip_prefix(REDIRECT)?.strip_prefix('?')?;
-  if query.contains('#') || query.len() > 2048 {
-    return None;
-  }
+  (query.len() <= 2048 && !query.contains('#')).then_some(query)
+}
+
+/// 拒绝错配、重复、带片段的回调，错误 state 不消耗正在等待的授权。
+/// @since Beta v0.14.4
+fn parse_callback(raw: &str, expected: &str) -> Option<Result<String, &'static str>> {
+  let query = callback_query(raw)?;
   let (mut state, mut code, mut error) = (None, None, None);
   for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
     let field = match key.as_ref() {
