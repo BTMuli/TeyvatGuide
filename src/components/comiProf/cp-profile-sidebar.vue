@@ -3,18 +3,14 @@
     <div class="community-profile-sidebar-header">
       <div class="community-profile-sidebar-heading">
         <h2>{{ isOwnProfile ? "个人中心" : "用户信息" }}</h2>
-        <button
-          v-if="!isOwnProfile && followState"
-          :aria-label="followState.label"
-          :disabled="followLoading"
-          :title="followState.label"
-          class="community-profile-follow-state"
-          type="button"
-          @click="toggleFollow"
-        >
-          <v-progress-circular v-if="followLoading" indeterminate size="14" tag="span" width="2" />
-          <v-icon v-else aria-hidden="true" size="16">{{ followState.icon }}</v-icon>
-        </button>
+        <TUserFollow
+          v-if="!isOwnProfile && followRelation"
+          :following="followRelation.is_following"
+          :followed="followRelation.is_followed"
+          :loading="followLoading"
+          :size="28"
+          @toggle="emits('toggleFollow')"
+        />
       </div>
       <div class="community-profile-sidebar-actions">
         <v-btn
@@ -89,12 +85,9 @@
 </template>
 
 <script lang="ts" setup>
+import TUserFollow from "@comp/app/t-user-follow.vue";
 import CpProfilePublish from "@comp/comiProf/cp-profile-publish.vue";
-import showDialog from "@comp/func/dialog.js";
-import showSnackbar from "@comp/func/snackbar.js";
 import { useCommunityProfile } from "@hooks/useCommunityProfile.js";
-import communityReq from "@req/communityReq.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { getNotificationBadge } from "@utils/community/notification.js";
 import {
@@ -104,13 +97,14 @@ import {
   stepProfileTrail,
 } from "@utils/community/profile.js";
 import { getCommunityProfileRoute } from "@utils/community/profileRoute.js";
-import TGHttps from "@utils/network/TGHttps.js";
 import { storeToRefs } from "pinia";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import type { RouteLocationRaw } from "vue-router";
 
 type CpProfileSidebarProps = {
+  followRelation?: TGApp.BBS.User.FollowRelation;
+  followLoading: boolean;
   loading: boolean;
   unreadCounts: TGApp.BBS.Notification.UnreadRes["count"];
   notificationSettings?: TGApp.BBS.Notification.Settings;
@@ -118,7 +112,7 @@ type CpProfileSidebarProps = {
 
 type CpProfileSidebarEmits = {
   refresh: [];
-  followChange: [delta: number];
+  toggleFollow: [];
 };
 
 type NavigationItem = {
@@ -129,29 +123,13 @@ type NavigationItem = {
   badge?: TGApp.BBS.Notification.Badge;
 };
 
-type FollowState = {
-  icon: string;
-  label: string;
-};
-
-type AccountSnapshot = {
-  uid: string;
-  profileUid: string;
-  cookie: TGApp.App.Account.Cookie;
-};
-
 const { loading, unreadCounts, notificationSettings } = defineProps<CpProfileSidebarProps>();
 const emits = defineEmits<CpProfileSidebarEmits>();
-const followRelation = defineModel<TGApp.BBS.User.FollowRelation | undefined>("followRelation", {
-  required: true,
-});
-const { profileUid, isOwnProfile, canViewProfile, profile, selectedGid, gameOptions, currentGame } =
+const { profileUid, isOwnProfile, canViewProfile, selectedGid, gameOptions, currentGame } =
   useCommunityProfile();
 const router = useRouter();
 const route = useRoute();
-const { isLogin } = storeToRefs(useAppStore());
-const { cookie, uid } = storeToRefs(useUserStore());
-const followLoading = ref<boolean>(false);
+const { uid } = storeToRefs(useUserStore());
 const currentSection = computed<TGApp.BBS.Profile.Section>(
   () => route.meta.profileSection ?? "posts",
 );
@@ -197,46 +175,8 @@ const navigation = computed<Array<NavigationItem>>(() => {
   }
   return items;
 });
-const followState = computed<FollowState | undefined>(() => {
-  const relation = followRelation.value;
-  if (relation === undefined) return undefined;
-  if (relation.is_following && relation.is_followed) {
-    return { icon: "mdi-account-multiple-check-outline", label: "互关，点击取关" };
-  }
-  if (relation.is_following) {
-    return { icon: "mdi-account-check-outline", label: "已关注，点击取关" };
-  }
-  if (relation.is_followed) {
-    return { icon: "mdi-account-heart-outline", label: "粉丝，点击回关" };
-  }
-  return { icon: "mdi-account-plus-outline", label: "未关注，点击关注" };
-});
-let active = true;
-let requestVersion = 0;
 
 watch(profileUid, recordProfileVisit, { immediate: true });
-watch(
-  [
-    followRelation,
-    isLogin,
-    uid,
-    profileUid,
-    () => cookie.value?.account_id_v2,
-    () => cookie.value?.cookie_token_v2,
-    () => cookie.value?.ltuid_v2,
-    () => cookie.value?.ltoken_v2,
-  ],
-  () => {
-    requestVersion += 1;
-    followLoading.value = false;
-  },
-  { immediate: true },
-);
-
-onBeforeUnmount(() => {
-  active = false;
-  requestVersion += 1;
-});
 
 function getSectionRoute(section: TGApp.BBS.Profile.Section): RouteLocationRaw {
   return getCommunityProfileRoute(section, isOwnProfile.value ? undefined : profileUid.value, {
@@ -252,63 +192,6 @@ async function openTrailProfile(step: -1 | 1): Promise<void> {
       gid: String(sectionGid.value),
     }),
   );
-}
-
-function getAccountSnapshot(): AccountSnapshot | undefined {
-  if (!canViewProfile.value || uid.value === undefined || cookie.value === undefined)
-    return undefined;
-  return { uid: uid.value, profileUid: profileUid.value, cookie: { ...cookie.value } };
-}
-
-function isCurrentAccount(snapshot: AccountSnapshot, version: number): boolean {
-  const currentCookie = cookie.value;
-  return (
-    active &&
-    version === requestVersion &&
-    canViewProfile.value &&
-    uid.value === snapshot.uid &&
-    profileUid.value === snapshot.profileUid &&
-    currentCookie?.account_id_v2 === snapshot.cookie.account_id_v2 &&
-    currentCookie?.cookie_token_v2 === snapshot.cookie.cookie_token_v2 &&
-    currentCookie?.ltuid_v2 === snapshot.cookie.ltuid_v2 &&
-    currentCookie?.ltoken_v2 === snapshot.cookie.ltoken_v2
-  );
-}
-
-async function toggleFollow(): Promise<void> {
-  const relation = followRelation.value;
-  if (relation === undefined || followLoading.value) return;
-  const snapshot = getAccountSnapshot();
-  if (snapshot === undefined) {
-    showSnackbar.warn("当前账号凭据不可用，请重新登录米游社账号。");
-    return;
-  }
-  const follow = !relation.is_following;
-  if (!follow) {
-    const nickname = profile.value?.nickname.trim() || `用户 ${snapshot.profileUid}`;
-    const confirmed = await showDialog.checkF({
-      cancelLabel: "继续关注",
-      confirmLabel: "取消关注",
-      text: `确定要取消关注“${nickname}”吗？`,
-      title: "取消关注",
-    });
-    if (!confirmed || !isCurrentAccount(snapshot, requestVersion)) return;
-  }
-  const version = ++requestVersion;
-  followLoading.value = true;
-  try {
-    const response = await communityReq.setFollow(snapshot.cookie, snapshot.profileUid, follow);
-    if (!isCurrentAccount(snapshot, version)) return;
-    if (response.retcode !== 0) throw new Error(`[${response.retcode}] ${response.message}`);
-    followRelation.value = { ...relation, is_following: follow };
-    emits("followChange", follow ? 1 : -1);
-    showSnackbar.success(follow ? "关注成功" : "已取消关注");
-  } catch (cause) {
-    if (!isCurrentAccount(snapshot, version)) return;
-    showSnackbar.error(`${follow ? "关注" : "取消关注"}失败：${TGHttps.getErrMsg(cause)}`);
-  } finally {
-    if (isCurrentAccount(snapshot, version)) followLoading.value = false;
-  }
 }
 </script>
 
@@ -353,44 +236,6 @@ async function toggleFollow(): Promise<void> {
   justify-content: space-between;
   padding: 0 6px;
   gap: 4px;
-}
-
-.community-profile-follow-state {
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
-  box-sizing: border-box;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 4px;
-  background: var(--box-bg-2);
-  color: var(--box-text-2);
-  cursor: pointer;
-  transition:
-    background-color var(--motion-duration-fast) var(--motion-ease-standard),
-    border-color var(--motion-duration-fast) var(--motion-ease-standard);
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
-
-  &:focus-visible {
-    outline: 1px solid var(--tgc-od-orange);
-    outline-offset: 1px;
-  }
-
-  &:hover:not(:disabled) {
-    border-color: var(--common-shadow-2);
-    background: var(--box-bg-3);
-  }
 }
 
 .community-profile-sidebar-actions {

@@ -21,18 +21,12 @@
           </div>
           <div class="vp-ouu-right">
             <div class="vp-ouu-title-row">
-              <v-btn
-                v-if="canFollow && followState"
-                :aria-label="followState.label"
-                :class="{ following: followRelation?.is_following }"
-                :disabled="followLoading"
-                :icon="followState.icon"
+              <TUserFollow
+                v-if="canFollow && followRelation"
+                :following="followRelation.is_following"
+                :followed="followRelation.is_followed"
                 :loading="followLoading"
-                :title="followState.label"
-                class="vp-ou-follow"
-                size="16"
-                variant="outlined"
-                @click.stop="toggleFollow()"
+                @toggle="toggleFollow"
               />
               <h2 :id="titleId" class="vp-ouu-nickname">{{ userInfo.nickname }}</h2>
               <span class="vp-ouu-level">Lv.{{ userInfo.level_exp.level }}</span>
@@ -69,6 +63,7 @@
 <script lang="ts" setup>
 import TMiImg from "@comp/app/t-mi-img.vue";
 import TPostCard from "@comp/app/t-postcard.vue";
+import TUserFollow from "@comp/app/t-user-follow.vue";
 import TopOverlay from "@comp/app/top-overlay.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
@@ -86,7 +81,6 @@ import { storeToRefs } from "pinia";
 import { computed, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 type ToPostUserProps = { gid: number; uid: string; postId?: string };
-type FollowState = { icon: string; label: string };
 type AccountSnapshot = {
   uid: string;
   targetUid: string;
@@ -112,24 +106,6 @@ let activeSessionId = 0;
 let activeTargetUid = "";
 
 const canFollow = computed<boolean>(() => getAccountSnapshot() !== undefined);
-const followState = computed<FollowState | undefined>(() => {
-  const relation = followRelation.value;
-  if (relation === undefined) return undefined;
-  if (relation.is_following && relation.is_followed) {
-    return {
-      icon: "mdi-account-multiple-check-outline",
-      label: "互关，点击取关",
-      shortText: "互关",
-    };
-  }
-  if (relation.is_following) {
-    return { icon: "mdi-account-check-outline", label: "已关注，点击取关" };
-  }
-  if (relation.is_followed) {
-    return { icon: "mdi-account-heart-outline", label: "粉丝，点击回关" };
-  }
-  return { icon: "mdi-account-plus-outline", label: "未关注，点击关注" };
-});
 const avatarUrl = computed<string>(() => {
   if (!userInfo.value) return "";
   return getUserAvatar(userInfo.value);
@@ -470,38 +446,6 @@ async function loadPosts(sessionId: number, targetUid: string): Promise<void> {
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.vp-ou-follow {
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-
-  position: relative;
-  display: inline-flex;
-  box-sizing: border-box;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid;
-  border-radius: 4px;
-  background: var(--box-bg-2);
-  color: var(--tgc-od-white);
-  cursor: pointer;
-  font-size: 8px;
-  transition: color var(--motion-duration-fast) var(--motion-ease-standard);
-
-  &.following {
-    color: var(--tgc-od-green);
-
-    &:hover {
-      color: var(--tgc-od-red);
-    }
-  }
-
-  &:hover {
-    color: var(--tgc-od-blue);
-  }
 }
 
 .vp-ou-info {
