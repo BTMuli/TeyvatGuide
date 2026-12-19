@@ -39,9 +39,9 @@
         "label": "TeyvatGuide",
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required",
         "width": 1600,
-        "minWidth": 1600,
+        "minWidth": 800,
         "height": 900,
-        "minHeight": 900,
+        "minHeight": 450,
         "center": true,
         "visible": false
       }
