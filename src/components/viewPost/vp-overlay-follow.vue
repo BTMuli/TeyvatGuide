@@ -3,19 +3,20 @@
     <div class="vp-of-box">
       <div class="vo-of-top">
         <div class="vo-oft-left">
-          <img alt="" src="/platforms/mhy/mys.webp" />
-          <span>关注动态</span>
+          <img alt="icon" src="/platforms/mhy/mys.webp" />
+          <div class="vo-oft-info">
+            <span class="vo-oft-title">关注动态</span>
+            <span class="vo-oft-sub">
+              <span>已加载</span>
+              <span class="vo-oft-hint">{{ posts.length }}</span>
+              <span>条</span>
+            </span>
+          </div>
         </div>
         <div class="vo-oft-right">
-          <span class="vp-of-sub">已加载 {{ posts.length }} 条</span>
-          <v-btn
-            :loading
-            class="vo-of-btn"
-            prepend-icon="mdi-refresh"
-            size="small"
-            @click="loadMore(true)"
-          >
-            刷新
+          <span class="vp-of-sub">{{ fmtUtil.dateTime(Date.now()) }}</span>
+          <v-btn :icon="true" :loading class="vo-of-btn" size="24" @click="loadMore(true)">
+            <v-icon size="16">mdi-refresh</v-icon>
           </v-btn>
         </div>
       </div>
@@ -44,6 +45,7 @@ import { useBoxReachBottom } from "@hooks/reachBottom.js";
 import painterReq from "@req/painterReq.js";
 import useUserStore from "@store/user.js";
 import { openCommunityProfile } from "@utils/community/profile.js";
+import fmtUtil from "@utils/display/fmtUtil.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
@@ -162,19 +164,46 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 }
 
 .vo-oft-left {
+  position: relative;
   display: flex;
   align-items: center;
+  font-weight: normal;
+  gap: 4px;
+
+  img {
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    object-fit: cover;
+  }
+}
+
+.vo-oft-info {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  place-content: flex-start center;
+}
+
+.vo-oft-title {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 18px;
-  font-weight: normal;
-  gap: 6px;
+  line-height: 20px;
+}
 
-  img {
-    width: 28px;
-    height: 28px;
-    border-radius: 4px;
-    object-fit: cover;
+.vo-oft-sub {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  column-gap: 4px;
+  font-size: 12px;
+  line-height: 12px;
+
+  .vo-oft-hint {
+    color: var(--tgc-od-blue);
   }
 }
 
@@ -196,6 +225,12 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
   color: var(--btn-text);
   font-family: var(--font-title);
   font-weight: normal;
+
+  /* 处理 loading circle size */
+
+  :deep(.v-progress-circular) {
+    margin: 4px;
+  }
 }
 
 .dark .vo-of-btn {
