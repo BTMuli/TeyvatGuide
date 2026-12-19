@@ -196,7 +196,6 @@ function updateFormattedTime(): void {
     border-radius: 2px;
     background: transparent;
     cursor: pointer;
-    font: inherit;
     text-align: left;
 
     &:focus-visible {
