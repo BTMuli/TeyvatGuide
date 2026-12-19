@@ -1,52 +1,29 @@
 <!-- 极验验证组件 -->
 <template>
-  <transition name="func-geetest-outer">
-    <div v-show="show || showOuter" class="geetest-overlay" @click.self.prevent>
-      <transition name="func-geetest-inner">
-        <div v-show="showInner" class="geetest-box">
-          <div class="geetest-top">
-            <div class="geetest-title">请完成如下极验测试</div>
-          </div>
-          <div id="verify" class="geetest-mid">
-            <div id="geetest" ref="geetestRef"></div>
-          </div>
+  <Transition name="func-geetest" @after-leave="handleAfterLeave">
+    <div v-show="show" class="geetest-overlay" @click.self.prevent>
+      <div class="geetest-box">
+        <div class="geetest-top">
+          <div class="geetest-title">请完成如下极验测试</div>
         </div>
-      </transition>
+        <div id="verify" class="geetest-mid">
+          <div id="geetest" ref="geetestRef"></div>
+        </div>
+      </div>
     </div>
-  </transition>
+  </Transition>
 </template>
 <script lang="ts" setup>
-import { onWatcherCleanup, ref, useTemplateRef, watch } from "vue";
+import { nextTick, ref, useTemplateRef } from "vue";
 
 const show = ref<boolean>(false);
-const showOuter = ref<boolean>(false);
-const showInner = ref<boolean>(false);
-
 const geetestEl = useTemplateRef<HTMLDivElement>("geetestRef");
+let resolveLeave: (() => void) | undefined;
 
-watch(
-  () => show.value,
-  async () => {
-    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-    onWatcherCleanup(() => {
-      if (timer !== undefined) clearTimeout(timer);
-    });
-    const delay = (ms: number): Promise<void> =>
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      });
-    if (show.value) {
-      showOuter.value = true;
-      await delay(100);
-      showInner.value = true;
-      return;
-    }
-    await delay(100);
-    showInner.value = false;
-    await delay(300);
-    showOuter.value = false;
-  },
-);
+function handleAfterLeave(): void {
+  resolveLeave?.();
+  resolveLeave = undefined;
+}
 
 declare function initGeetest(
   params: TGApp.BBS.Geetest.InitGeetestParams,
@@ -62,116 +39,87 @@ async function displayBox(
   props: TGApp.BBS.Geetest.CreateRes,
   raw?: TGApp.BBS.CaptchaLogin.CaptchaAigis,
 ): Promise<TGApp.BBS.Geetest.GeetestVerifyRes | false> {
-  if ("challenge" in props) {
-    return await new Promise<TGApp.BBS.Geetest.GeetestVerifyRes | false>((resolve) => {
-      console.log("initGeetest", props);
-      initGeetest(
-        {
-          gt: props.gt,
-          challenge: props.challenge,
-          offline: false,
-          new_captcha: true,
-          product: "custom",
-          area: "#verify",
-          width: "250px",
-          https: true,
-        },
-        (captchaObj: TGApp.BBS.Geetest.GeetestCaptcha) => {
-          if (geetestEl.value === null) return;
-          geetestEl.value.innerHTML = "";
-          captchaObj.appendTo("#geetest");
-          captchaObj.onReady(() => (show.value = true));
-          captchaObj.onClose(() => {
-            const validate = captchaObj.getValidate();
-            show.value = false;
-            if (!validate) resolve(false);
-            resolve(validate);
+  let finished = false;
+  try {
+    const result = await new Promise<TGApp.BBS.Geetest.GeetestVerifyRes | false>(
+      (resolve, reject) => {
+        function attach(captcha: TGApp.BBS.Geetest.GeetestCaptcha): void {
+          if (finished) return;
+          if (!geetestEl.value) {
+            resolve(false);
+            return;
+          }
+
+          function finish(verify: boolean): void {
+            if (finished) return;
+            finished = true;
+            try {
+              resolve(verify ? captcha.getValidate() : false);
+            } catch (error) {
+              reject(error);
+            }
+          }
+
+          geetestEl.value.replaceChildren();
+          captcha.appendTo("#geetest");
+          captcha.onReady(() => {
+            if (!finished) show.value = true;
           });
-        },
-      );
-    });
-  }
-  return await new Promise<TGApp.BBS.Geetest.GeetestVerifyRes | false>((resolve) => {
-    console.log("initGeetest4", props, raw);
-    initGeetest4(
-      {
-        captchaId: props.gt,
-        riskType: props.risk_type,
-        product: "popup",
-        nextWidth: "250px",
-        lang: "zho",
-        userInfo: JSON.stringify({ session_id: raw?.session_id }),
-        https: true,
-        protocol: "https",
-      },
-      (captchaObj: TGApp.BBS.Geetest.GeetestCaptcha) => {
-        if (geetestEl.value === null) return;
-        geetestEl.value.innerHTML = "";
-        captchaObj.appendTo("#geetest");
-        captchaObj.onReady(() => (show.value = true));
-        captchaObj.onClose(() => {
-          show.value = false;
-          resolve(false);
-        });
-        captchaObj.onSuccess(() => {
-          const validate = captchaObj.getValidate();
-          show.value = false;
-          if (!validate) resolve(false);
-          resolve(validate);
-        });
+          // v3 在关闭时读取验证结果，v4 单独通知验证成功。
+          const isV3 = "challenge" in props;
+          captcha.onClose(() => finish(isV3));
+          if (!isV3) captcha.onSuccess(() => finish(true));
+        }
+
+        if ("challenge" in props) {
+          initGeetest(
+            {
+              gt: props.gt,
+              challenge: props.challenge,
+              offline: false,
+              new_captcha: true,
+              product: "custom",
+              area: "#verify",
+              width: "250px",
+              https: true,
+            },
+            attach,
+          );
+        } else {
+          initGeetest4(
+            {
+              captchaId: props.gt,
+              riskType: props.risk_type,
+              product: "popup",
+              nextWidth: "250px",
+              lang: "zho",
+              userInfo: JSON.stringify({ session_id: raw?.session_id }),
+              https: true,
+              protocol: "https",
+            },
+            attach,
+          );
+        }
       },
     );
-  });
+    return result || false;
+  } finally {
+    finished = true;
+    if (show.value) {
+      // SDK 可能在同一轮回调中就绪并关闭，先让 v-show 完成显示。
+      await nextTick();
+      await new Promise<void>((resolve) => {
+        resolveLeave = resolve;
+        show.value = false;
+      });
+    }
+  }
 }
 
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-geetest-outer-enter-active {
-  transition: opacity var(--motion-duration-normal) var(--motion-ease-decelerate);
-}
-
-.func-geetest-outer-leave-active {
-  transition: opacity var(--motion-duration-fast) var(--motion-ease-accelerate);
-}
-
-.func-geetest-inner-enter-active {
-  transition:
-    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
-    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
-}
-
-.func-geetest-inner-leave-active {
-  transition:
-    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
-    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
-}
-
-.func-geetest-inner-enter-from {
-  opacity: 0;
-  transform: translateY(8px) scale(0.96);
-}
-
-.func-geetest-inner-enter-to,
-.func-geetest-inner-leave-from {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-}
-
-.func-geetest-outer-enter-to,
-.func-geetest-outer-leave-from {
-  opacity: 1;
-}
-
-.func-geetest-outer-enter-from,
-.func-geetest-outer-leave-to {
-  opacity: 0;
-}
-
-.func-geetest-inner-leave-to {
-  opacity: 0;
-  transform: translateY(4px) scale(0.97);
-}
+@use "./overlay-motion.scss" as motion;
 
 .geetest-overlay {
   position: fixed;
@@ -227,17 +175,5 @@ defineExpose({ displayBox });
   height: 320px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .func-geetest-outer-enter-active,
-  .func-geetest-outer-leave-active,
-  .func-geetest-inner-enter-active,
-  .func-geetest-inner-leave-active {
-    transition: none;
-  }
-
-  .func-geetest-inner-enter-from,
-  .func-geetest-inner-leave-to {
-    transform: none;
-  }
-}
+@include motion.overlay("func-geetest", ".geetest-box");
 </style>

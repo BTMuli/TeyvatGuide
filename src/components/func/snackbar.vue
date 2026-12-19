@@ -1,6 +1,6 @@
 <!-- Snackbar 组件 -->
 <template>
-  <transition name="func-snackbar">
+  <Transition name="func-snackbar">
     <div v-show="show" class="func-snackbar-container">
       <div class="func-snackbar">
         <slot name="text">
@@ -8,22 +8,19 @@
         </slot>
       </div>
     </div>
-  </transition>
+  </Transition>
 </template>
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
+import { computed, onUnmounted, ref, shallowRef } from "vue";
 
-import { SnackbarParams } from "./snackbar.js";
+import type { SnackbarParams } from "./snackbar.js";
 
-const props = defineProps<SnackbarParams>();
-const data = shallowRef<SnackbarParams>(props);
+const data = shallowRef<SnackbarParams>({ text: "", color: "success", timeout: 1500 });
 const show = ref<boolean>(false);
 const bgColor = computed<string>(() => data.value.color);
 
 // eslint-disable-next-line no-undef
 let timer: NodeJS.Timeout | undefined = undefined;
-
-onMounted(() => displayBox(props));
 
 // 根据输入的颜色转换为 hex 格式
 function transColor(color: string): string {

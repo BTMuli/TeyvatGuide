@@ -1,14 +1,12 @@
 /**
  * loading 组件封装，函数式调用
- * @since Beta v0.13.2
+ * @since Beta v0.14.4
  */
 
-import type { ComponentInternalInstance, VNode } from "vue";
-import { h, render } from "vue";
+import { createFuncComponent } from "./func-component.js";
+import Loading from "./loading.vue";
 
-import loading from "./loading.vue";
-
-const loadingId = "tg-func-loading";
+const getLoading = createFuncComponent(Loading, "tg-func-loading");
 
 export type LoadingParams = { show: boolean; title?: string; subtitle?: string; empty?: boolean };
 type LoadingUpdateParams = Omit<LoadingParams, "show" | "subtitle"> & { timeout?: number };
@@ -16,33 +14,13 @@ type LoadingUpdateParams = Omit<LoadingParams, "show" | "subtitle"> & { timeout?
 const TIMEOUT: Readonly<number> = 150;
 
 /**
- * 自定义 loading 组件
- * @since Beta v0.6.7
- * @returns LoadingInstance
+ * 更新加载浮层，关闭时等待退场或重新打开。
+ * @since Beta v0.14.4
+ * @param option - 显示状态和加载内容
+ * @returns 本次状态更新任务
  */
-type LoadingInstance = ComponentInternalInstance & {
-  exposeProxy: { displayBox: (props: LoadingParams) => Promise<void> };
-};
-
-function renderBox(props: LoadingParams): VNode {
-  const container = document.createElement("div");
-  container.id = loadingId;
-  const boxVNode: VNode = h(loading, props);
-  render(boxVNode, container);
-  document.body.appendChild(container);
-  return boxVNode;
-}
-
-let loadingInstance: VNode;
-
 async function showLoadingFull(option: LoadingParams): Promise<void> {
-  if (loadingInstance !== undefined) {
-    const boxVue = <LoadingInstance>loadingInstance.component;
-    return await boxVue.exposeProxy.displayBox(option);
-  } else {
-    loadingInstance = renderBox(option);
-    return await showLoadingFull(option);
-  }
+  await getLoading().displayBox(option);
 }
 
 async function showLoadingStart(

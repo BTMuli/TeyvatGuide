@@ -1,14 +1,13 @@
 /**
  * dialog 组件封装，函数式调用
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  */
 
-import type { ComponentInternalInstance, VNode } from "vue";
-import { h, render } from "vue";
+import Dialog from "./dialog.vue";
+import { createFuncComponent, createOverlayQueue } from "./func-component.js";
 
-import dialog from "./dialog.vue";
-
-const dialogId = "tg-func-dialog";
+const getDialog = createFuncComponent(Dialog, "tg-func-dialog");
+const enqueueDialog = createOverlayQueue();
 
 export type DialogParams = DialogCheckParams | DialogInputParams;
 /** 基础弹窗参数 */
@@ -40,137 +39,8 @@ export type DialogInputParams = DialogBaseParams & {
 };
 
 /**
- * 自定义 confirm 组件
- * @since Beta v0.6.3
- */
-type DialogInstance = {
-  exposeProxy: {
-    displayCheckBox: (props: DialogCheckParams) => Promise<boolean | undefined>;
-    displayInputBox: (props: DialogInputParams) => Promise<string | false | undefined>;
-  };
-} & ComponentInternalInstance;
-
-function renderBox(props: DialogParams): VNode {
-  const container = document.createElement("div");
-  container.id = dialogId;
-  const boxVNode: VNode = h(dialog, props);
-  render(boxVNode, container);
-  document.body.appendChild(container);
-  return boxVNode;
-}
-
-let dialogInstance: VNode;
-
-/**
- * 函数式弹窗任务
- * @since Beta v0.13.0
- */
-type DialogTask<T> = () => Promise<T>;
-
-let dialogQueueTail: Promise<void> = Promise.resolve();
-
-/**
- * 按调用顺序串行执行函数式弹窗任务。
- * @since Beta v0.13.0
- * @param task - 待执行的弹窗任务
- * @returns 弹窗任务结果
- */
-function enqueueDialog<T>(task: DialogTask<T>): Promise<T> {
-  const previous = dialogQueueTail;
-  const current = previous.then(task, task);
-  dialogQueueTail = current.then(
-    () => undefined,
-    () => undefined,
-  );
-  return current;
-}
-
-async function showDialogFull(
-  mode: "check" | "input",
-  title: string,
-  text?: string,
-  input?: string,
-  otcancel?: boolean,
-): Promise<boolean | string | undefined> {
-  if (mode === "check") return await showDialogCheck(title, text, otcancel);
-  return await showDialogInput(title, text, input, otcancel);
-}
-
-async function showDialogCheck(
-  title: string,
-  text?: string,
-  otcancel?: boolean,
-): Promise<boolean | undefined> {
-  const params: DialogCheckParams = {
-    mode: "check",
-    title: title,
-    text: text,
-    otcancel: otcancel,
-  };
-  if (dialogInstance !== undefined) {
-    const boxVue = <DialogInstance>dialogInstance.component;
-    return await boxVue.exposeProxy.displayCheckBox(params);
-  } else {
-    dialogInstance = renderBox(params);
-    return await showDialogCheck(title, text, otcancel);
-  }
-}
-
-async function showDialogCheckFull(opts: DialogBaseParams): Promise<boolean | undefined> {
-  const params: DialogCheckParams = { mode: "check", ...opts };
-  if (dialogInstance !== undefined) {
-    const boxVue = <DialogInstance>dialogInstance.component;
-    return await boxVue.exposeProxy.displayCheckBox(params);
-  } else {
-    dialogInstance = renderBox(params);
-    return await showDialogCheckFull(opts);
-  }
-}
-
-async function showDialogInput(
-  title: string,
-  text?: string,
-  input?: string,
-  otcancel?: boolean,
-): Promise<string | false | undefined> {
-  const params: DialogInputParams = {
-    mode: "input",
-    title: title,
-    text: text,
-    input: input,
-    otcancel: otcancel,
-  };
-  if (dialogInstance !== undefined) {
-    const boxVue = <DialogInstance>dialogInstance.component;
-    return await boxVue.exposeProxy.displayInputBox(params);
-  } else {
-    dialogInstance = renderBox(params);
-    return await showDialogInput(title, text, input, otcancel);
-  }
-}
-
-/**
- * Input Mode 封装
- * @since Beta v0.10.2
- * @param opts - 参数
- * @returns 输入模式值
- */
-async function showDialogInputFull(
-  opts: Omit<DialogInputParams, "mode">,
-): Promise<string | false | undefined> {
-  const params: DialogInputParams = { mode: "input", ...opts };
-  if (dialogInstance !== undefined) {
-    const boxVue = <DialogInstance>dialogInstance.component;
-    return await boxVue.exposeProxy.displayInputBox(params);
-  } else {
-    dialogInstance = renderBox(params);
-    return await showDialogInputFull(opts);
-  }
-}
-
-/**
  * 排队调用完整弹窗封装。
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @param mode - 弹窗模式
  * @param title - 标题
  * @param text - 文本
@@ -185,12 +55,13 @@ function queuedDialogFull(
   input?: string,
   otcancel?: boolean,
 ): Promise<boolean | string | undefined> {
-  return enqueueDialog(() => showDialogFull(mode, title, text, input, otcancel));
+  if (mode === "check") return queuedDialogCheck(title, text, otcancel);
+  return queuedDialogInput(title, text, input, otcancel);
 }
 
 /**
  * 排队调用确认弹窗简易封装。
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @param title - 标题
  * @param text - 文本
  * @param otcancel - 是否允许点击外部取消
@@ -201,12 +72,12 @@ function queuedDialogCheck(
   text?: string,
   otcancel?: boolean,
 ): Promise<boolean | undefined> {
-  return enqueueDialog(() => showDialogCheck(title, text, otcancel));
+  return queuedDialogCheckFull({ title, text, otcancel });
 }
 
 /**
  * 排队调用输入弹窗简易封装。
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @param title - 标题
  * @param text - 文本
  * @param input - 默认输入值
@@ -219,29 +90,35 @@ function queuedDialogInput(
   input?: string,
   otcancel?: boolean,
 ): Promise<string | false | undefined> {
-  return enqueueDialog(() => showDialogInput(title, text, input, otcancel));
+  return queuedDialogInputFull({ title, text, input, otcancel });
 }
 
 /**
  * 排队调用输入弹窗完整封装。
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @param opts - 弹窗参数
  * @returns 输入结果
  */
 function queuedDialogInputFull(
   opts: Omit<DialogInputParams, "mode">,
 ): Promise<string | false | undefined> {
-  return enqueueDialog(() => showDialogInputFull(opts));
+  return enqueueDialog(async () => {
+    const { confirmed, input } = await getDialog().displayBox({ ...opts, mode: "input" });
+    return confirmed === true ? input : confirmed;
+  });
 }
 
 /**
  * 排队调用确认弹窗完整封装。
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @param opts - 弹窗参数
  * @returns 确认结果
  */
 function queuedDialogCheckFull(opts: DialogBaseParams): Promise<boolean | undefined> {
-  return enqueueDialog(() => showDialogCheckFull(opts));
+  return enqueueDialog(async () => {
+    const { confirmed } = await getDialog().displayBox({ ...opts, mode: "check" });
+    return confirmed;
+  });
 }
 
 const showDialog = {
