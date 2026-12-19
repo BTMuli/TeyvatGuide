@@ -546,18 +546,8 @@ async function shareItem(): Promise<void> {
     box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.ph-si-current {
-    border-color: #e68a00ff;
-    box-shadow:
-      0 0 0 1px #e68a0040,
-      0 2px 10px #e68a0026;
+    border: 1px solid var(--tgc-od-orange);
   }
-}
-
-.dark .ph-si-box.ph-si-current {
-  border-color: var(--tgc-yellow-1);
-  box-shadow:
-    0 0 0 1px #ffcd0c4d,
-    0 2px 10px #ffcd0c26;
 }
 
 .ph-si-top {
