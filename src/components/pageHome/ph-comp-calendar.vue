@@ -27,11 +27,11 @@
               color="var(--tgc-od-orange)"
               density="compact"
               mandatory
-              rounded="sm"
+              rounded="4"
               variant="outlined"
             >
-              <v-btn prepend-icon="mdi-account-outline" value="character">角色</v-btn>
-              <v-btn prepend-icon="mdi-sword" value="weapon">武器</v-btn>
+              <v-btn density="comfortable" icon="mdi-account" title="角色" value="character" />
+              <v-btn density="comfortable" icon="mdi-sword" title="武器" value="weapon" />
             </v-btn-toggle>
             <v-pagination v-model="page" :length :total-visible="5" class="tc-page" size="small" />
           </div>
@@ -410,10 +410,6 @@ function getBoxData(item: TGApp.App.Calendar.Item): TItemBoxData {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-
-  :deep(.v-btn-group) {
-    color: var(--common-text-title);
-  }
 }
 
 .tc-mode-switch {
