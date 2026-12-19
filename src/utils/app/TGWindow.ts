@@ -125,7 +125,8 @@ function getFittedZoom(
     }
     return zoom / textScale;
   }
-  return zoom < 1 ? zoom / textScale : 1;
+  // 手动模式在设计尺寸两侧使用相同的文本缩放基准，避免跨过 1 时跳变。
+  return Math.min(zoom, 1) / textScale;
 }
 
 /**
