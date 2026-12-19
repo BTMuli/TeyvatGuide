@@ -338,6 +338,50 @@ pub(crate) fn resolve_anchor_monitor(
     })
 }
 
+/// 规范化显示器或窗口缩放因子，异常值回退为 `1.0`。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `scale_factor`: 原始缩放因子。
+///
+/// # 返回
+/// 有限且大于 0 的缩放因子。
+fn normalize_scale_factor(scale_factor: f64) -> f64 {
+  if scale_factor.is_finite() && scale_factor > 0.0 { scale_factor } else { 1.0 }
+}
+
+/// 比较两个显示器句柄是否指向同一块物理显示器。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `current`: 窗口当前所在显示器。
+/// - `target`: 目标显示器。
+///
+/// # 返回
+/// 名称、位置、尺寸与缩放因子一致时返回 `true`。
+fn is_same_monitor(current: &tauri::Monitor, target: &tauri::Monitor) -> bool {
+  current.name() == target.name()
+    && current.position() == target.position()
+    && current.size() == target.size()
+    && (current.scale_factor() - target.scale_factor()).abs() < f64::EPSILON
+}
+
+/// 判断窗口当前实际归属的显示器是否已匹配目标显示器。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `window`: 待检查窗口。
+/// - `target`: 目标显示器。
+///
+/// # 返回
+/// 系统报告的当前显示器与目标一致时返回 `true`。
+fn window_matches_monitor(window: &WebviewWindow, target: &tauri::Monitor) -> bool {
+  window.current_monitor().ok().flatten().is_some_and(|current| is_same_monitor(&current, target))
+}
+
 /// 计算窗口在目标工作区内的居中物理坐标，超出工作区时贴齐左上边界。
 ///
 /// @since Beta v0.14.4
@@ -364,6 +408,237 @@ pub(crate) fn calculate_centered_position(
   )
 }
 
+/// 计算跨屏探测阶段将窗口中心对齐目标工作区中心的物理坐标（不夹紧负偏移）。
+///
+/// 用于窗口受最小尺寸限制仍大于目标工作区时最大化与目标显示器的相交面积。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `work_area_pos`: 目标工作区左上角物理坐标。
+/// - `work_area_size`: 目标工作区物理尺寸。
+/// - `outer_size`: 窗口外框物理尺寸。
+///
+/// # 返回
+/// 使窗口中心对齐目标工作区中心的左上角物理坐标。
+#[cfg(any(not(target_os = "macos"), test))]
+fn calculate_unclamped_centered_position(
+  work_area_pos: tauri::PhysicalPosition<i32>,
+  work_area_size: tauri::PhysicalSize<u32>,
+  outer_size: tauri::PhysicalSize<u32>,
+) -> tauri::PhysicalPosition<i32> {
+  let offset_x = ((i64::from(work_area_size.width) - i64::from(outer_size.width)) / 2) as i32;
+  let offset_y = ((i64::from(work_area_size.height) - i64::from(outer_size.height)) / 2) as i32;
+  tauri::PhysicalPosition::new(
+    work_area_pos.x.saturating_add(offset_x),
+    work_area_pos.y.saturating_add(offset_y),
+  )
+}
+
+/// 计算跨屏探测阶段用于确保窗口完整落入目标工作区的临时物理客户区尺寸。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `work_area_size`: 目标工作区物理尺寸。
+/// - `target_scale`: 目标显示器缩放因子。
+/// - `logical_size`: 最终目标逻辑宽高（可选）。
+///
+/// # 返回
+/// 不超过目标工作区一半宽高的临时物理尺寸（每边至少 1 像素）。
+#[cfg(any(not(target_os = "macos"), test))]
+fn calculate_transfer_probe_size(
+  work_area_size: tauri::PhysicalSize<u32>,
+  target_scale: f64,
+  logical_size: Option<(f64, f64)>,
+) -> tauri::PhysicalSize<u32> {
+  let max_w = (work_area_size.width / 2).max(1);
+  let max_h = (work_area_size.height / 2).max(1);
+  let scale = normalize_scale_factor(target_scale);
+  let (desired_w, desired_h) = match logical_size {
+    Some((width, height)) => {
+      let target = tauri::LogicalSize::new(width, height).to_physical::<u32>(scale);
+      (target.width.max(1), target.height.max(1))
+    }
+    None => (max_w, max_h),
+  };
+  tauri::PhysicalSize::new(desired_w.min(max_w).max(1), desired_h.min(max_h).max(1))
+}
+
+/// 计算窗口在目标工作区内的居中逻辑坐标，超出工作区时贴齐左上边界。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `work_area_pos`: 目标工作区左上角逻辑坐标。
+/// - `work_area_size`: 目标工作区逻辑尺寸。
+/// - `outer_size`: 窗口外框逻辑尺寸。
+///
+/// # 返回
+/// 居中后的窗口左上角逻辑坐标。
+#[cfg(any(target_os = "macos", test))]
+fn calculate_centered_logical_position(
+  work_area_pos: tauri::LogicalPosition<f64>,
+  work_area_size: tauri::LogicalSize<f64>,
+  outer_size: tauri::LogicalSize<f64>,
+) -> tauri::LogicalPosition<f64> {
+  let offset_x = ((work_area_size.width - outer_size.width).max(0.0) / 2.0).round();
+  let offset_y = ((work_area_size.height - outer_size.height).max(0.0) / 2.0).round();
+  tauri::LogicalPosition::new(work_area_pos.x + offset_x, work_area_pos.y + offset_y)
+}
+
+/// 计算跨屏探测阶段将窗口中心对齐目标工作区中心的逻辑坐标（不夹紧负偏移）。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `work_area_pos`: 目标工作区左上角逻辑坐标。
+/// - `work_area_size`: 目标工作区逻辑尺寸。
+/// - `outer_size`: 窗口外框逻辑尺寸。
+///
+/// # 返回
+/// 使窗口中心对齐目标工作区中心的左上角逻辑坐标。
+#[cfg(any(target_os = "macos", test))]
+fn calculate_unclamped_centered_logical_position(
+  work_area_pos: tauri::LogicalPosition<f64>,
+  work_area_size: tauri::LogicalSize<f64>,
+  outer_size: tauri::LogicalSize<f64>,
+) -> tauri::LogicalPosition<f64> {
+  let offset_x = ((work_area_size.width - outer_size.width) / 2.0).round();
+  let offset_y = ((work_area_size.height - outer_size.height) / 2.0).round();
+  tauri::LogicalPosition::new(work_area_pos.x + offset_x, work_area_pos.y + offset_y)
+}
+
+/// 计算跨屏探测阶段用于确保窗口完整落入目标工作区的临时逻辑客户区尺寸。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `work_area_size`: 目标工作区逻辑尺寸。
+/// - `logical_size`: 最终目标逻辑宽高（可选）。
+///
+/// # 返回
+/// 不超过目标工作区一半宽高的临时逻辑尺寸（每边至少 1 点）。
+#[cfg(any(target_os = "macos", test))]
+fn calculate_transfer_probe_logical_size(
+  work_area_size: tauri::LogicalSize<f64>,
+  logical_size: Option<(f64, f64)>,
+) -> tauri::LogicalSize<f64> {
+  let max_w = (work_area_size.width / 2.0).max(1.0);
+  let max_h = (work_area_size.height / 2.0).max(1.0);
+  let (desired_w, desired_h) = logical_size.unwrap_or((max_w, max_h));
+  tauri::LogicalSize::new(desired_w.min(max_w).max(1.0), desired_h.min(max_h).max(1.0))
+}
+
+/// macOS：统一以 AppKit 逻辑坐标跨屏移动、确认归属显示器后按目标尺寸居中。
+///
+/// 规避 `tao 0.38.0` 在 `set_outer_position` 中按窗口当前 `backingScaleFactor` 换算物理坐标导致停留在原屏的问题。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `window`: 待定位窗口。
+/// - `target_monitor`: 目标显示器。
+/// - `logical_size`: 最终目标逻辑宽高（可选）。
+///
+/// # 返回
+/// - `Ok(())`: 定位完成。
+/// - `Err(String)`: 窗口位置、尺寸或缩放因子操作失败。
+#[cfg(target_os = "macos")]
+fn center_window_on_target_macos(
+  window: &WebviewWindow,
+  target_monitor: &tauri::Monitor,
+  logical_size: Option<(f64, f64)>,
+) -> Result<(), String> {
+  let work_area = target_monitor.work_area();
+  let target_scale = normalize_scale_factor(target_monitor.scale_factor());
+  let work_area_pos = work_area.position.to_logical::<f64>(target_scale);
+  let work_area_size = work_area.size.to_logical::<f64>(target_scale);
+  if !window_matches_monitor(window, target_monitor) {
+    let probe_size = calculate_transfer_probe_logical_size(work_area_size, logical_size);
+    window.set_size(tauri::Size::Logical(probe_size)).map_err(|error| error.to_string())?;
+    window
+      .set_position(tauri::Position::Logical(work_area_pos))
+      .map_err(|error| error.to_string())?;
+    if !window_matches_monitor(window, target_monitor) {
+      let current_scale =
+        normalize_scale_factor(window.scale_factor().map_err(|error| error.to_string())?);
+      let outer_size =
+        window.outer_size().map_err(|error| error.to_string())?.to_logical::<f64>(current_scale);
+      let probe_pos =
+        calculate_unclamped_centered_logical_position(work_area_pos, work_area_size, outer_size);
+      window
+        .set_position(tauri::Position::Logical(probe_pos))
+        .map_err(|error| error.to_string())?;
+      if !window_matches_monitor(window, target_monitor) {
+        log::warn!("[window] 跨屏移动后系统仍未选中目标显示器：{:?}", target_monitor.name());
+      }
+    }
+  }
+  if let Some((width, height)) = logical_size {
+    window
+      .set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)))
+      .map_err(|error| error.to_string())?;
+  }
+  let current_scale =
+    normalize_scale_factor(window.scale_factor().map_err(|error| error.to_string())?);
+  let outer_size =
+    window.outer_size().map_err(|error| error.to_string())?.to_logical::<f64>(current_scale);
+  let centered = calculate_centered_logical_position(work_area_pos, work_area_size, outer_size);
+  window.set_position(tauri::Position::Logical(centered)).map_err(|error| error.to_string())
+}
+
+/// 非 macOS 平台：跨屏时先缩至目标工作区可容纳的物理探测尺寸，确认归属显示器后按目标 DPI 应用最终尺寸并居中。
+///
+/// 避免高缩放主屏上的大窗口移至低缩放副屏时因相交面积仍偏向主屏而沿用主屏 DPI。
+///
+/// @since Beta v0.14.4
+///
+/// # 参数
+/// - `window`: 待定位窗口。
+/// - `target_monitor`: 目标显示器。
+/// - `logical_size`: 最终目标逻辑宽高（可选）。
+///
+/// # 返回
+/// - `Ok(())`: 定位完成。
+/// - `Err(String)`: 窗口位置或尺寸操作失败。
+#[cfg(not(target_os = "macos"))]
+fn center_window_on_target_physical(
+  window: &WebviewWindow,
+  target_monitor: &tauri::Monitor,
+  logical_size: Option<(f64, f64)>,
+) -> Result<(), String> {
+  let work_area = target_monitor.work_area();
+  let target_scale = normalize_scale_factor(target_monitor.scale_factor());
+  if !window_matches_monitor(window, target_monitor) {
+    let probe_size = calculate_transfer_probe_size(work_area.size, target_scale, logical_size);
+    window.set_size(tauri::Size::Physical(probe_size)).map_err(|error| error.to_string())?;
+    window
+      .set_position(tauri::Position::Physical(work_area.position))
+      .map_err(|error| error.to_string())?;
+    if !window_matches_monitor(window, target_monitor) {
+      let outer_size = window.outer_size().map_err(|error| error.to_string())?;
+      let probe_pos =
+        calculate_unclamped_centered_position(work_area.position, work_area.size, outer_size);
+      window
+        .set_position(tauri::Position::Physical(probe_pos))
+        .map_err(|error| error.to_string())?;
+      if !window_matches_monitor(window, target_monitor) {
+        log::warn!("[window] 跨屏移动后系统仍未选中目标显示器：{:?}", target_monitor.name());
+      }
+    }
+  }
+  if let Some((width, height)) = logical_size {
+    // 按目标显示器缩放直接计算物理尺寸，避免隐藏窗口或消息未刷新时沿用 tao 缓存的旧缩放因子。
+    let target = tauri::LogicalSize::new(width, height).to_physical::<u32>(target_scale);
+    let target_physical = tauri::PhysicalSize::new(target.width.max(1), target.height.max(1));
+    window.set_size(tauri::Size::Physical(target_physical)).map_err(|error| error.to_string())?;
+  }
+  let outer_size = window.outer_size().map_err(|error| error.to_string())?;
+  let centered = calculate_centered_position(work_area.position, work_area.size, outer_size);
+  window.set_position(tauri::Position::Physical(centered)).map_err(|error| error.to_string())
+}
+
 /// 将窗口移动到目标显示器工作区、按该显示器 DPI 更新逻辑尺寸并居中。
 ///
 /// @since Beta v0.14.4
@@ -382,21 +657,10 @@ pub(crate) fn center_window_on_monitor(
   logical_size: Option<(f64, f64)>,
 ) -> Result<(), String> {
   if let Some(target_monitor) = monitor {
-    let work_area = target_monitor.work_area();
-    // 先移入目标显示器工作区，使操作系统按目标显示器 DPI 更新窗口缩放上下文。
-    window
-      .set_position(tauri::Position::Physical(work_area.position))
-      .map_err(|error| error.to_string())?;
-    if let Some((width, height)) = logical_size {
-      window
-        .set_size(tauri::Size::Logical(tauri::LogicalSize::new(width, height)))
-        .map_err(|error| error.to_string())?;
-    }
-    let outer_size = window.outer_size().map_err(|error| error.to_string())?;
-    let centered = calculate_centered_position(work_area.position, work_area.size, outer_size);
-    return window
-      .set_position(tauri::Position::Physical(centered))
-      .map_err(|error| error.to_string());
+    #[cfg(target_os = "macos")]
+    return center_window_on_target_macos(window, target_monitor, logical_size);
+    #[cfg(not(target_os = "macos"))]
+    return center_window_on_target_physical(window, target_monitor, logical_size);
   }
 
   if let Some((width, height)) = logical_size {
@@ -1183,8 +1447,13 @@ pub fn is_process_running(process_name: String) -> bool {
 
 #[cfg(test)]
 mod tests {
-  use super::calculate_centered_position;
-  use tauri::{PhysicalPosition, PhysicalSize};
+  use super::{
+    calculate_centered_logical_position, calculate_centered_position,
+    calculate_transfer_probe_logical_size, calculate_transfer_probe_size,
+    calculate_unclamped_centered_logical_position, calculate_unclamped_centered_position,
+    normalize_scale_factor,
+  };
+  use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 
   /// 验证主屏、正偏移副屏、负坐标副屏与超大窗口下的工作区居中坐标计算。
   /// @since Beta v0.14.4
@@ -1225,6 +1494,58 @@ mod tests {
         PhysicalSize::new(960, 720),
       ),
       PhysicalPosition::new(-1920, 0),
+    );
+  }
+
+  /// 验证 macOS 2x -> 1x 外接屏逻辑坐标居中与探测尺寸计算。
+  /// @since Beta v0.14.4
+  #[test]
+  fn calculates_logical_transfer_and_center_for_macos() {
+    assert_eq!(normalize_scale_factor(0.0), 1.0);
+    assert_eq!(normalize_scale_factor(f64::NAN), 1.0);
+    assert_eq!(normalize_scale_factor(2.0), 2.0);
+    // 右侧 1x 外接屏：逻辑工作区 (1920, 25), 1920x1055
+    let work_pos = LogicalPosition::new(1920.0, 25.0);
+    let work_size = LogicalSize::new(1920.0, 1055.0);
+    assert_eq!(
+      calculate_transfer_probe_logical_size(work_size, Some((960.0, 720.0))),
+      LogicalSize::new(960.0, 527.5),
+    );
+    assert_eq!(
+      calculate_centered_logical_position(work_pos, work_size, LogicalSize::new(960.0, 748.0)),
+      LogicalPosition::new(2400.0, 179.0),
+    );
+    // 窗口大于目标工作区时居中探测坐标保留负偏移以最大化目标屏重叠面积
+    assert_eq!(
+      calculate_unclamped_centered_logical_position(
+        LogicalPosition::new(-800.0, 0.0),
+        LogicalSize::new(800.0, 1280.0),
+        LogicalSize::new(1280.0, 800.0),
+      ),
+      LogicalPosition::new(-1040.0, 240.0),
+    );
+  }
+
+  /// 验证 Windows 高缩放主屏切往左侧低缩放竖屏时的探测尺寸与回退居中坐标。
+  /// @since Beta v0.14.4
+  #[test]
+  fn calculates_physical_transfer_probe_for_mixed_dpi_windows() {
+    // 左侧 1080x1920 @ 100% 竖屏工作区，目标窗口 960x720 逻辑尺寸
+    let probe =
+      calculate_transfer_probe_size(PhysicalSize::new(1080, 1920), 1.0, Some((960.0, 720.0)));
+    assert_eq!(probe, PhysicalSize::new(540, 720));
+    assert_eq!(
+      calculate_transfer_probe_size(PhysicalSize::new(1080, 1920), 1.0, None),
+      PhysicalSize::new(540, 960),
+    );
+    // 最小尺寸受限仍超过左侧竖屏宽度时，回退坐标使窗口中心对齐左侧竖屏中心以最大化重叠面积
+    assert_eq!(
+      calculate_unclamped_centered_position(
+        PhysicalPosition::new(-1080, 0),
+        PhysicalSize::new(1080, 1920),
+        PhysicalSize::new(2000, 1500),
+      ),
+      PhysicalPosition::new(-1540, 210),
     );
   }
 }
