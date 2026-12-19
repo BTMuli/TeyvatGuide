@@ -1,16 +1,30 @@
 <template>
   <div class="tbc-box" :class="isActive ? 'active' : ''" data-html2canvas-ignore>
-    <div class="tbc-btn" @click="switchCollect()" :title="collectTitle">
+    <button
+      :aria-label="collectTitle"
+      :aria-pressed="isActive"
+      :title="collectTitle"
+      class="tbc-btn"
+      type="button"
+      @click="switchCollect()"
+    >
       <v-icon size="20">
         {{ isActive ? "mdi-star" : "mdi-star-outline" }}
       </v-icon>
-    </div>
+    </button>
     <div v-if="isMiyoushe" class="tbc-edit tbc-miyoushe" title="米游社收藏">
       <img alt="米游社收藏" src="/platforms/mhy/mys.webp" />
     </div>
-    <div v-else-if="isCollected" class="tbc-edit" title="编辑收藏" @click="showEdit = !showEdit">
+    <button
+      v-else-if="isCollected"
+      aria-label="编辑收藏"
+      class="tbc-edit"
+      title="编辑收藏"
+      type="button"
+      @click="showEdit = !showEdit"
+    >
       <v-icon size="8">mdi-pencil</v-icon>
-    </div>
+    </button>
   </div>
   <VpOverlayCollect v-model="showEdit" :post="props.data" @submit="refresh()" />
 </template>
@@ -124,6 +138,17 @@ async function switchCollect(): Promise<void> {
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
 
+@media (prefers-reduced-motion: reduce) {
+  .tbc-box {
+    transition: none;
+
+    &:hover,
+    &:active {
+      transform: none;
+    }
+  }
+}
+
 .tbc-box {
   @include github-styles.github-card;
 
@@ -138,8 +163,10 @@ async function switchCollect(): Promise<void> {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.active {
     background: var(--tgc-btn-1);
@@ -149,11 +176,11 @@ async function switchCollect(): Promise<void> {
 
   &:hover {
     box-shadow: 2px 4px 12px var(--common-shadow-4);
-    transform: scale(1.15);
+    transform: scale(1.06);
   }
 
   &:active {
-    transform: scale(0.95);
+    transform: scale(0.96);
   }
 
   &:hover:not(.active) {
@@ -171,7 +198,7 @@ async function switchCollect(): Promise<void> {
     @include github-styles.github-card("dark");
 
     &:hover {
-      background: var(--common-shadow-6);
+      background: var(--box-bg-4);
     }
   }
 }
@@ -182,10 +209,21 @@ async function switchCollect(): Promise<void> {
   position: relative;
   z-index: 1;
   display: flex;
-  width: 20px;
-  height: 20px;
+  width: 100%;
+  height: 100%;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .tbc-edit {
@@ -201,9 +239,16 @@ async function switchCollect(): Promise<void> {
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
+  padding: 0;
   border: unset;
   border-radius: 50%;
+  color: inherit;
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .tbc-miyoushe {

@@ -2001,6 +2001,10 @@ defineExpose({
 }
 
 .post-composer-cover-option {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: block;
   overflow: hidden;
@@ -2013,7 +2017,7 @@ defineExpose({
   background: var(--app-page-bg);
   cursor: pointer;
   line-height: 0;
-  transition: border-color 120ms ease;
+  transition: border-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   img {
     display: block;

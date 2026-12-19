@@ -34,7 +34,6 @@ const hasDiscount = computed<boolean>(() => current.value > 0);
   border-radius: 4px;
   background: var(--box-bg-2);
   gap: 4px;
-  transition: all 0.3s ease;
 
   &.phdnb-highlight {
     background: linear-gradient(135deg, var(--tgc-od-orange) -60%, var(--box-bg-2) 60%);
@@ -66,6 +65,7 @@ const hasDiscount = computed<boolean>(() => current.value > 0);
 .pdb-boss-title {
   font-family: var(--font-title);
   font-size: 13px;
+  font-weight: normal;
   white-space: nowrap;
 }
 

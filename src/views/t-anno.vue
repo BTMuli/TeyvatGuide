@@ -4,9 +4,9 @@
   <TPinWin />
   <TShareBtn selector=".anno-body" :title="`Anno_${route.params.anno_id}`" />
   <div class="anno-body" v-if="annoData">
-    <div class="anno-info" @click="createAnnoJson">
+    <button class="anno-info" title="查看公告 JSON" type="button" @click="createAnnoJson">
       AnnoID: {{ annoId }} | Render by TeyvatGuide v{{ appVersion }}
-    </div>
+    </button>
     <div class="anno-title">{{ parseText(annoData.subtitle) }}</div>
     <div class="anno-subtitle">{{ annoData.title }}</div>
     <div class="anno-content">
@@ -97,12 +97,24 @@ async function createAnnoJson(): Promise<void> {
 .anno-info {
   position: relative;
   display: flex;
+  width: 100%;
   align-items: end;
   justify-content: space-between;
+  padding: 2px 0;
+  border: none;
   border-bottom: 1px dashed var(--common-shadow-2);
+  background: transparent;
   color: var(--box-text-1);
+  cursor: pointer;
+  font: inherit;
   font-size: 12px;
   opacity: 0.3;
+
+  &:focus-visible {
+    opacity: 0.9;
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .anno-body {
@@ -116,6 +128,7 @@ async function createAnnoJson(): Promise<void> {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 }
 
 .anno-subtitle {

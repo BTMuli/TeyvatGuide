@@ -1,18 +1,15 @@
 <!-- 链接卡片组件 -->
 <template>
   <div class="tp-lc-box">
-    <TMiImg
-      :src="props.data.insert.link_card.cover"
-      alt="cover"
-      class="tp-lc-cover"
-      @click="toLink()"
-    />
+    <div class="tp-lc-cover-wrap" title="点击查看详情" @click="toLink()">
+      <TMiImg :src="props.data.insert.link_card.cover" alt="cover" class="tp-lc-cover" />
+    </div>
     <div class="tp-lc-info">
       <span class="tp-lc-title">{{ props.data.insert.link_card.title }}</span>
       <div v-if="props.data.insert.link_card.price" class="tp-lc-price">
         {{ props.data.insert.link_card.price }}
       </div>
-      <div class="tp-lc-btn" @click="toLink()">{{ btnText }} ></div>
+      <button class="tp-lc-btn" type="button" @click="toLink()">{{ btnText }} ></button>
     </div>
   </div>
 </template>
@@ -104,14 +101,21 @@ async function toLink(): Promise<void> {
 }
 
 .tp-lc-cover {
-  max-width: 50%;
+  max-width: 100%;
   max-height: 180px;
   border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.5s;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
+}
 
-  &:hover {
-    scale: 0.9;
+.tp-lc-cover-wrap {
+  display: flex;
+  max-width: 50%;
+  flex-shrink: 0;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover .tp-lc-cover {
+    transform: scale(0.98);
   }
 }
 
@@ -128,6 +132,7 @@ async function toLink(): Promise<void> {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
   text-align: left;
   word-break: break-all;
 }
@@ -140,9 +145,29 @@ async function toLink(): Promise<void> {
 
 .tp-lc-btn {
   display: inline-block;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 4px;
   margin-left: auto;
+  background: transparent;
   color: #00c3ffff;
   cursor: pointer;
+  font: inherit;
   text-align: right;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-lc-cover {
+    transition: none;
+  }
+
+  .tp-lc-cover-wrap:hover .tp-lc-cover {
+    transform: none;
+  }
 }
 </style>

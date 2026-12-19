@@ -1,28 +1,35 @@
 <template>
-  <TOverlay v-model="visible">
-    <div class="toc-box">
-      <div class="toc-title">请选择要跳转的频道</div>
-      <div class="toc-list">
-        <button
-          v-for="item in channelList"
-          :key="item.gid"
-          :class="props.gid === item.gid.toString() ? 'active' : ''"
-          class="toc-list-item"
-          :aria-current="props.gid === item.gid.toString() ? 'page' : undefined"
-          :aria-label="`切换到${item.title}频道`"
-          type="button"
-          @click="toChannel(item)"
-        >
-          <img :src="item.icon" alt="icon" />
-          <span class="toc-list-title">{{ item.title }}</span>
-          <span class="toc-list-id">GID:{{ item.gid }}</span>
-        </button>
-      </div>
+  <TopOverlay
+    v-model="visible"
+    :showShare="false"
+    :titleId
+    class="toc-overlay"
+    closeAriaLabel="关闭切换频道"
+    panelWidth="560px"
+  >
+    <template #header>
+      <h2 :id="titleId" class="toc-title">切换频道</h2>
+    </template>
+    <div class="toc-list">
+      <button
+        v-for="item in channelList"
+        :key="item.gid"
+        :aria-current="props.gid === item.gid.toString() ? 'page' : undefined"
+        :aria-label="`切换到${item.title}频道`"
+        :class="{ active: props.gid === item.gid.toString() }"
+        class="toc-list-item"
+        type="button"
+        @click="toChannel(item)"
+      >
+        <img :src="item.icon" alt="" />
+        <span class="toc-list-title">{{ item.title }}</span>
+        <span class="toc-list-id">GID:{{ item.gid }}</span>
+      </button>
     </div>
-  </TOverlay>
+  </TopOverlay>
 </template>
 <script lang="ts" setup>
-import TOverlay from "@comp/app/t-overlay.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import bbsEnum from "@enum/bbs.js";
 import useAppStore from "@store/app.js";
@@ -30,7 +37,7 @@ import useBBSStore from "@store/bbs.js";
 import useCommunityBrowsingStore from "@store/communityBrowsing.js";
 import { resolveNewsType } from "@utils/bbs/newsType.js";
 import { storeToRefs } from "pinia";
-import { onMounted, shallowRef } from "vue";
+import { onMounted, shallowRef, useId } from "vue";
 import { useRouter } from "vue-router";
 
 type ChannelItem = { icon: string; title: string; gid: number };
@@ -41,6 +48,7 @@ const browsingStore = useCommunityBrowsingStore();
 const { recentNewsType } = storeToRefs(useAppStore());
 const { gameList } = storeToRefs(bbsStore);
 const router = useRouter();
+const titleId = useId();
 const channelList = shallowRef<Array<ChannelItem>>();
 const props = defineProps<ToChannelProps>();
 const visible = defineModel<boolean>({ default: false });
@@ -68,74 +76,97 @@ async function toChannel(item: ChannelItem): Promise<void> {
   });
 }
 </script>
-<style lang="css" scoped>
-.toc-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 8px;
-  border-radius: 4px;
-  background: var(--app-page-bg);
-  row-gap: 12px;
+<style lang="scss" scoped>
+.toc-overlay {
+  :deep(.tolp-header) {
+    padding: 8px 12px 8px 16px;
+  }
 }
 
 .toc-title {
+  margin: 0;
   color: var(--common-text-title);
   font-family: var(--font-title);
-  font-size: 18px;
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 22px;
 }
 
 .toc-list {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  grid-template-columns: repeat(3, 1fr);
 }
 
 .toc-list-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: flex;
+  min-width: 156px;
+  box-sizing: border-box;
+  flex: 1 1 calc(33.333% - 8px);
   align-items: center;
-  justify-content: start;
-  padding: 0;
+  justify-content: flex-start;
+  padding: 8px;
   border: 1px solid var(--common-shadow-1);
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--box-bg-1);
   color: var(--box-text-1);
-  column-gap: 8px;
+  column-gap: 10px;
   cursor: pointer;
   font: inherit;
   text-align: left;
-  transition: all 0.5s linear;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:hover {
+    border-color: var(--common-shadow-2);
+    background: var(--box-bg-2);
+  }
 
   &:focus-visible {
-    outline: 2px solid var(--common-text-title);
+    outline: 2px solid var(--common-focus-ring);
     outline-offset: 2px;
   }
 
   &.active {
-    border: 1px solid var(--common-shadow-1);
+    border-color: var(--common-text-title);
     background: var(--box-bg-2);
-    color: var(--box-text-2);
   }
 
   img {
-    width: 48px;
-    height: 48px;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    object-fit: cover;
   }
+}
 
-  .toc-list-title {
-    margin-right: 8px;
-    font-family: var(--font-title);
-    font-size: 16px;
-  }
+.toc-list-title {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  color: var(--box-text-1);
+  font-family: var(--font-title);
+  font-size: 15px;
+  font-weight: normal;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .toc-list-id {
-    position: absolute;
-    right: 4px;
-    bottom: 2px;
-    font-size: 6px;
-    opacity: 0.3;
-  }
+.toc-list-id {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  color: var(--box-text-4);
+  font-size: 9px;
+  line-height: 12px;
+  opacity: 0.4;
 }
 </style>

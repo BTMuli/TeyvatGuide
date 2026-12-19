@@ -240,9 +240,12 @@ watch(
 );
 
 onMounted(async () => {
-  if (isDailyNote.value) await loadDailyNoteData();
-  else await loadSignData();
-  emits("success");
+  try {
+    if (isDailyNote.value) await loadDailyNoteData();
+    else await loadSignData();
+  } finally {
+    emits("success");
+  }
 });
 
 async function loadDailyNoteData(): Promise<void> {

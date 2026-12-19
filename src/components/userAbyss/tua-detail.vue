@@ -2,7 +2,9 @@
 <template>
   <div ref="floorEl" class="tuad-box">
     <div class="tuad-title">
-      <div class="title" @click="shareFloor()">第{{ props.floor.id }}层</div>
+      <button aria-label="分享本层战绩" class="title" type="button" @click="shareFloor()">
+        第{{ props.floor.id }}层
+      </button>
       <div class="append">
         <span>{{ props.floor.winStar }}</span>
         <span>/{{ props.floor.maxStar }}</span>
@@ -71,7 +73,7 @@ async function shareFloor(): Promise<void> {
   }
 }
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
 .tuad-box {
   position: relative;
   display: flex;
@@ -98,7 +100,18 @@ async function shareFloor(): Promise<void> {
   white-space: nowrap;
 
   .title {
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
     cursor: pointer;
+    font: inherit;
+
+    &:focus-visible {
+      outline: 2px solid var(--common-focus-ring);
+      outline-offset: 2px;
+    }
   }
 
   .append {
@@ -111,6 +124,7 @@ async function shareFloor(): Promise<void> {
     span:first-child {
       color: var(--tgc-od-orange);
       font-family: var(--font-title);
+      font-weight: normal;
     }
 
     img {

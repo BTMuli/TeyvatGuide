@@ -1,88 +1,94 @@
 <!-- 名片详情浮窗 -->
 <template>
-  <TOverlay v-if="props.data" v-model="visible" leftOffset="auto" :top-offset>
+  <TOverlay v-if="props.data" v-model="visible" :top-offset leftOffset="auto" motion="fluent">
     <div class="ton-container">
       <slot name="left"></slot>
-      <div :class="{ 'has-achievements': props.achievementSeries }" class="ton-box">
-        <img
-          v-if="props.data"
-          :src="`/WIKI/nameCard/profile/${props.data.name}.webp`"
-          alt="bg"
-          class="ton-bg"
-        />
-        <div class="ton-surface">
-          <div class="ton-content">
-            <span>{{ props.data.name }}</span>
-            <span>{{ parseNameCard(props.data.desc) }}</span>
-            <span>{{ props.data.source }}</span>
-          </div>
-          <div :class="getNameCardTypeClass(props.data.type)" class="ton-type">
-            {{ props.data.type }}
-          </div>
-          <div class="ton-sign">
-            {{ props.achievementSeries ? "UID" : "ID" }}:{{
-              props.achievementSeries ? maskUid(props.achievementSeries.uid) : props.data.id
-            }}
-            | TeyvatGuide v{{ version }}
-          </div>
-          <section
-            v-if="props.achievementSeries"
-            class="ton-achievements"
-            aria-label="系列成就完成状态"
-          >
-            <header class="ton-achievements-heading">
-              <h3>{{ props.achievementSeries.name }}</h3>
-              <span>{{ completedCount }}/{{ props.achievementSeries.items.length }}</span>
-            </header>
-            <v-progress-linear
-              :modelValue="completionPercentage"
-              color="var(--tgc-yellow-3)"
-              height="4"
-              rounded
-              aria-label="系列成就完成进度"
-            />
-            <div ref="achievementGroupsRef" class="ton-achievement-groups">
-              <section
-                v-for="group in achievementGroups"
-                :key="group.label"
-                class="ton-achievement-group"
-              >
-                <h4 class="ton-achievement-group-title">{{ group.label }}</h4>
-                <ul class="ton-achievements-list">
-                  <li
-                    v-for="item in group.items"
-                    :key="item.achievement.id"
-                    :data-achievement-id="item.achievement.id"
-                    :title="item.achievement.description"
-                    class="ton-achievement"
-                  >
-                    <img
-                      :src="`/icon/achievement/UI_AchievementIcon_${item.stageCount}_${item.completedStageCount}.webp`"
-                      :alt="group.label"
-                      :class="{ 'is-unfinished': !item.isCompleted }"
-                      class="ton-achievement-status"
-                    />
-                    <span class="ton-achievement-name">{{ item.achievement.name }}</span>
-                    <span v-if="item.stageCount > 1" class="ton-achievement-stage">
-                      {{ item.completedStageCount }}/{{ item.stageCount }}
-                    </span>
-                  </li>
-                </ul>
-              </section>
+      <Transition mode="out-in" name="ton-card">
+        <div
+          :key="props.data.id"
+          :class="{ 'has-achievements': props.achievementSeries }"
+          class="ton-box"
+        >
+          <img
+            v-if="props.data"
+            :src="`/WIKI/nameCard/profile/${props.data.name}.webp`"
+            alt="bg"
+            class="ton-bg"
+          />
+          <div class="ton-surface">
+            <div class="ton-content">
+              <span>{{ props.data.name }}</span>
+              <span>{{ parseNameCard(props.data.desc) }}</span>
+              <span>{{ props.data.source }}</span>
             </div>
-          </section>
-          <v-btn
-            :loading
-            class="ton-share"
-            data-html2canvas-ignore
-            variant="outlined"
-            @click="shareNameCard"
-          >
-            <v-icon>mdi-share-variant</v-icon>
-            <span>分享</span>
-          </v-btn>
+            <div :class="getNameCardTypeClass(props.data.type)" class="ton-type">
+              {{ props.data.type }}
+            </div>
+            <div class="ton-sign">
+              {{ props.achievementSeries ? "UID" : "ID" }}:{{
+                props.achievementSeries ? maskUid(props.achievementSeries.uid) : props.data.id
+              }}
+              | TeyvatGuide v{{ version }}
+            </div>
+            <section
+              v-if="props.achievementSeries"
+              class="ton-achievements"
+              aria-label="系列成就完成状态"
+            >
+              <header class="ton-achievements-heading">
+                <h3>{{ props.achievementSeries.name }}</h3>
+                <span>{{ completedCount }}/{{ props.achievementSeries.items.length }}</span>
+              </header>
+              <v-progress-linear
+                :modelValue="completionPercentage"
+                color="var(--tgc-yellow-3)"
+                height="4"
+                rounded
+                aria-label="系列成就完成进度"
+              />
+              <div ref="achievementGroupsRef" class="ton-achievement-groups">
+                <section
+                  v-for="group in achievementGroups"
+                  :key="group.label"
+                  class="ton-achievement-group"
+                >
+                  <h4 class="ton-achievement-group-title">{{ group.label }}</h4>
+                  <ul class="ton-achievements-list">
+                    <li
+                      v-for="item in group.items"
+                      :key="item.achievement.id"
+                      :data-achievement-id="item.achievement.id"
+                      :title="item.achievement.description"
+                      class="ton-achievement"
+                    >
+                      <img
+                        :src="`/icon/achievement/UI_AchievementIcon_${item.stageCount}_${item.completedStageCount}.webp`"
+                        :alt="group.label"
+                        :class="{ 'is-unfinished': !item.isCompleted }"
+                        class="ton-achievement-status"
+                      />
+                      <span class="ton-achievement-name">{{ item.achievement.name }}</span>
+                      <span v-if="item.stageCount > 1" class="ton-achievement-stage">
+                        {{ item.completedStageCount }}/{{ item.stageCount }}
+                      </span>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </section>
+            <v-btn
+              :loading
+              class="ton-share"
+              data-html2canvas-ignore
+              variant="outlined"
+              @click="shareNameCard"
+            >
+              <v-icon>mdi-share-variant</v-icon>
+              <span>分享</span>
+            </v-btn>
+          </div>
         </div>
-      </div>
+      </Transition>
       <slot name="right"></slot>
     </div>
   </TOverlay>
@@ -704,6 +710,40 @@ async function shareNameCard(): Promise<void> {
     width: calc(100vw - 112px);
     min-height: min(440px, calc(100vh - 32px));
     aspect-ratio: auto;
+  }
+}
+
+.ton-card-enter-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-decelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-decelerate);
+}
+
+.ton-card-leave-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
+.ton-card-enter-from {
+  opacity: 0;
+  transform: translateY(4px) scale(0.985);
+}
+
+.ton-card-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ton-card-enter-active,
+  .ton-card-leave-active {
+    transition: none;
+  }
+
+  .ton-card-enter-from,
+  .ton-card-leave-to {
+    transform: none;
   }
 }
 </style>

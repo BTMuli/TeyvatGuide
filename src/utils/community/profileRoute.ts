@@ -1,13 +1,13 @@
 /**
  * 社区个人中心路由工具。
- * @since Beta v0.13.1
+ * @since Beta v0.14.4
  */
 
 import type { LocationQueryRaw, RouteLocationNormalized, RouteLocationRaw } from "vue-router";
 
 /**
  * 构造个人中心子路由。
- * @since Beta v0.13.1
+ * @since Beta v0.14.4
  * @param section - 目标栏目
  * @param profileUid - 目标用户 UID，缺省时使用当前用户主页
  * @param query - 需要保留的查询参数
@@ -19,7 +19,7 @@ function getCommunityProfileRoute(
   query?: LocationQueryRaw,
 ): RouteLocationRaw {
   const normalizedUid = profileUid?.trim();
-  const queryParams = { ...(query ?? {}) };
+  const queryParams = { ...query };
   const profileName = normalizedUid === undefined || normalizedUid === "" ? "个人信息" : "用户信息";
   const routeName = section === "posts" ? profileName : `${profileName}-${section}`;
   if (normalizedUid === undefined || normalizedUid === "") {

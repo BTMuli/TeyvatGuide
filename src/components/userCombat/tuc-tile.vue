@@ -44,6 +44,7 @@ const props = defineProps<TucTileProps>();
   border-radius: 4px;
   background: var(--box-bg-2);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .tuct-title {

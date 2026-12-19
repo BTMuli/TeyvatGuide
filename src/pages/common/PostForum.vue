@@ -190,7 +190,6 @@
             :disabled="!selectedForum"
             class="post-forum-btn"
             prepend-icon="mdi-pencil-plus-outline"
-            rounded
             variant="elevated"
           >
             发布
@@ -207,13 +206,7 @@
           />
         </v-list>
       </v-menu>
-      <v-btn
-        :loading="isReq"
-        :rounded="true"
-        class="post-forum-btn"
-        variant="elevated"
-        @click="freshPostData()"
-      >
+      <v-btn :loading="isReq" class="post-forum-btn" variant="elevated" @click="freshPostData()">
         <v-icon>mdi-refresh</v-icon>
         <span>刷新</span>
       </v-btn>
@@ -909,7 +902,10 @@ async function freshPostData(retryBlank: boolean = false): Promise<void> {
     `[Posts][${gameLabel}][freshPostData][${forumLabel}][${sortLabel}] 刷新帖子列表`,
   );
   await showLoading.update(`版块：${forumLabel}，排序：${sortLabel}`);
-  document.documentElement.scrollTo({ top: 0, behavior: "smooth" });
+  document.documentElement.scrollTo({
+    top: 0,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
   // 获取置顶帖子与帖子列表
   displayedForum.value = {
     gid: curGid.value,
@@ -1052,6 +1048,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -1111,6 +1108,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
     overflow: hidden;
     font-family: var(--font-title);
     font-size: 14px;
+    font-weight: normal;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1133,6 +1131,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .post-publish-menu {
@@ -1179,6 +1178,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   display: grid;
   width: 100%;
   font-family: var(--font-title);
+  font-weight: normal;
   gap: 12px;
   grid-auto-rows: auto;
   grid-template-columns: repeat(auto-fill, minmax(640px, 1fr));
@@ -1203,12 +1203,14 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
     height: 24px;
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
   }
 
   &.sub {
     padding: 8px;
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
 
     &:hover {
       background: var(--common-shadow-2);

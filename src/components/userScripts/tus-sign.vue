@@ -17,7 +17,7 @@
         @click="item.selected = !item.selected"
       >
         <v-icon v-if="item.selected" color="var(--tgc-od-blue)">mdi-checkbox-marked-outline</v-icon>
-        <v-icon v-else color="var(--tgc-od-white)">mdi-checkbox-blank-outline</v-icon>
+        <v-icon v-else color="var(--box-text-4)">mdi-checkbox-blank-outline</v-icon>
         <div class="tuss-account">
           <div class="tuss-icon">
             <img :src="item.info.icon" alt="icon" />
@@ -378,6 +378,16 @@ async function trySign(
 }
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .tuss-reward img {
+    transition: none;
+  }
+
+  .tuss-reward:hover img {
+    transform: none;
+  }
+}
+
 .tuss-box {
   position: relative;
   display: flex;
@@ -403,6 +413,7 @@ async function trySign(
 .tuss-title {
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
 }
 
 .tuss-acts {
@@ -489,7 +500,7 @@ async function trySign(
     height: 36px;
     box-sizing: border-box;
     border-radius: 50%;
-    transition: all 0.3s;
+    transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
   }
 
   span {
@@ -499,16 +510,14 @@ async function trySign(
     min-width: 48px;
     padding: 0 4px;
     border: 1px solid var(--common-shadow-1);
-    border-radius: 12px;
+    border-radius: 8px;
     background: var(--app-page-bg);
     font-size: 8px;
     text-align: center;
   }
 
   &:hover img {
-    width: 40px;
-    height: 40px;
-    transition: all 0.3s;
+    transform: scale(1.1);
   }
 }
 </style>

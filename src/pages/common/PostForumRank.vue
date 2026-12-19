@@ -12,14 +12,7 @@
           variant="text"
         />
         <h1>{{ forum ? `${forum.name}榜单` : "版块榜单" }}</h1>
-        <v-btn
-          :loading
-          :rounded="true"
-          class="post-rank-refresh"
-          type="button"
-          variant="elevated"
-          @click="refresh"
-        >
+        <v-btn :loading class="post-rank-refresh" type="button" variant="elevated" @click="refresh">
           <v-icon aria-hidden="true">mdi-refresh</v-icon>
           <span>刷新</span>
         </v-btn>

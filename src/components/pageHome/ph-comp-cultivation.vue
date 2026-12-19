@@ -235,7 +235,7 @@ function compareEntries(
 
 .phc-target small,
 .phc-empty {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
 }
 
 .phc-stats {
@@ -255,11 +255,12 @@ function compareEntries(
     color: var(--tgc-od-green);
     font-family: var(--font-title);
     font-size: 18px;
+    font-weight: normal;
     line-height: 20px;
   }
 
   span {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
   }
 

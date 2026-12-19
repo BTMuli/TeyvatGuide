@@ -359,7 +359,7 @@ const declarations = computed<Array<PreviewDeclaration>>(() => {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 20px;
-  font-weight: inherit;
+  font-weight: normal;
   line-height: 1.5;
 
   &.is-empty {

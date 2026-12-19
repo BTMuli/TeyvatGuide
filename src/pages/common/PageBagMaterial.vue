@@ -546,6 +546,7 @@ function switchMaterial(isNext: boolean): void {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 

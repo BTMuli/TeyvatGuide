@@ -228,6 +228,7 @@ function loadPosInfo(): void {
   align-items: center;
   justify-content: space-between;
   font-family: var(--font-title);
+  font-weight: normal;
   white-space: nowrap;
 }
 
@@ -368,6 +369,7 @@ function loadPosInfo(): void {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 16px;
+  font-weight: normal;
 }
 
 .pb-rds-effect {
@@ -376,6 +378,7 @@ function loadPosInfo(): void {
   :nth-child(1),
   :nth-child(2) {
     font-family: var(--font-title);
+    font-weight: normal;
   }
 
   :nth-child(1) {

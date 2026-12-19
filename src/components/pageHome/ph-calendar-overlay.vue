@@ -1,6 +1,6 @@
 <!-- 首页素材日历浮窗 -->
 <template>
-  <TOverlay v-model="visible" blurVal="8px" topOffset="64px">
+  <TOverlay v-model="visible" blurVal="8px" motion="fluent" topOffset="64px">
     <div class="phcal-container">
       <slot name="left" />
       <PhCalendarCultivationPanel

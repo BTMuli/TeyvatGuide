@@ -61,6 +61,10 @@ const emits = defineEmits<DecorationItemEmits>();
 
 <style lang="scss" scoped>
 .cpdi-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
   overflow: hidden;
   min-width: 0;
@@ -78,8 +82,8 @@ const emits = defineEmits<DecorationItemEmits>();
   gap: 6px;
   text-align: center;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover:where(:enabled) {
     background: var(--box-bg-2);

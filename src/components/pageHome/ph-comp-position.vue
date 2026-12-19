@@ -1,14 +1,13 @@
 <!-- 首页近期活动组件 -->
 <template>
   <THomeCard :append="isLogin" modernShare title="近期活动">
-    <template #title>
-      <span>近期活动</span>
+    <template #title-action>
       <button
         aria-label="刷新"
         class="tp-refresh tg-icon-button"
         title="刷新"
         type="button"
-        @click.stop="handleRefresh()"
+        @click="handleRefresh()"
       >
         <v-icon aria-hidden="true" size="small">mdi-refresh</v-icon>
       </button>
@@ -164,10 +163,13 @@ watch(
 );
 
 onMounted(async () => {
-  if (isUserPos.value) await loadUserPosition();
-  else await loadWikiPosition();
-  emits("success");
-  isInit.value = true;
+  try {
+    if (isUserPos.value) await loadUserPosition();
+    else await loadWikiPosition();
+  } finally {
+    emits("success");
+    isInit.value = true;
+  }
 });
 
 async function handleRefresh(): Promise<void> {
@@ -406,7 +408,6 @@ async function switchReward(isNext: boolean): Promise<void> {
 </script>
 <style lang="scss" scoped>
 .tp-refresh {
-  margin-left: 8px;
   cursor: pointer;
 
   &:hover {

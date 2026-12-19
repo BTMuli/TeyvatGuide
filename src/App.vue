@@ -5,12 +5,16 @@
     <v-main class="app-main">
       <v-container :fluid="true" class="app-container">
         <div class="app-page-content">
-          <router-view v-slot="{ Component }">
-            <component :is="Component" v-if="Component" />
-            <div v-else class="app-route-loading" role="status">
-              <v-progress-circular indeterminate />
-              <span>正在加载页面…</span>
-            </div>
+          <router-view #default="{ Component, route }">
+            <Transition mode="out-in" name="app-route">
+              <div v-if="Component" :key="getRouteViewKey(route)" class="app-route-view">
+                <component :is="Component" />
+              </div>
+              <div v-else key="app-route-loading" class="app-route-loading" role="status">
+                <v-progress-circular indeterminate />
+                <span>正在加载页面…</span>
+              </div>
+            </Transition>
           </router-view>
         </div>
       </v-container>
@@ -41,6 +45,7 @@ import type { Event } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type CliMatches, getMatches } from "@tauri-apps/plugin-cli";
 import { compareAppVersions } from "@utils/app/TGChangelog.js";
+import { isCommunityProfileRoute } from "@utils/community/profileRoute.js";
 import { maskUid } from "@utils/display/TGUid.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import {
@@ -50,11 +55,41 @@ import {
 } from "@utils/system/TGSentry.js";
 import { storeToRefs } from "pinia";
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { type RouteLocationNormalizedLoaded, useRouter } from "vue-router";
 import { useTheme } from "vuetify";
 
-const TBackTop = defineAsyncComponent(() => import("@comp/app/t-backTop.vue"));
+const TBackTop = defineAsyncComponent(() => import("@comp/app/t-back-top.vue"));
 const TAppChangelog = defineAsyncComponent(() => import("@comp/app/t-app-changelog.vue"));
+
+const keepRouteInstanceNames: ReadonlySet<string> = new Set([
+  "酒馆",
+  "话题",
+  "版块榜单",
+  "资讯",
+  "新建帖子",
+  "编辑帖子",
+  "实用脚本",
+  "角色图鉴",
+  "武器图鉴",
+  "圣遗物图鉴",
+]);
+
+/**
+ * 计算路由内容容器的稳定键，避免目录/资料子栏目切换时整页重建。
+ * @since Beta v0.14.4
+ */
+function getRouteViewKey(currentRoute: RouteLocationNormalizedLoaded): string {
+  if (isCommunityProfileRoute(currentRoute)) {
+    const profileUid = currentRoute.params.uid;
+    const suffix = typeof profileUid === "string" && profileUid.trim() !== "" ? profileUid : "self";
+    return `community-profile:${suffix}`;
+  }
+  const routeName = currentRoute.name?.toString();
+  if (routeName !== undefined && keepRouteInstanceNames.has(routeName)) {
+    return `route:${routeName}`;
+  }
+  return `path:${currentRoute.fullPath}`;
+}
 
 const router = useRouter();
 const appStore = useAppStore();
@@ -731,6 +766,44 @@ async function handleCommands(cmds: CliMatches): Promise<void> {
 .app-page-content {
   position: relative;
   height: 100%;
+}
+
+.app-route-view {
+  height: 100%;
+}
+
+.app-route-enter-active {
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.app-route-leave-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
+.app-route-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.app-route-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-route-enter-active,
+  .app-route-leave-active {
+    transition: none;
+  }
+
+  .app-route-enter-from,
+  .app-route-leave-to {
+    transform: none;
+  }
 }
 
 .app-route-loading {

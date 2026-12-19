@@ -81,6 +81,10 @@ function onSelect(): void {
 
 <style lang="scss" scoped>
 .ucmr-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
   overflow: hidden;
   min-width: 0;
@@ -89,7 +93,7 @@ function onSelect(): void {
   border-radius: 4px;
   background: var(--common-shadow-t-1);
   cursor: pointer;
-  transition: opacity 160ms ease;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.missing {
     border-color: var(--tgc-od-red);

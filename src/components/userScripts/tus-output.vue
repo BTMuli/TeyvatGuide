@@ -26,7 +26,12 @@ onMounted(async () => {
     event.listen<string>("userScriptLog", async (e: Event<string>) => {
       logs.value.push(e.payload);
       await nextTick();
-      logEl.value?.scrollTo({ top: logEl.value.scrollHeight, behavior: "smooth" });
+      logEl.value?.scrollTo({
+        top: logEl.value.scrollHeight,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
     }),
   );
 });
@@ -64,6 +69,7 @@ function clearLog(): void {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 24px;
+  font-weight: normal;
 }
 
 .tuso-top-acts {

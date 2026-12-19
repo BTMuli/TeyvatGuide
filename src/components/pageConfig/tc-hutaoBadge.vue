@@ -70,19 +70,35 @@ async function logout(): Promise<void> {
   if (await showDialog.check("退出胡桃云账号？")) hutao.logout();
 }
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
 .tch-box {
   position: relative;
   width: 100%;
   flex-shrink: 0;
   border-radius: 8px;
-  background-image: linear-gradient(to right, #f78ca0 0%, #f9748f 19%, #fd868c 60%, #fe9a8b 100%);
+  background-image: linear-gradient(135deg, #7a2828ff 0%, #a8383bff 52%, #c94b3dff 100%);
+  box-shadow: 0 4px 12px var(--common-shadow-2);
   color: var(--tgc-white-1);
-}
 
-.tch-box :deep(.v-card-title) {
-  font-family: var(--font-title);
-  font-size: 18px;
-  line-height: 24px;
+  :deep(.v-card-title) {
+    font-family: var(--font-title);
+    font-size: 18px;
+    font-weight: normal;
+    line-height: 24px;
+  }
+
+  :deep(.v-card-subtitle) {
+    color: var(--tgc-white-1);
+    font-size: 12px;
+    opacity: 0.88;
+  }
+
+  :deep(.v-card-text) {
+    padding-top: 4px;
+    padding-bottom: 8px;
+    color: var(--tgc-white-1);
+    font-size: 13px;
+    line-height: 18px;
+  }
 }
 </style>

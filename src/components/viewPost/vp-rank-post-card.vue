@@ -311,10 +311,10 @@ async function shareCard(): Promise<void> {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 260ms ease-out;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 
   .rank-post-cover:hover & {
-    transform: scale(1.08);
+    transform: scale(1.06);
   }
 }
 
@@ -458,16 +458,7 @@ async function shareCard(): Promise<void> {
 }
 
 .rank-post-author {
-  cursor: default;
-
-  &[role="button"] {
-    cursor: pointer;
-
-    &:focus-visible {
-      outline: 2px solid var(--common-text-title);
-      outline-offset: 2px;
-    }
-  }
+  cursor: pointer;
 }
 
 .rank-post-footer {

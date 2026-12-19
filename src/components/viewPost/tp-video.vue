@@ -85,7 +85,7 @@ onUnmounted(() => {
 .tp-video-box {
   position: relative;
   max-width: 100%;
-  margin: 10px auto;
+  margin: 8px auto;
   aspect-ratio: v-bind(videoAspectRatio); /* stylelint-disable-line value-keyword-case */
 }
 
@@ -96,7 +96,7 @@ onUnmounted(() => {
   width: 100%;
   max-width: 100%;
   border: none;
-  border-radius: 10px;
+  border-radius: 8px;
   aspect-ratio: v-bind(videoAspectRatio); /* stylelint-disable-line value-keyword-case */
 }
 
@@ -110,7 +110,7 @@ onUnmounted(() => {
   width: 100%;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 8px;
   aspect-ratio: v-bind(videoAspectRatio); /* stylelint-disable-line value-keyword-case */
 }
 
@@ -131,47 +131,50 @@ onUnmounted(() => {
 
 .tp-video-time {
   position: absolute;
-  bottom: 10px;
-  left: 10px;
+  bottom: 8px;
+  left: 8px;
   display: flex;
   align-items: center;
-  padding: 2px 5px;
-  border-radius: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
   background: #00000080;
   color: var(--tgc-white-4);
   font-family: var(--font-title);
   font-size: 12px;
-  gap: 5px;
+  font-weight: normal;
+  gap: 4px;
 }
 
 .tp-video-info {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 8px;
+  left: 8px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  padding: 5px;
-  border-radius: 5px;
+  padding: 4px 8px;
+  border-radius: 4px;
   background: #00000080;
   color: var(--tgc-white-1);
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
 }
 
 .tp-video-view {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 8px;
+  right: 8px;
   display: flex;
   align-items: center;
-  padding: 2px 5px;
-  border-radius: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
   background: #00000080;
   color: var(--tgc-white-4);
   font-family: var(--font-title);
   font-size: 12px;
-  gap: 5px;
+  font-weight: normal;
+  gap: 4px;
 }
 </style>

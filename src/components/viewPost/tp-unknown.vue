@@ -19,13 +19,13 @@ onMounted(async () => {
   );
 });
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
 .tp-unknown-box {
   width: 800px;
   max-width: 100%;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--common-shadow-1);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--box-bg-1);
 }
 

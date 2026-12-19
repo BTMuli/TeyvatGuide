@@ -113,6 +113,14 @@ const props = defineProps<TucCardBoxProps>();
 }
 
 .tuc-card-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &:hover {
+      transform: none;
+    }
+  }
+
   position: relative;
   display: flex;
   flex-direction: column;
@@ -123,9 +131,9 @@ const props = defineProps<TucCardBoxProps>();
   background: var(--box-bg-3);
   cursor: pointer;
   transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    transform 0.2s ease;
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover {
     border-color: var(--tgc-od-orange);

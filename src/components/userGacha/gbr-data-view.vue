@@ -362,6 +362,7 @@ watch(
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
 }
 
 .gbr-dvt-subtitle {
@@ -387,6 +388,7 @@ watch(
   align-items: center;
   justify-content: center;
   font-family: var(--font-title);
+  font-weight: normal;
 
   &.s3 {
     color: var(--tgc-od-blue);

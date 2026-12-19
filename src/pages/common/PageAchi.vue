@@ -63,7 +63,7 @@
         <v-btn class="top-btn" prepend-icon="mdi-import" variant="elevated" @click="importJson()">
           导入
         </v-btn>
-        <v-btn class="top-btn" prepend-icon="mdi-export" variantelevated @click="exportJson()">
+        <v-btn class="top-btn" prepend-icon="mdi-export" variant="elevated" @click="exportJson()">
           导出
         </v-btn>
         <v-btn class="top-btn" prepend-icon="mdi-plus" variant="elevated" @click="createUid()">
@@ -77,13 +77,18 @@
         >
           删除存档
         </v-btn>
-        <div class="top-switch" @click="switchHideFin">
-          <v-icon v-if="hideFin" color="var(--tgc-od-green)">
-            mdi-checkbox-marked-circle-outline
-          </v-icon>
-          <v-icon v-else color="var(--tgc-od-white)">mdi-circle</v-icon>
-          <span>隐藏已完成</span>
-        </div>
+        <v-btn
+          :aria-pressed="hideFin"
+          :class="{ 'is-active': hideFin }"
+          :prepend-icon="
+            hideFin ? 'mdi-checkbox-marked-circle-outline' : 'mdi-checkbox-blank-circle-outline'
+          "
+          class="top-toggle-btn"
+          variant="outlined"
+          @click="switchHideFin"
+        >
+          隐藏已完成
+        </v-btn>
       </div>
       <div class="top-extension-actions">
         <TuaRecentMenu :items="recentAchievements" @select="handleRecentSelect" />
@@ -569,6 +574,7 @@ async function toYae(): Promise<void> {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -610,16 +616,22 @@ async function toYae(): Promise<void> {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
-.top-switch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+.top-toggle-btn {
+  height: 40px;
+  border-color: var(--common-shadow-2);
+  background: var(--box-bg-1);
+  color: var(--box-text-2);
   font-family: var(--font-title);
-  font-size: 18px;
+  font-weight: normal;
+
+  &.is-active {
+    border-color: var(--tgc-od-green);
+    background: var(--tgc-btn-1);
+    color: var(--tgc-od-green);
+  }
 }
 
 .top-link {

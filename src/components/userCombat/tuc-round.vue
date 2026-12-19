@@ -1,7 +1,7 @@
 <!-- 剧诗单幕 -->
 <template>
   <div :id="props.anchorId" ref="tucrEl" class="tucr-box">
-    <div class="tucr-title" @click="shareRound()">
+    <button aria-label="分享本幕战绩" class="tucr-title" type="button" @click="shareRound()">
       <img
         :class="`stat_${props.round.is_get_medal}`"
         :src="`/icon/combat/${getIcon()}.webp`"
@@ -10,7 +10,7 @@
       <span v-if="isTarotRound()" class="main">圣牌挑战·{{ props.round.tarot_serial_no }}</span>
       <span v-else class="main">第{{ props.round.round_id }}幕</span>
       <span class="sub">{{ fmtUtil.dateTime(Number(props.round.finish_time) * 1000) }}</span>
-    </div>
+    </button>
     <span v-if="showInfo" class="tucr-info">UID {{ maskUid(props.uid) }} | 第{{ props.id }}期</span>
     <TucAeBox :avatars="props.round.avatars" :enemies="props.round.enemies" />
     <div class="tucr-content">
@@ -89,10 +89,21 @@ async function shareRound(): Promise<void> {
   width: 100%;
   align-items: center;
   justify-content: flex-start;
-  padding-bottom: 8px;
+  padding: 0 0 8px;
+  border: none;
+  border-radius: 4px 4px 0 0;
   border-bottom: 1px solid var(--common-shadow-1);
+  background: transparent;
+  color: inherit;
   column-gap: 6px;
   cursor: pointer;
+  font: inherit;
+  text-align: left;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 
   img {
     height: 30px;
@@ -109,6 +120,7 @@ async function shareRound(): Promise<void> {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

@@ -206,7 +206,7 @@
 </template>
 <script lang="ts" setup>
 import TFloatingToc, { type FloatingTocItem } from "@comp/app/t-floating-toc.vue";
-import TItembox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItembox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import ToNameCard from "@comp/app/to-nameCard.vue";
 import TopNameCard from "@comp/app/top-nameCard.vue";
 import showSnackbar from "@comp/func/snackbar.js";
@@ -428,6 +428,7 @@ async function toBirth(date: string): Promise<void> {
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 
   img {
     width: 20px;

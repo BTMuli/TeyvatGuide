@@ -175,7 +175,7 @@ const missingKinds = computed<number>(
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   gap: 8px;
 
   h3,

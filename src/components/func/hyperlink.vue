@@ -4,7 +4,14 @@
     <div v-show="show || showOuter" class="hyperlink-overlay" @click.self.prevent="handleOuter">
       <transition name="func-hyperlink-inner">
         <div v-show="showInner" ref="hyperlinkRef" class="hyperlink-box">
-          <div class="hyperlink-title" @click="shareHyperLink()">{{ data.name }}</div>
+          <button
+            class="hyperlink-title"
+            title="点击保存分享图"
+            type="button"
+            @click="shareHyperLink()"
+          >
+            {{ data.name }}
+          </button>
           <div class="hyperlink-desc">
             <span v-html="parseHtmlText(data.desc)" />
           </div>
@@ -77,40 +84,50 @@ async function shareHyperLink(): Promise<void> {
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-hyperlink-outer-enter-active,
-.func-hyperlink-outer-leave-active,
+.func-hyperlink-enter-active {
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.func-hyperlink-leave-active {
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
 .func-hyperlink-inner-enter-active {
-  transition: all 0.3s;
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
 }
 
 .func-hyperlink-inner-leave-active {
-  transition: all 0.5s ease-in-out;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
 }
 
 .func-hyperlink-inner-enter-from {
   opacity: 0;
-  transform: scale(1.5);
+  transform: translateY(8px) scale(0.96);
 }
 
 .func-hyperlink-inner-enter-to,
 .func-hyperlink-inner-leave-from {
   opacity: 1;
-  transform: scale(1);
+  transform: translateY(0) scale(1);
 }
 
-.func-hyperlink-outer-enter-to,
-.func-hyperlink-outer-leave-from {
+.func-hyperlink-enter-to,
+.func-hyperlink-leave-from {
   opacity: 1;
 }
 
-.func-hyperlink-outer-enter-from,
-.func-hyperlink-outer-leave-to {
+.func-hyperlink-enter-from,
+.func-hyperlink-leave-to {
   opacity: 0;
 }
 
 .func-hyperlink-inner-leave-to {
   opacity: 0;
-  transform: scale(0);
+  transform: translateY(4px) scale(0.97);
 }
 
 .hyperlink-overlay {
@@ -130,16 +147,16 @@ defineExpose({ displayBox });
 .hyperlink-box {
   position: relative;
   display: flex;
-  width: 520px;
+  width: min(520px, calc(100vw - 32px));
   max-height: 800px;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding: 10px 10px 16px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 8px;
+  padding: 12px 16px 20px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 12px;
   background: var(--app-page-bg);
-  box-shadow: 0 0 10px var(--common-shadow-t-1);
+  box-shadow: 0 8px 24px var(--common-shadow-t-2);
   color: var(--app-page-content);
   row-gap: 8px;
 }
@@ -148,12 +165,26 @@ defineExpose({ displayBox });
   position: relative;
   overflow: hidden;
   max-width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--common-text-title);
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  &:hover {
+    background: var(--box-bg-4);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .hyperlink-desc {
@@ -174,5 +205,19 @@ defineExpose({ displayBox });
   bottom: 0;
   font-size: 12px;
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .func-hyperlink-enter-active,
+  .func-hyperlink-leave-active,
+  .func-hyperlink-inner-enter-active,
+  .func-hyperlink-inner-leave-active {
+    transition: none;
+  }
+
+  .func-hyperlink-inner-enter-from,
+  .func-hyperlink-inner-leave-to {
+    transform: none;
+  }
 }
 </style>

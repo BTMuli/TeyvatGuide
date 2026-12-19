@@ -250,7 +250,7 @@ async function openObcDetail(): Promise<void> {
 
 .phmo-attributes {
   flex-wrap: wrap;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 13px;
   gap: 6px 12px;
 
@@ -270,7 +270,7 @@ async function openObcDetail(): Promise<void> {
 }
 
 .phmo-source {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 13px;
   gap: 6px;
 
@@ -298,7 +298,7 @@ async function openObcDetail(): Promise<void> {
   }
 
   > span {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
     text-align: right;
   }

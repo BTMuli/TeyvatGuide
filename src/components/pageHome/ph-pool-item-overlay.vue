@@ -293,7 +293,7 @@
   </TopOverlay>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import TMiImg from "@comp/app/t-mi-img.vue";
 import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
@@ -904,7 +904,7 @@ async function openPost(): Promise<void> {
 
 .phio-subtitle {
   flex-wrap: wrap;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 13px;
   gap: 6px 12px;
 }
@@ -930,7 +930,7 @@ async function openPost(): Promise<void> {
   }
 
   > span {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
     text-align: right;
   }
@@ -938,7 +938,7 @@ async function openPost(): Promise<void> {
 
 .phio-meta {
   flex-wrap: wrap;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   gap: 12px;
 }
@@ -1005,7 +1005,7 @@ async function openPost(): Promise<void> {
 }
 
 .phio-stat-label {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
 }
 
@@ -1023,7 +1023,7 @@ async function openPost(): Promise<void> {
   padding: 10px 12px;
   border: 1px dashed var(--common-shadow-1);
   border-radius: 8px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   text-align: center;
 }
@@ -1080,7 +1080,7 @@ async function openPost(): Promise<void> {
 }
 
 .phio-table-time {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 11px;
 }
 

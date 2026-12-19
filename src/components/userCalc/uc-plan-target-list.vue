@@ -415,7 +415,7 @@ function switchMaterial(isNext: boolean): void {
   justify-content: center;
   border: 1px dashed var(--common-shadow-2);
   border-radius: 8px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   gap: 12px;
 }
 

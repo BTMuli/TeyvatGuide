@@ -48,7 +48,7 @@
 </template>
 <script lang="ts" setup>
 import TGameText from "@comp/app/t-game-text.vue";
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import TMiImg from "@comp/app/t-mi-img.vue";
 import { getRcStar, getZhElement } from "@utils/common/toolFunc.js";
 import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
@@ -242,6 +242,7 @@ function getTeamBox(avatar: TGApp.Game.Challenge.ChallengeTeam): TItemBoxData {
     flex-shrink: 0;
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
     white-space: nowrap;
   }
 
@@ -253,6 +254,7 @@ function getTeamBox(avatar: TGApp.Game.Challenge.ChallengeTeam): TItemBoxData {
     color: var(--box-text-2);
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
     gap: 4px;
     white-space: nowrap;
 

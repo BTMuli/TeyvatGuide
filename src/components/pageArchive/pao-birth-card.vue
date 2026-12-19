@@ -1,88 +1,96 @@
 <!-- 留影叙佳期浮窗 -->
 <template>
-  <TOverlay v-model="visible" blur-val="5px">
+  <TOverlay v-model="visible" blur-val="5px" motion="fluent">
     <div class="pao-bc-container">
       <slot name="left"></slot>
-      <div v-if="props.data" class="pao-bc-main">
-        <div class="pao-bc-cover">
-          <TMiImg v-if="showText && curScene" :ori="true" :src="curScene.bg" alt="顶部图像" />
-          <TMiImg
-            v-else-if="props.choice"
-            :ori="true"
-            :src="props.data.take_picture[1]"
-            alt="顶部图像"
-          />
-          <TMiImg v-else :ori="true" :src="props.data.take_picture[0]" alt="顶部图像" />
-        </div>
-        <div v-if="showText && curScene" class="pao-bc-comments">
-          <div v-for="item in curScene.comments" :key="item.key" class="pao-bc-comment">
-            <div v-if="item.img && item.img !== ''" :title="item.role" class="pao-bcc-icon">
-              <template v-if="item.role === '旅行者'">
-                <TMiImg
-                  :ori="true"
-                  :src="props.choice ? item.img : (item.img2 ?? '')"
-                  alt="对白头像"
-                />
-              </template>
-              <TMiImg v-else :ori="true" :src="item.img" alt="对白头像" />
-            </div>
-            <div :class="item.img ? 'pao-bcc-text' : 'pao-bcc-quote'">
-              {{ item.img ? "" : item.role === "" ? "" : `${item.role}：` }}{{ item.text }}
-            </div>
+      <Transition mode="out-in" name="pao-card">
+        <div v-if="props.data" :key="props.data.op_id" class="pao-bc-main">
+          <div class="pao-bc-cover">
+            <TMiImg
+              v-if="curScene"
+              v-show="showText"
+              :ori="true"
+              :src="curScene.bg"
+              alt="顶部图像"
+            />
+            <TMiImg
+              v-show="!(showText && curScene)"
+              :ori="true"
+              :src="props.data.take_picture[Number(props.choice)]"
+              alt="顶部图像"
+            />
           </div>
-        </div>
-        <div class="pao-bc-top-tools">
-          <button
-            aria-label="复制到剪贴板"
-            class="tg-icon-button"
-            title="复制到剪贴板"
-            type="button"
-            @click="onCopy"
-          >
-            <v-icon aria-hidden="true">mdi-content-copy</v-icon>
-          </button>
-          <button
-            aria-label="下载到本地"
-            class="tg-icon-button"
-            title="下载到本地"
-            type="button"
-            @click="onDownload"
-          >
-            <v-icon aria-hidden="true">mdi-download</v-icon>
-          </button>
-          <template v-if="showText && birthScenes && birthScenes.length > 1">
+          <Transition name="pao-comments">
+            <div v-if="curScene" v-show="showText" class="pao-bc-comments">
+              <div v-for="item in curScene.comments" :key="item.key" class="pao-bc-comment">
+                <div v-if="item.img && item.img !== ''" :title="item.role" class="pao-bcc-icon">
+                  <template v-if="item.role === '旅行者'">
+                    <TMiImg
+                      :ori="true"
+                      :src="props.choice ? item.img : (item.img2 ?? '')"
+                      alt="对白头像"
+                    />
+                  </template>
+                  <TMiImg v-else :ori="true" :src="item.img" alt="对白头像" />
+                </div>
+                <div :class="item.img ? 'pao-bcc-text' : 'pao-bcc-quote'">
+                  {{ item.img ? "" : item.role === "" ? "" : `${item.role}：` }}{{ item.text }}
+                </div>
+              </div>
+            </div>
+          </Transition>
+          <div class="pao-bc-top-tools">
             <button
+              aria-label="复制到剪贴板"
+              class="pao-tool-btn tg-icon-button"
+              title="复制到剪贴板"
+              type="button"
+              @click="onCopy"
+            >
+              <v-icon aria-hidden="true">mdi-content-copy</v-icon>
+            </button>
+            <button
+              aria-label="下载到本地"
+              class="pao-tool-btn tg-icon-button"
+              title="下载到本地"
+              type="button"
+              @click="onDownload"
+            >
+              <v-icon aria-hidden="true">mdi-download</v-icon>
+            </button>
+            <button
+              v-if="showText && birthScenes && birthScenes.length > 1"
               aria-label="上一幕"
-              class="tg-icon-button"
+              class="pao-tool-btn tg-icon-button"
               title="上一幕"
               type="button"
               @click="switchScene(false)"
             >
               <v-icon aria-hidden="true">mdi-arrow-left</v-icon>
             </button>
-          </template>
-          <button
-            :aria-label="showText ? '隐藏对白' : '显示对白'"
-            class="tg-icon-button"
-            :title="showText ? '隐藏对白' : '显示对白'"
-            type="button"
-            @click="showComments()"
-          >
-            <v-icon aria-hidden="true">{{ showText ? "mdi-eye-off" : "mdi-eye" }}</v-icon>
-          </button>
-          <template v-if="showText && birthScenes && birthScenes.length > 1">
             <button
+              :aria-label="showText ? '隐藏对白' : '显示对白'"
+              :aria-pressed="showText"
+              :title="showText ? '隐藏对白' : '显示对白'"
+              class="pao-tool-btn tg-icon-button"
+              type="button"
+              @click="showComments()"
+            >
+              <v-icon aria-hidden="true">{{ showText ? "mdi-eye-off" : "mdi-eye" }}</v-icon>
+            </button>
+            <button
+              v-if="showText && birthScenes && birthScenes.length > 1"
               aria-label="下一幕"
-              class="tg-icon-button"
+              class="pao-tool-btn tg-icon-button"
               title="下一幕"
               type="button"
               @click="switchScene(true)"
             >
               <v-icon aria-hidden="true">mdi-arrow-right</v-icon>
             </button>
-          </template>
+          </div>
         </div>
-      </div>
+      </Transition>
       <div v-if="props.data" class="pao-bc-info">
         <span class="pao-bci-title">
           {{ props.data.role_name }} {{ props.data.year }}/{{ props.data.birthday }}
@@ -115,8 +123,8 @@ const sceneIdx = ref<number>(0);
 const buffer = shallowRef<ArrayBuffer | null>(null);
 const birthSrc = shallowRef<TGApp.Archive.Birth.GalSrcFull | null>(null);
 const birthScenes = shallowRef<TGApp.Archive.Birth.GalScenes>([]);
-const curScene = computed<TGApp.Archive.Birth.GalScriptScene>(
-  () => birthScenes.value![sceneIdx.value],
+const curScene = computed<TGApp.Archive.Birth.GalScriptScene | undefined>(
+  () => birthScenes.value[sceneIdx.value],
 );
 
 onMounted(async () => await clearData());
@@ -133,6 +141,10 @@ watch(
 
 async function clearData(): Promise<void> {
   buffer.value = null;
+  isLoad.value = false;
+  birthSrc.value = null;
+  birthScenes.value = [];
+  sceneIdx.value = 0;
   if (showText.value) await loadText();
 }
 
@@ -183,13 +195,13 @@ function switchScene(isNext: boolean): void {
 }
 
 async function loadText(): Promise<void> {
-  if (!props.data) return;
+  if (!props.data || isLoad.value) return;
   birthSrc.value = null;
   birthScenes.value = [];
   birthSrc.value = await loadXmlSrc(props.data.gal_resource);
   birthScenes.value = await loadXmlGal(props.data.gal_xml);
   sceneIdx.value = 0;
-  console.log("birthSrc", curScene.value);
+  isLoad.value = true;
 }
 
 async function loadXmlSrc(link: string): Promise<TGApp.Archive.Birth.GalSrcFull> {
@@ -212,7 +224,7 @@ async function loadXmlGal(link: string): Promise<TGApp.Archive.Birth.GalScenes> 
   return parseBirthGal(new DOMParser().parseFromString(galRes, "text/xml"), birthSrc.value!);
 }
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
 .pao-bc-container {
   position: relative;
   display: flex;
@@ -325,6 +337,57 @@ async function loadXmlGal(link: string): Promise<TGApp.Archive.Birth.GalScenes> 
   background-color: var(--common-shadow-t-2);
   border-bottom-right-radius: 4px;
   border-top-left-radius: 4px;
+  gap: 4px;
+}
+
+.pao-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:hover {
+    background: var(--common-shadow-t-1);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.pao-card-enter-active {
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.pao-card-leave-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
+.pao-card-enter-from,
+.pao-card-leave-to {
+  opacity: 0;
+  transform: scale(0.98);
+}
+
+.pao-comments-enter-active,
+.pao-comments-leave-active {
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.pao-comments-enter-from,
+.pao-comments-leave-to {
+  opacity: 0;
 }
 
 .pao-bc-info {
@@ -346,6 +409,7 @@ async function loadXmlGal(link: string): Promise<TGApp.Archive.Birth.GalScenes> 
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 }
 
 .pao-bci-desc {
@@ -354,6 +418,22 @@ async function loadXmlGal(link: string): Promise<TGApp.Archive.Birth.GalScenes> 
   color: var(--tgc-od-red);
   font-family: var(--font-title);
   font-size: 16px;
+  font-weight: normal;
   text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pao-card-enter-active,
+  .pao-card-leave-active,
+  .pao-comments-enter-active,
+  .pao-comments-leave-active,
+  .pao-tool-btn {
+    transition: none;
+  }
+
+  .pao-card-enter-from,
+  .pao-card-leave-to {
+    transform: none;
+  }
 }
 </style>

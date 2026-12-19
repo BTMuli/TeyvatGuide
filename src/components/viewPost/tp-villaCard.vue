@@ -71,7 +71,7 @@ type TpVillaCardProps = { data: TpVillaCard };
 const props = defineProps<TpVillaCardProps>();
 console.warn("tpVillaCard[Deprecated]", props.data.insert);
 </script>
-<style lang="css" scoped>
+<style lang="scss" scoped>
 .tp-vc-box {
   position: relative;
   display: flex;
@@ -81,8 +81,8 @@ console.warn("tpVillaCard[Deprecated]", props.data.insert);
   align-items: center;
   justify-content: space-between;
   border: 1px solid var(--common-shadow-2);
-  border-radius: 10px;
-  margin: 10px auto;
+  border-radius: 8px;
+  margin: 8px auto;
 }
 
 .tp-vc-lock {
@@ -100,6 +100,7 @@ console.warn("tpVillaCard[Deprecated]", props.data.insert);
   background: var(--common-shadow-t-2);
   color: var(--tgc-od-red);
   font-family: var(--font-title);
+  font-weight: normal;
 
   img {
     width: 80px;
@@ -146,6 +147,7 @@ console.warn("tpVillaCard[Deprecated]", props.data.insert);
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 }
 
 .tp-vc-owner {
@@ -162,8 +164,8 @@ console.warn("tpVillaCard[Deprecated]", props.data.insert);
 
 .tp-vc-owner span {
   color: var(--common-text-title);
-  font-family: var(--box-text-1);
-  font-size: 20px;
+  font-family: var(--font-text);
+  font-size: 16px;
 }
 
 .tp-vc-tags {
@@ -177,21 +179,22 @@ console.warn("tpVillaCard[Deprecated]", props.data.insert);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 5px;
-  border-radius: 5px;
+  padding: 0 6px;
+  border-radius: 4px;
   background: var(--box-bg-2);
   color: var(--tgc-pink-1);
   column-gap: 2px;
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
 }
 
 .tp-vc-desc {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 5px;
-  border-radius: 5px;
+  padding: 0 6px;
+  border-radius: 4px;
   margin-top: auto;
   background: var(--box-bg-2);
   color: var(--box-text-1);

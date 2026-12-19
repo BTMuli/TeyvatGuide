@@ -1,6 +1,6 @@
 /**
  * 一些功能集合
- * @since Beta v0.14.1
+ * @since Beta v0.14.4
  */
 @use "sass:map";
 
@@ -24,16 +24,28 @@
 
 /**
  * 浮层主操作按钮样式（深底米色文字）
- * @since Beta v0.14.1
+ * @since Beta v0.14.4
  */
 @mixin overlay-primary-button {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   border-radius: 4px;
   background: var(--box-bg-3);
   color: var(--box-text-4);
   font-family: var(--font-text);
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:enabled {
     background: var(--tgc-btn-1);
     color: var(--btn-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
   }
 }

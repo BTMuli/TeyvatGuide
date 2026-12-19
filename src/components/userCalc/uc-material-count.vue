@@ -69,7 +69,7 @@ function formatDisplayCount(count: number): string {
 }
 
 .ucmc-separator {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
 }
 
 .ucmc-required {

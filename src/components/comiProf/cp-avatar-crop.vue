@@ -572,6 +572,10 @@ defineExpose({
 }
 
 .cpac-custom-preview {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
   width: 160px;
   height: 160px;
@@ -586,8 +590,8 @@ defineExpose({
   cursor: pointer;
   font: inherit;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:disabled {
     cursor: not-allowed;

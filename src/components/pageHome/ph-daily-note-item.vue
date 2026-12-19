@@ -129,6 +129,10 @@ async function handleShare(): Promise<void> {
 </script>
 <style lang="scss" scoped>
 .dni-container {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: flex;
   width: 100%;
@@ -138,7 +142,7 @@ async function handleShare(): Promise<void> {
   background: var(--box-bg-1);
   color: var(--box-text-1);
   gap: 4px;
-  transition: border-color 0.3s ease;
+  transition: border-color var(--motion-duration-normal) var(--motion-ease-standard);
 
   &.dni-current {
     border: 1px solid var(--common-shadow-2);

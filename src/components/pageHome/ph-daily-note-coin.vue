@@ -10,24 +10,30 @@
         <span>{{ current }}/{{ max }}</span>
       </div>
       <div class="pdb-coin-desc">
-        <button
-          v-if="!showCountdown && fullTimeText"
-          :title="'点击查看倒计时'"
-          class="pdb-coin-fulltime clickable tg-text-button"
-          type="button"
-          @click="showCountdown = true"
-        >
-          {{ fullTimeText }}回满
-        </button>
-        <button
-          v-if="showCountdown"
-          :title="fullTimeText ? `${fullTimeText}回满` : ''"
-          class="pdb-coin-countdown clickable tg-text-button"
-          type="button"
-          @click="showCountdown = false"
-        >
-          {{ formattedTime }}
-        </button>
+        <Transition mode="out-in" name="dn-flip">
+          <button
+            v-if="!showCountdown && fullTimeText"
+            key="fulltime"
+            :title="'点击查看倒计时'"
+            aria-label="切换为倒计时显示"
+            class="pdb-coin-fulltime clickable tg-text-button"
+            type="button"
+            @click="showCountdown = true"
+          >
+            {{ fullTimeText }}回满
+          </button>
+          <button
+            v-else-if="showCountdown"
+            key="countdown"
+            :title="fullTimeText ? `${fullTimeText}回满` : ''"
+            aria-label="切换为回满时间显示"
+            class="pdb-coin-countdown clickable tg-text-button"
+            type="button"
+            @click="showCountdown = false"
+          >
+            {{ formattedTime }}
+          </button>
+        </Transition>
       </div>
     </div>
   </div>
@@ -121,7 +127,6 @@ function updateFormattedTime(): void {
   border-radius: 4px;
   background: var(--box-bg-2);
   gap: 4px;
-  transition: all 0.3s ease;
 
   &.ph-dnc-max {
     background: linear-gradient(135deg, var(--tgc-od-orange) 0%, var(--box-bg-2) 80%);
@@ -156,6 +161,7 @@ function updateFormattedTime(): void {
   justify-content: space-between;
   font-family: var(--font-title);
   font-size: 13px;
+  font-weight: normal;
   white-space: nowrap;
 }
 
@@ -170,36 +176,66 @@ function updateFormattedTime(): void {
   text-overflow: ellipsis;
   white-space: nowrap;
 
+  .clickable {
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+
+    &:focus-visible {
+      outline: 2px solid var(--common-focus-ring);
+      outline-offset: 1px;
+    }
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
   .pdb-coin-fulltime {
     flex-shrink: 0;
     color: var(--tgc-od-orange);
     font-size: 10px;
     font-weight: 600;
-
-    &.clickable {
-      cursor: pointer;
-
-      &:hover {
-        font-style: italic;
-      }
-    }
   }
 
   .pdb-coin-countdown {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
 
-    /* stylelint-disable no-descending-specificity */
+.dn-flip-enter-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-decelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-decelerate);
+}
 
-    &.clickable {
-      cursor: pointer;
+.dn-flip-leave-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
 
-      &:hover {
-        font-style: italic;
-      }
-    }
+.dn-flip-enter-from,
+.dn-flip-leave-to {
+  opacity: 0;
+  transform: translateY(2px);
+}
 
-    /* stylelint-enable no-descending-specificity */
+@media (prefers-reduced-motion: reduce) {
+  .dn-flip-enter-active,
+  .dn-flip-leave-active {
+    transition: none;
+  }
+
+  .dn-flip-enter-from,
+  .dn-flip-leave-to {
+    transform: none;
   }
 }
 </style>

@@ -81,6 +81,7 @@ const props = defineProps<TAOProps>();
   column-gap: 4px;
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
   line-height: 24px;
 }
 

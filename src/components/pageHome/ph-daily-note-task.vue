@@ -63,7 +63,6 @@ const isIncomplete = computed<boolean>(() => {
   border-radius: 4px;
   background: var(--box-bg-2);
   gap: 4px;
-  transition: all 0.3s ease;
 
   &.phnta-incomplete {
     background: linear-gradient(135deg, var(--tgc-od-red) 0%, var(--box-bg-2) 80%);
@@ -108,6 +107,7 @@ const isIncomplete = computed<boolean>(() => {
   column-gap: 4px;
   font-family: var(--font-title);
   font-size: 13px;
+  font-weight: normal;
   white-space: nowrap;
 }
 

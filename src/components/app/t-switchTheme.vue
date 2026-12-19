@@ -1,12 +1,12 @@
 <template>
   <button
-    class="switch-box"
     :aria-label="themeTitle"
     :title="themeTitle"
+    class="switch-box"
     type="button"
     @click="appStore.changeTheme()"
   >
-    <span class="switch-btn" :class="{ 'is-dark': !isDefault }">
+    <span :class="{ 'is-dark': !isDefault }" class="switch-btn">
       <v-icon aria-hidden="true" size="20">
         {{ isDefault ? "mdi-weather-night" : "mdi-weather-sunny" }}
       </v-icon>
@@ -35,12 +35,20 @@ const themeTitle = computed<string>(() => (isDefault.value ? "切换到深色模
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
+  border: 0;
   border-radius: 50%;
   background: var(--tgc-btn-1);
   box-shadow: 1px 3px 6px var(--common-shadow-2);
   color: var(--btn-text);
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .switch-box:hover {
@@ -61,10 +69,17 @@ const themeTitle = computed<string>(() => (isDefault.value ? "切换到深色模
   height: 20px;
   align-items: center;
   justify-content: center;
-  transition: transform 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  transition: transform var(--motion-duration-slow) var(--motion-ease-decelerate);
 }
 
 .switch-btn.is-dark {
   transform: rotate(360deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-box,
+  .switch-btn {
+    transition: none;
+  }
 }
 </style>

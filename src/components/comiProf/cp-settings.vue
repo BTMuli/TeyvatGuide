@@ -1175,16 +1175,20 @@ function handleCommentConfirm(
 }
 
 .cp-settings-avatar-overlay {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: absolute;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: rgb(0 0 0 / 45%);
+  background: #00000073;
   color: #ffffffff;
   inset: 0;
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .cp-settings-avatar {

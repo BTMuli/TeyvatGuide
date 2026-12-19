@@ -47,7 +47,7 @@
 
 ## 迁移与例外
 
-- 既有 `v-dialog` / `v-alert` 属于遗留用法：不因本规则批量重写，也不迁移任务范围外的组件。
+- 既有 `v-dialog` / `v-alert` / `v-snackbar` 属于遗留用法：不因本规则批量重写，也不迁移任务范围外的组件。
 - 新增界面一律按本规则实现；修改既有组件时，只有该反馈/浮层本身属于当前任务范围才迁移，并保持文案、
   交互与数据流不变。
 - 确需例外时先取得用户明确同意，并在交付说明中写清原因和范围。
@@ -56,5 +56,5 @@
 
 - 改动 `.vue` 后运行 `pnpm lint-vue` 与 `pnpm exec eslint <paths>`；涉及样式再运行
   `pnpm exec stylelint <paths>`。
-- 检查新增/修改文件不再出现 `<v-alert`、`<v-dialog`，并核对 `titleId`、`closeAriaLabel` 与
-  `closeDisabled` 行为。
+- 检查新增/修改文件不再出现 `<v-alert`、`<v-dialog`、`<v-snackbar`，并核对 `titleId`、
+  `closeAriaLabel`、`closeDisabled` 与 `@media (prefers-reduced-motion: reduce)` 行为。

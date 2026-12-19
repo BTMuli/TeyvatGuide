@@ -48,6 +48,10 @@ const emits = defineEmits<AvatarOptionEmits>();
 
 <style lang="scss" scoped>
 .cpao-avatar {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: flex;
   align-items: center;
@@ -60,8 +64,8 @@ const emits = defineEmits<AvatarOptionEmits>();
   background: var(--box-bg-2);
   cursor: pointer;
   transition:
-    border-color 120ms ease,
-    background-color 120ms ease;
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   img {
     display: block;

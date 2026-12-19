@@ -679,10 +679,10 @@ function onUserClick(): void {
     aspect-ratio: 69/32;
     object-fit: cover;
     object-position: center;
-    transition: all 0.3s linear;
+    transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 
     &:hover {
-      transform: scale(1.2);
+      transform: scale(1.06);
     }
   }
 
@@ -719,6 +719,7 @@ function onUserClick(): void {
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
 
   .list-mode & {
     overflow: hidden;
@@ -750,7 +751,7 @@ function onUserClick(): void {
     width: 100%;
     flex-wrap: nowrap;
     opacity: 0;
-    transition: opacity 0.15s ease;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
 
     &.is-ready {
       opacity: 1;
@@ -772,7 +773,9 @@ function onUserClick(): void {
   color: var(--box-text-5);
   cursor: pointer;
   font-size: 14px;
-  transition: opacity 0.15s ease;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
   user-select: none;
 
   &:hover {
@@ -1005,6 +1008,7 @@ function onUserClick(): void {
   align-items: center;
   justify-content: center;
   padding: 0 4px;
+  border: none;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   background: v-bind(idBg); /* stylelint-disable-line value-keyword-case */
@@ -1012,7 +1016,7 @@ function onUserClick(): void {
   border-top-left-radius: 4px;
   box-shadow: 1px 1px 6px var(--tgc-dark-1);
   color: var(--tgc-white-1);
-  cursor: pointer;
+  font: inherit;
   font-size: 12px;
   text-shadow: 0 0 4px var(--tgc-dark-1);
 
@@ -1022,6 +1026,19 @@ function onUserClick(): void {
     bottom: 0;
     left: unset;
     border-radius: 4px 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tpc-body,
+  .tpc-cover > img,
+  .tpc-tags,
+  .tpc-tags-more {
+    transition: none;
+  }
+
+  .tpc-cover > img:hover {
+    transform: none;
   }
 }
 </style>

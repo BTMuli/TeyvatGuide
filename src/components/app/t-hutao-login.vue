@@ -82,6 +82,10 @@ const loginLabel = computed<string>(() => {
 }
 
 .hutao-login-avatar {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: block;
   width: 20px;
   height: 20px;
@@ -90,8 +94,8 @@ const loginLabel = computed<string>(() => {
   object-fit: cover;
   opacity: 0.65;
   transition:
-    filter 150ms ease,
-    opacity 150ms ease;
+    filter var(--motion-duration-fast) var(--motion-ease-standard),
+    opacity var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 .hutao-login-trigger:focus-visible .hutao-login-avatar,

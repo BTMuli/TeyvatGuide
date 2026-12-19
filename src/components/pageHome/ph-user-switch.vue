@@ -1,11 +1,11 @@
 <!-- 米社用户切换菜单 -->
 <template>
   <v-menu location="bottom">
-    <template v-slot:activator="{ props: menuProps }">
-      <div class="sign-user-switch" v-bind="menuProps">
+    <template #activator="{ props: menuProps }">
+      <button class="sign-user-switch" type="button" v-bind="menuProps">
         <span>{{ nickname }}({{ maskUid(currentUid) }})</span>
         <v-icon size="small">mdi-chevron-down</v-icon>
-      </div>
+      </button>
     </template>
     <v-list>
       <v-list-item v-for="ac in users" :key="ac.uid">
@@ -93,12 +93,23 @@ async function switchUser(targetUid: string): Promise<void> {
 .sign-user-switch {
   display: flex;
   align-items: center;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
+  font: inherit;
   gap: 4px;
   user-select: none;
 
   &:hover {
     opacity: 0.8;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
   }
 }
 </style>

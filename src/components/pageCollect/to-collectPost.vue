@@ -1,32 +1,64 @@
 <template>
-  <TOverlay v-model="visible">
-    <div class="tocp-container">
-      <div class="tocp-title">选择分类</div>
-      <div class="tocp-list">
-        <v-list-item v-for="item in collectList" :key="item.id">
-          <template #prepend>
-            <v-list-item-action start>
-              <v-checkbox-btn v-model="select" :value="item.title" />
-            </v-list-item-action>
-          </template>
-          <template #title>{{ item.title }}</template>
-          <template #subtitle>{{ item.desc }}</template>
-        </v-list-item>
-      </div>
-      <div class="tocp-bottom">
-        <v-btn class="tocp-btn" rounded @click="newCollect">新建分类</v-btn>
-        <v-btn class="tocp-btn" rounded @click="visible = false">取消</v-btn>
-        <v-btn :loading="submit" class="tocp-btn" rounded @click="onSubmit">确定</v-btn>
+  <TopOverlay
+    v-model="visible"
+    :closeDisabled="submit"
+    :showShare="false"
+    :titleId
+    closeAriaLabel="关闭选择收藏分类"
+    panelWidth="440px"
+  >
+    <template #header>
+      <h2 :id="titleId" class="tocp-title">选择分类</h2>
+    </template>
+    <div v-if="collectList.length === 0" class="tocp-empty">暂无自定义分类，请先新建分类</div>
+    <div v-else class="tocp-list">
+      <div
+        v-for="item in collectList"
+        :key="item.id"
+        :class="{ 'is-selected': select === item.title }"
+        class="tocp-item"
+        @click="toggleSelect(item.title)"
+      >
+        <v-checkbox-btn
+          :disabled="submit"
+          :model-value="select === item.title"
+          class="tocp-check"
+          color="var(--tgc-od-blue)"
+          density="compact"
+          @click.stop
+          @update:model-value="select = $event ? item.title : undefined"
+        />
+        <div class="tocp-item-body">
+          <div class="tocp-item-title">{{ item.title }}</div>
+          <div v-if="item.desc" class="tocp-item-desc">{{ item.desc }}</div>
+        </div>
       </div>
     </div>
-  </TOverlay>
+    <template #footerStart>
+      <v-btn
+        :disabled="submit"
+        prepend-icon="mdi-folder-plus-outline"
+        size="small"
+        variant="tonal"
+        @click="newCollect"
+      >
+        新建分类
+      </v-btn>
+    </template>
+    <template #footer>
+      <v-btn :disabled="submit" variant="text" @click="visible = false">取消</v-btn>
+      <v-btn :disabled="!select" :loading="submit" variant="flat" @click="onSubmit">确定</v-btn>
+    </template>
+  </TopOverlay>
 </template>
 <script setup lang="ts">
-import TOverlay from "@comp/app/t-overlay.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import TSUserCollection from "@Sqlm/userCollect.js";
-import { ref, shallowRef, watch } from "vue";
+import { getErrorMessage } from "@utils/network/errorMessage.js";
+import TGLogger from "@utils/system/TGLogger.js";
+import { ref, shallowRef, useId, watch } from "vue";
 
 type ToPostCollectProps = { post: Array<string> };
 type ToPostCollectEmits = { submit: [] };
@@ -34,6 +66,7 @@ type ToPostCollectEmits = { submit: [] };
 const props = defineProps<ToPostCollectProps>();
 const emits = defineEmits<ToPostCollectEmits>();
 const visible = defineModel<boolean>();
+const titleId = useId();
 const select = ref<string>();
 const submit = ref<boolean>(false);
 const collectList = shallowRef<Array<TGApp.Sqlite.Collection.Collection>>([]);
@@ -45,24 +78,34 @@ watch(
   },
 );
 
+function toggleSelect(title: string): void {
+  if (submit.value) return;
+  select.value = select.value === title ? undefined : title;
+}
+
 async function onSubmit(): Promise<void> {
   if (!select.value) {
     showSnackbar.warn("请选择分类");
     return;
   }
   submit.value = true;
-  let force = false;
-  const forceCheck = await showDialog.check("是否保留原分类", "若否则仅保留新分类");
-  if (forceCheck === false) force = true;
-  const check = await TSUserCollection.updatePostsCollect(props.post, select.value, force);
-  if (!check) {
-    showSnackbar.warn("处理失败");
+  try {
+    let force = false;
+    const forceCheck = await showDialog.check("是否保留原分类", "若否则仅保留新分类");
+    if (forceCheck === false) force = true;
+    const check = await TSUserCollection.updatePostsCollect(props.post, select.value, force);
+    if (!check) {
+      showSnackbar.error("保存分类失败");
+      return;
+    }
+    showSnackbar.success(`成功处理 ${props.post.length} 个帖子`);
+    emits("submit");
+  } catch (e) {
+    showSnackbar.error(`保存分类失败：${getErrorMessage(e)}`);
+    await TGLogger.Error(`[ToCollectPost][onSubmit] ${e}`);
+  } finally {
     submit.value = false;
-    return;
   }
-  showSnackbar.success(`成功处理 ${props.post.length} 个帖子`);
-  submit.value = false;
-  emits("submit");
 }
 
 async function newCollect(): Promise<void> {
@@ -96,49 +139,96 @@ async function freshData(): Promise<void> {
   select.value = undefined;
 }
 </script>
-<style lang="css" scoped>
-.tocp-container {
-  display: flex;
-  width: 400px;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 10px;
-  border-radius: 10px;
-  background: var(--app-page-bg);
-  row-gap: 10px;
+<style lang="scss" scoped>
+.tocp-title {
+  margin: 0;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
 }
 
-.tocp-title {
-  font-family: var(--font-title);
-  font-size: 20px;
+.tocp-empty {
+  display: flex;
+  min-height: 96px;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 1px dashed var(--common-shadow-1);
+  border-radius: 8px;
+  color: var(--box-text-4);
+  font-size: 13px;
 }
 
 .tocp-list {
   display: flex;
   width: 100%;
-  max-height: 300px;
   flex-direction: column;
-  overflow-y: auto;
-  row-gap: 10px;
+  gap: 8px;
 }
 
-.tocp-bottom {
+.tocp-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
+  min-width: 0;
   align-items: center;
-  justify-content: center;
-  margin-top: 20px;
-  margin-left: auto;
-  column-gap: 10px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  cursor: pointer;
+  gap: 8px;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:hover {
+    border-color: var(--common-shadow-2);
+    background: var(--box-bg-2);
+  }
+
+  &.is-selected {
+    border-color: var(--tgc-od-blue);
+    background: var(--box-bg-2);
+  }
+
+  :deep(.v-selection-control) {
+    flex: 0 0 auto;
+  }
 }
 
-.tocp-btn {
-  background: var(--tgc-btn-1);
-  color: var(--btn-text);
-  font-family: var(--font-title);
+.tocp-check {
+  flex: 0 0 auto;
 }
 
-.dark .tocp-btn {
-  border: 1px solid var(--common-shadow-2);
+.tocp-item-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tocp-item-title {
+  overflow: hidden;
+  color: var(--box-text-1);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tocp-item-desc {
+  overflow: hidden;
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

@@ -12,24 +12,26 @@
           <v-select
             v-model="server"
             :disabled="isReq"
+            :hide-details="true"
             :items="serverList"
             class="anno-select"
             density="compact"
             item-title="text"
             item-value="value"
             label="服务器"
-            width="200px"
+            variant="outlined"
           />
           <v-select
             v-model="lang"
             :disabled="isReq"
+            :hide-details="true"
             :items="langList"
             class="anno-select"
             density="compact"
             item-title="text"
             item-value="value"
             label="语言"
-            width="200px"
+            variant="outlined"
           />
         </div>
       </div>
@@ -40,7 +42,6 @@
           v-if="isLogin"
           class="anno-btn"
           prepend-icon="mdi-web"
-          rounded
           size="small"
           variant="elevated"
           @click="showIframe()"
@@ -204,6 +205,7 @@ async function loadData(): Promise<void> {
   margin-bottom: 8px;
   color: var(--common-text-title);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .pa-selects {
@@ -216,10 +218,10 @@ async function loadData(): Promise<void> {
 }
 
 .anno-select {
-  width: 150px;
-  height: 40px;
+  width: 160px;
   color: var(--common-text-title);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .anno-top-append {
@@ -235,11 +237,13 @@ async function loadData(): Promise<void> {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .anno-grid {
   display: grid;
   font-family: var(--font-title);
+  font-weight: normal;
   gap: 8px;
   grid-auto-rows: auto;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));

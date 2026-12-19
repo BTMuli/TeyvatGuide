@@ -66,8 +66,8 @@ function parseDesc(desc: string): Array<MonsterDesc> {
   align-items: center;
   justify-content: center;
   padding: 4px 8px;
-  border-radius: 16px;
-  column-gap: 2px;
+  border-radius: 4px;
+  column-gap: 4px;
   white-space: nowrap;
 
   img {
@@ -80,15 +80,16 @@ function parseDesc(desc: string): Array<MonsterDesc> {
     color: var(--box-text-1);
     font-family: var(--font-title);
     font-size: 12px;
+    font-weight: normal;
     line-height: 16px;
   }
 
   &.buff-0 {
-    @include github-styles.github-tag-dark-gen(#e06c75);
+    @include github-styles.github-tag-dark-gen(#e06c75ff);
   }
 
   &.buff-1 {
-    @include github-styles.github-tag-dark-gen(#98c379);
+    @include github-styles.github-tag-dark-gen(#98c379ff);
   }
 }
 </style>

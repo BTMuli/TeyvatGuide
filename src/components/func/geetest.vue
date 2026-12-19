@@ -127,25 +127,35 @@ async function displayBox(
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-geetest-outer-enter-active,
-.func-geetest-outer-leave-active,
+.func-geetest-outer-enter-active {
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.func-geetest-outer-leave-active {
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
 .func-geetest-inner-enter-active {
-  transition: all 0.3s;
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
 }
 
 .func-geetest-inner-leave-active {
-  transition: all 0.5s ease-in-out;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
 }
 
 .func-geetest-inner-enter-from {
   opacity: 0;
-  transform: scale(1.5);
+  transform: translateY(8px) scale(0.96);
 }
 
 .func-geetest-inner-enter-to,
 .func-geetest-inner-leave-from {
   opacity: 1;
-  transform: scale(1);
+  transform: translateY(0) scale(1);
 }
 
 .func-geetest-outer-enter-to,
@@ -160,7 +170,7 @@ defineExpose({ displayBox });
 
 .func-geetest-inner-leave-to {
   opacity: 0;
-  transform: scale(0);
+  transform: translateY(4px) scale(0.97);
 }
 
 .geetest-overlay {
@@ -180,16 +190,20 @@ defineExpose({ displayBox });
 .geetest-box {
   display: flex;
   flex-direction: column;
-  padding: 10px;
-  border-radius: 5px;
+  padding: 12px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 12px;
   background-color: var(--box-bg-1);
+  box-shadow: 0 8px 24px var(--common-shadow-t-4);
   color: var(--app-page-content);
-  gap: 10px;
+  gap: 12px;
 }
 
 .geetest-top {
-  border-bottom: 1px solid var(--common-shadow-4);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--common-shadow-2);
   font-family: var(--font-title);
+  font-weight: normal;
   text-align: center;
 }
 
@@ -203,13 +217,27 @@ defineExpose({ displayBox });
   width: 100%;
   align-items: flex-start;
   justify-content: center;
-  padding: 10px;
-  border-radius: 5px;
+  padding: 12px;
+  border-radius: 8px;
   background: var(--box-bg-2);
 }
 
 #verify {
   width: 256px;
   height: 320px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .func-geetest-outer-enter-active,
+  .func-geetest-outer-leave-active,
+  .func-geetest-inner-enter-active,
+  .func-geetest-inner-leave-active {
+    transition: none;
+  }
+
+  .func-geetest-inner-enter-from,
+  .func-geetest-inner-leave-to {
+    transform: none;
+  }
 }
 </style>

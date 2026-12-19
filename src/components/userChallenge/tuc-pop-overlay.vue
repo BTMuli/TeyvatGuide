@@ -97,7 +97,7 @@
   </TopOverlay>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import TopOverlay from "@comp/app/top-overlay.vue";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
@@ -266,6 +266,14 @@ async function refreshPopList(hint: boolean = true): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .tucpo-pop-move,
+  .tucpo-pop-enter-active,
+  .tucpo-pop-leave-active {
+    transition: none;
+  }
+}
+
 .tucpo-icon {
   position: relative;
   display: flex;
@@ -376,7 +384,7 @@ async function refreshPopList(hint: boolean = true): Promise<void> {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 14px;
   gap: 12px;
   line-height: 20px;
@@ -404,12 +412,12 @@ async function refreshPopList(hint: boolean = true): Promise<void> {
 }
 
 .tucpo-pop-move {
-  transition: transform 0.4s ease;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .tucpo-pop-enter-active,
 .tucpo-pop-leave-active {
-  transition: opacity 0.4s ease;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 }
 
 .tucpo-pop-enter-from,

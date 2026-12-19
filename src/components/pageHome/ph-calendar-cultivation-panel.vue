@@ -295,9 +295,7 @@ const targetMaterials = computed<Array<DisplayMaterial>>(() =>
 const materialDropDays = computed<Array<TGApp.App.Calendar.DropDayLabel>>(() => {
   if (isTraveler.value) return [];
   const days = new Set<number>();
-  if (props.item.dropDays.length > 0) {
-    for (const day of props.item.dropDays) days.add(day === 0 ? 7 : day);
-  }
+  for (const day of props.item.dropDays) days.add(day === 0 ? 7 : day);
   const currentDay = serverDay.value || 7;
   return [...days]
     .sort((a, b) => a - b)
@@ -399,7 +397,7 @@ async function openPlan(): Promise<void> {
 
 .phco-attributes {
   flex-wrap: wrap;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 13px;
   gap: 10px;
 
@@ -416,7 +414,7 @@ async function openPlan(): Promise<void> {
 }
 
 .phco-source {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 13px;
   gap: 6px;
 }
@@ -464,7 +462,7 @@ async function openPlan(): Promise<void> {
 .phco-entry-label,
 .phco-talents-label {
   margin-right: 4px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
 }
 
@@ -508,7 +506,7 @@ async function openPlan(): Promise<void> {
   }
 
   .phco-section-hint {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
     text-align: right;
   }
@@ -531,7 +529,7 @@ async function openPlan(): Promise<void> {
   justify-content: center;
   border-radius: 8px;
   background: var(--common-shadow-t-1);
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   gap: 8px;
 }
 

@@ -115,7 +115,7 @@ const contentId = `${groupId}-content`;
 
 .ucmg-meta {
   flex-shrink: 0;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;

@@ -146,7 +146,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import UcLevelSlider from "@comp/userCalc/uc-level-slider.vue";
 import { toObcPage } from "@utils/app/TGWindow.js";
@@ -457,6 +457,7 @@ async function toWiki(): Promise<void> {
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   line-height: 26px;
 
   img {

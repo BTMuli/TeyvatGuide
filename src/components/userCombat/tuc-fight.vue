@@ -19,7 +19,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import { getWikiBrief } from "@utils/game/wikiBrief.js";
 
 import { AppCharacterData } from "@/data/index.js";
@@ -82,21 +82,24 @@ function getBox2(item: TGApp.Sqlite.Combat.FightAvatar): TItemBoxData {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 10px;
-  border-radius: 5px;
+  padding: 12px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
   background: var(--box-bg-2);
   font-family: var(--font-title);
+  font-weight: normal;
+  gap: 8px;
 }
 
 .tucfi-label {
   color: var(--box-text-4);
-  font-size: 20px;
+  font-size: 18px;
   white-space: nowrap;
 }
 
 .tucfi-data {
   color: var(--box-text-8);
-  font-size: 20px;
+  font-size: 18px;
   white-space: nowrap;
 }
 
@@ -104,6 +107,6 @@ function getBox2(item: TGApp.Sqlite.Combat.FightAvatar): TItemBoxData {
   display: flex;
   align-items: center;
   justify-content: center;
-  column-gap: 10px;
+  column-gap: 8px;
 }
 </style>
