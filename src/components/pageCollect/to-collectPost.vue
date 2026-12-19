@@ -22,6 +22,7 @@
         <v-checkbox-btn
           :disabled="submit"
           :model-value="select === item.title"
+          class="tocp-check"
           color="var(--tgc-od-blue)"
           density="compact"
           @click.stop
@@ -55,6 +56,8 @@ import TopOverlay from "@comp/app/top-overlay.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import TSUserCollection from "@Sqlm/userCollect.js";
+import { getErrorMessage } from "@utils/network/errorMessage.js";
+import TGLogger from "@utils/system/TGLogger.js";
 import { ref, shallowRef, useId, watch } from "vue";
 
 type ToPostCollectProps = { post: Array<string> };
@@ -86,18 +89,23 @@ async function onSubmit(): Promise<void> {
     return;
   }
   submit.value = true;
-  let force = false;
-  const forceCheck = await showDialog.check("是否保留原分类", "若否则仅保留新分类");
-  if (forceCheck === false) force = true;
-  const check = await TSUserCollection.updatePostsCollect(props.post, select.value, force);
-  if (!check) {
-    showSnackbar.warn("处理失败");
+  try {
+    let force = false;
+    const forceCheck = await showDialog.check("是否保留原分类", "若否则仅保留新分类");
+    if (forceCheck === false) force = true;
+    const check = await TSUserCollection.updatePostsCollect(props.post, select.value, force);
+    if (!check) {
+      showSnackbar.error("保存分类失败");
+      return;
+    }
+    showSnackbar.success(`成功处理 ${props.post.length} 个帖子`);
+    emits("submit");
+  } catch (e) {
+    showSnackbar.error(`保存分类失败：${getErrorMessage(e)}`);
+    await TGLogger.Error(`[ToCollectPost][onSubmit] ${e}`);
+  } finally {
     submit.value = false;
-    return;
   }
-  showSnackbar.success(`成功处理 ${props.post.length} 个帖子`);
-  submit.value = false;
-  emits("submit");
 }
 
 async function newCollect(): Promise<void> {
@@ -187,6 +195,14 @@ async function freshData(): Promise<void> {
     border-color: var(--tgc-od-blue);
     background: var(--box-bg-2);
   }
+
+  :deep(.v-selection-control) {
+    flex: 0 0 auto;
+  }
+}
+
+.tocp-check {
+  flex: 0 0 auto;
 }
 
 .tocp-item-body {

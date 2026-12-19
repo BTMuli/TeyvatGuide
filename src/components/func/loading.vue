@@ -153,25 +153,6 @@ async function displayBox(params: LoadingParams): Promise<void> {
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-@media (prefers-reduced-motion: reduce) {
-  .func-loading-enter-active,
-  .func-loading-leave-active,
-  .func-loading-inner-enter-active,
-  .func-loading-inner-leave-active {
-    transition: none;
-  }
-
-  .func-loading-inner-enter-from,
-  .func-loading-inner-leave-to {
-    transform: none;
-  }
-
-  .loading-circle > div:first-child,
-  .loading-circle > div:last-child {
-    animation: none;
-  }
-}
-
 .func-loading-enter-active {
   transition: opacity var(--motion-duration-normal) var(--motion-ease-decelerate);
 }
@@ -364,6 +345,26 @@ defineExpose({ displayBox });
   30% {
     opacity: 0.3;
     transform: translate(-50%, -50%) scale(0.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .func-loading-enter-active,
+  .func-loading-leave-active,
+  .func-loading-inner-enter-active,
+  .func-loading-inner-leave-active {
+    transition: none;
+  }
+
+  .func-loading-inner-enter-from,
+  .func-loading-inner-leave-to {
+    transform: none;
+  }
+
+  .loading-circle > div:first-child,
+  .loading-circle > div:last-child {
+    animation: none;
+    transform: translate(-50%, -50%);
   }
 }
 </style>

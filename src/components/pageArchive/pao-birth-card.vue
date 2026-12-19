@@ -4,38 +4,41 @@
     <div class="pao-bc-container">
       <slot name="left"></slot>
       <Transition mode="out-in" name="pao-card">
-        <div
-          v-if="props.data"
-          :key="`${props.data.op_id}-${showText ? sceneIdx : 'cover'}`"
-          class="pao-bc-main"
-        >
+        <div v-if="props.data" :key="props.data.op_id" class="pao-bc-main">
           <div class="pao-bc-cover">
-            <TMiImg v-if="showText && curScene" :ori="true" :src="curScene.bg" alt="顶部图像" />
             <TMiImg
-              v-else-if="props.choice"
+              v-if="curScene"
+              v-show="showText"
               :ori="true"
-              :src="props.data.take_picture[1]"
+              :src="curScene.bg"
               alt="顶部图像"
             />
-            <TMiImg v-else :ori="true" :src="props.data.take_picture[0]" alt="顶部图像" />
+            <TMiImg
+              v-show="!(showText && curScene)"
+              :ori="true"
+              :src="props.data.take_picture[Number(props.choice)]"
+              alt="顶部图像"
+            />
           </div>
-          <div v-if="showText && curScene" class="pao-bc-comments">
-            <div v-for="item in curScene.comments" :key="item.key" class="pao-bc-comment">
-              <div v-if="item.img && item.img !== ''" :title="item.role" class="pao-bcc-icon">
-                <template v-if="item.role === '旅行者'">
-                  <TMiImg
-                    :ori="true"
-                    :src="props.choice ? item.img : (item.img2 ?? '')"
-                    alt="对白头像"
-                  />
-                </template>
-                <TMiImg v-else :ori="true" :src="item.img" alt="对白头像" />
-              </div>
-              <div :class="item.img ? 'pao-bcc-text' : 'pao-bcc-quote'">
-                {{ item.img ? "" : item.role === "" ? "" : `${item.role}：` }}{{ item.text }}
+          <Transition name="pao-comments">
+            <div v-if="curScene" v-show="showText" class="pao-bc-comments">
+              <div v-for="item in curScene.comments" :key="item.key" class="pao-bc-comment">
+                <div v-if="item.img && item.img !== ''" :title="item.role" class="pao-bcc-icon">
+                  <template v-if="item.role === '旅行者'">
+                    <TMiImg
+                      :ori="true"
+                      :src="props.choice ? item.img : (item.img2 ?? '')"
+                      alt="对白头像"
+                    />
+                  </template>
+                  <TMiImg v-else :ori="true" :src="item.img" alt="对白头像" />
+                </div>
+                <div :class="item.img ? 'pao-bcc-text' : 'pao-bcc-quote'">
+                  {{ item.img ? "" : item.role === "" ? "" : `${item.role}：` }}{{ item.text }}
+                </div>
               </div>
             </div>
-          </div>
+          </Transition>
           <div class="pao-bc-top-tools">
             <button
               aria-label="复制到剪贴板"
@@ -120,8 +123,8 @@ const sceneIdx = ref<number>(0);
 const buffer = shallowRef<ArrayBuffer | null>(null);
 const birthSrc = shallowRef<TGApp.Archive.Birth.GalSrcFull | null>(null);
 const birthScenes = shallowRef<TGApp.Archive.Birth.GalScenes>([]);
-const curScene = computed<TGApp.Archive.Birth.GalScriptScene>(
-  () => birthScenes.value![sceneIdx.value],
+const curScene = computed<TGApp.Archive.Birth.GalScriptScene | undefined>(
+  () => birthScenes.value[sceneIdx.value],
 );
 
 onMounted(async () => await clearData());
@@ -138,6 +141,10 @@ watch(
 
 async function clearData(): Promise<void> {
   buffer.value = null;
+  isLoad.value = false;
+  birthSrc.value = null;
+  birthScenes.value = [];
+  sceneIdx.value = 0;
   if (showText.value) await loadText();
 }
 
@@ -188,13 +195,13 @@ function switchScene(isNext: boolean): void {
 }
 
 async function loadText(): Promise<void> {
-  if (!props.data) return;
+  if (!props.data || isLoad.value) return;
   birthSrc.value = null;
   birthScenes.value = [];
   birthSrc.value = await loadXmlSrc(props.data.gal_resource);
   birthScenes.value = await loadXmlGal(props.data.gal_xml);
   sceneIdx.value = 0;
-  console.log("birthSrc", curScene.value);
+  isLoad.value = true;
 }
 
 async function loadXmlSrc(link: string): Promise<TGApp.Archive.Birth.GalSrcFull> {
@@ -218,14 +225,6 @@ async function loadXmlGal(link: string): Promise<TGApp.Archive.Birth.GalScenes> 
 }
 </script>
 <style lang="scss" scoped>
-@media (prefers-reduced-motion: reduce) {
-  .pao-card-enter-active,
-  .pao-card-leave-active,
-  .pao-tool-btn {
-    transition: none;
-  }
-}
-
 .pao-bc-container {
   position: relative;
   display: flex;
@@ -381,6 +380,16 @@ async function loadXmlGal(link: string): Promise<TGApp.Archive.Birth.GalScenes> 
   transform: scale(0.98);
 }
 
+.pao-comments-enter-active,
+.pao-comments-leave-active {
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.pao-comments-enter-from,
+.pao-comments-leave-to {
+  opacity: 0;
+}
+
 .pao-bc-info {
   position: absolute;
   z-index: 1;
@@ -411,5 +420,20 @@ async function loadXmlGal(link: string): Promise<TGApp.Archive.Birth.GalScenes> 
   font-size: 16px;
   font-weight: normal;
   text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pao-card-enter-active,
+  .pao-card-leave-active,
+  .pao-comments-enter-active,
+  .pao-comments-leave-active,
+  .pao-tool-btn {
+    transition: none;
+  }
+
+  .pao-card-enter-from,
+  .pao-card-leave-to {
+    transform: none;
+  }
 }
 </style>

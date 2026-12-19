@@ -33,6 +33,7 @@
           v-model="selectList"
           :disabled="submit"
           :value="item.title"
+          class="topc-check"
           color="var(--tgc-od-blue)"
           density="compact"
           @click.stop
@@ -75,6 +76,8 @@ import TopOverlay from "@comp/app/top-overlay.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import TSUserCollection from "@Sqlm/userCollect.js";
+import { getErrorMessage } from "@utils/network/errorMessage.js";
+import TGLogger from "@utils/system/TGLogger.js";
 import { ref, shallowRef, useId, watch } from "vue";
 
 type ToPostCollectProps = { post?: TGApp.BBS.Post.FullData };
@@ -170,18 +173,24 @@ async function onSubmit(): Promise<void> {
     return;
   }
   submit.value = true;
-  const res = await TSUserCollection.updatePostCollect(
-    props.post.post.post_id.toString(),
-    selectList.value,
-  );
-  await freshData();
-  emits("submit");
-  submit.value = false;
-  if (!res) {
-    showSnackbar.error("更新失败");
-    return;
+  try {
+    const res = await TSUserCollection.updatePostCollect(
+      props.post.post.post_id.toString(),
+      selectList.value,
+    );
+    await freshData();
+    if (!res) {
+      showSnackbar.error("更新失败");
+      return;
+    }
+    emits("submit");
+    showSnackbar.success("更新成功");
+  } catch (e) {
+    showSnackbar.error(`保存分类失败：${getErrorMessage(e)}`);
+    await TGLogger.Error(`[VpOverlayCollect][onSubmit] ${e}`);
+  } finally {
+    submit.value = false;
   }
-  showSnackbar.success("更新成功");
 }
 </script>
 <style lang="scss" scoped>
@@ -268,6 +277,14 @@ async function onSubmit(): Promise<void> {
     border-color: var(--tgc-od-blue);
     background: var(--box-bg-2);
   }
+
+  :deep(.v-selection-control) {
+    flex: 0 0 auto;
+  }
+}
+
+.topc-check {
+  flex: 0 0 auto;
 }
 
 .topc-item-body {

@@ -1,9 +1,12 @@
 <template>
   <div ref="thcRef" class="thc-share">
     <div class="thc-container">
-      <button class="thc-title" title="点击生成分享" type="button" @click="share()">
-        <slot name="title">{{ props.title }}</slot>
-      </button>
+      <div class="thc-title">
+        <button class="thc-title-btn" title="点击生成分享" type="button" @click="share()">
+          <slot name="title">{{ props.title }}</slot>
+        </button>
+        <slot name="title-action" />
+      </div>
       <div v-if="append" class="thc-append">
         <slot name="title-append" />
       </div>
@@ -96,11 +99,27 @@ async function share(): Promise<void> {
 .thc-title {
   left: 8px;
   color: var(--tgc-white-1);
-  cursor: pointer;
+  column-gap: 8px;
   font-size: 20px;
+}
+
+.thc-title-btn {
+  display: inline-flex;
+  height: 100%;
+  align-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: var(--font-title);
+  font-size: inherit;
+  font-weight: normal;
+  white-space: nowrap;
 
   &:focus-visible {
-    outline: 2px solid var(--common-focus-ring);
+    outline: 2px solid var(--tgc-white-1);
     outline-offset: 2px;
   }
 }

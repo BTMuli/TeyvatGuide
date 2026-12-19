@@ -40,7 +40,7 @@
             type="button"
             @click="handleOuter"
           >
-            <v-icon aria-hidden="true" size="16">mdi-close</v-icon>
+            <span aria-hidden="true" class="mdi mdi-close"></span>
           </button>
         </div>
       </transition>
@@ -203,22 +203,6 @@ function handleOuter(): void {
 defineExpose({ displayInputBox, displayCheckBox });
 </script>
 <style lang="scss" scoped>
-@media (prefers-reduced-motion: reduce) {
-  .func-dialog-outer-enter-active,
-  .func-dialog-outer-leave-active,
-  .func-dialog-inner-enter-active,
-  .func-dialog-inner-leave-active,
-  .dialog-btn,
-  .dialog-close-btn {
-    transition: none;
-  }
-
-  .func-dialog-inner-enter-from,
-  .func-dialog-inner-leave-to {
-    transform: none;
-  }
-}
-
 .func-dialog-outer-enter-active {
   transition: opacity var(--motion-duration-normal) var(--motion-ease-decelerate);
 }
@@ -405,6 +389,8 @@ defineExpose({ displayInputBox, displayCheckBox });
   background: var(--dialog-bg);
   color: var(--tgc-yellow-3);
   cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
   transform: translateX(50%);
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
@@ -435,6 +421,22 @@ defineExpose({ displayInputBox, displayCheckBox });
 
   &:hover {
     background: var(--common-shadow-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .func-dialog-outer-enter-active,
+  .func-dialog-outer-leave-active,
+  .func-dialog-inner-enter-active,
+  .func-dialog-inner-leave-active,
+  .dialog-btn,
+  .dialog-close-btn {
+    transition: none;
+  }
+
+  .func-dialog-inner-enter-from,
+  .func-dialog-inner-leave-to {
+    transform: none;
   }
 }
 </style>

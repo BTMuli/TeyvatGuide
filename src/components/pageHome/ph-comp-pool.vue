@@ -1,14 +1,13 @@
 <!-- 首页限时祈愿组件 -->
 <template>
   <THomeCard :append="isLogin" modernShare title="限时祈愿">
-    <template #title>
-      <span>限时祈愿</span>
+    <template #title-action>
       <button
         aria-label="刷新"
         class="tp-refresh tg-icon-button"
         title="刷新"
         type="button"
-        @click.stop="handleRefresh()"
+        @click="handleRefresh()"
       >
         <v-icon aria-hidden="true" size="small">mdi-refresh</v-icon>
       </button>
@@ -278,7 +277,6 @@ function filterPools(
 </script>
 <style lang="scss" scoped>
 .tp-refresh {
-  margin-left: 8px;
   cursor: pointer;
 
   &:hover {
