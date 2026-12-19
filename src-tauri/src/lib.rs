@@ -1,5 +1,5 @@
 //! 主模块，用于启动应用
-//! @since Beta v0.14.3
+//! @since Beta v0.14.4
 
 mod client;
 mod commands;
@@ -100,14 +100,42 @@ fn allow_lower_integrity_single_instance_messages() {
   }
 }
 
+/// 在窗口显示前补齐任务栏图标，后台检查商店默认桌面快捷方式。
+///
+/// @since Beta v0.14.4
+#[cfg(target_os = "windows")]
+fn init_store_icons(window: Option<&tauri::WebviewWindow>) {
+  use tauri_utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
+
+  unsafe extern "C" {
+    fn teyvat_ensure_taskbar_icon(window: *mut std::ffi::c_void, resource_id: u16);
+    fn teyvat_repair_shortcut_icon() -> i32;
+  }
+  if let Some(hwnd) = window.and_then(|window| window.hwnd().ok()) {
+    // SAFETY: setup 中同步使用主窗口句柄，原生函数不保留句柄。
+    unsafe { teyvat_ensure_taskbar_icon(hwnd.0, WINDOWS_APP_ICON_RESOURCE_ID) };
+  }
+  if !is_in_admin() {
+    tauri::async_runtime::spawn_blocking(|| {
+      // SAFETY: 原生入口不接收指针，在当前线程内完成 COM 初始化和释放，返回 HRESULT。
+      let result = unsafe { teyvat_repair_shortcut_icon() };
+      if result < 0 {
+        log::warn!("[MSIX] 无法修复桌面快捷方式图标：0x{result:08X}");
+      }
+    });
+  }
+}
+
 /// 配置并启动 Tauri 应用。
 ///
-/// @since Beta v0.14.3
+/// @since Beta v0.14.4
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   #[cfg(target_os = "windows")]
+  let store_build = is_msix();
+  #[cfg(target_os = "windows")]
   {
-    sentry::configure_scope(|scope| scope.set_tag("isMsStore", is_msix()));
+    sentry::configure_scope(|scope| scope.set_tag("isMsStore", store_build));
 
     let args: Vec<String> = std::env::args().collect();
     let is_watchdog = args.iter().any(|a| a == "--watchdog");
@@ -169,7 +197,7 @@ pub fn run() {
     .plugin(sync::init())
     .plugin(tauri_plugin_machine_uid::init())
     .plugin(plugins::custom_log::build_log_plugin())
-    .setup(|_app| {
+    .setup(move |_app| {
       #[cfg(target_os = "macos")]
       {
         use tauri_plugin_deep_link::DeepLinkExt;
@@ -192,6 +220,10 @@ pub fn run() {
       tray::create_tray(_app.handle())
         .expect("Failed to initialize system tray icon. Please check if the tray icon file exists and the system supports tray icons.");
       let _window = _app.get_webview_window("TeyvatGuide");
+      #[cfg(target_os = "windows")]
+      if store_build {
+        init_store_icons(_window.as_ref());
+      }
       #[cfg(target_os = "windows")]
       plugins::text_scale::init(_app.handle().clone());
       #[cfg(target_os = "windows")]

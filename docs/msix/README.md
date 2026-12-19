@@ -58,7 +58,11 @@ src-tauri/target/release/bundle/msix/TeyvatGuide_<四段版本号>_x64.msix
 
 清单在应用扩展中声明 `desktop7:Extension Category="windows.shortcut"`，安装时由系统部署服务在 `%USERPROFILE%\Desktop\TeyvatGuide.lnk` 创建快捷方式，卸载时随包移除。包内不需要 `.lnk` 文件，也不经过 VFS，快捷方式目标由系统绑定到包应用，升级后仍然有效。
 
-`desktop7:Shortcut` 的 `File` 只接受 `Desktop`、`Programs`、`Common Programs` 三个目录常量，因此快捷方式按用户创建，而不是 MSI 使用的公共桌面。图标取自包根 `TeyvatGuide.exe`，显示名固定为 `TeyvatGuide`。
+`desktop7:Shortcut` 的 `File` 只接受 `Desktop`、`Programs`、`Common Programs` 三个目录常量。商店版使用用户桌面，显示名为 `TeyvatGuide`，图标取自包根 `TeyvatGuide.exe`。
+
+部分系统上，部署生成的快捷方式通过 `ms-resource` 间接引用 EXE，资源管理器可能显示白纸图标。商店版以普通权限启动时，会检查桌面上现有的 `TeyvatGuide.lnk`。仅当应用标识、启动目标和默认图标位置均与当前程序匹配时，才清除图标覆盖，让资源管理器从启动目标读取图标。已删除的入口不会重建，自定义图标和其他应用的入口会保留。主窗口缺少大图标时，程序还会从 EXE 加载图标供任务栏使用。
+
+验收时，从桌面快捷方式启动商店版，检查桌面和任务栏两处图标。退出后再次从桌面启动，确认图标正常，快捷方式修改时间不再变化。另用自定义图标和已删除快捷方式的场景，确认启动后用户的选择仍然保留。
 
 该扩展的最低系统版本是 Windows 10 build 19645（实际为 Windows 11）；清单把 `desktop7` 放进了 `IgnorableNamespaces`，Windows 10 会忽略它、不会创建快捷方式。如果需要覆盖 Windows 10，只能在应用首次启动时用 `IShellLink` 自行创建，不能依赖清单。
 
