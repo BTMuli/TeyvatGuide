@@ -546,7 +546,7 @@ async function shareItem(): Promise<void> {
     box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.ph-si-current {
-    border: 1px solid var(--tgc-od-orange);
+    border: 1px solid #d19a6680;
   }
 }
 
