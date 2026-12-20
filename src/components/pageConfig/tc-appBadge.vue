@@ -88,25 +88,21 @@ function toSite(): void {
 }
 </script>
 <style lang="scss" scoped>
+@use "./badge";
+
 .tab-box {
-  position: relative;
+  @include badge.surface(
+    linear-gradient(165deg, #f99b99ff, #d47588ff 38%, #914a66ff 70%, #79547fff),
+    radial-gradient(circle 160px at 15% 55%, #ffb392b3, transparent),
+    badge.$app-user-light
+  );
+
   display: flex;
-  width: 100%;
   box-sizing: border-box;
   flex-direction: column;
-  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   padding: 12px;
-  border-radius: 8px;
-  background-image: linear-gradient(
-    to right,
-    #f78ca0ff 0%,
-    #f9748fff 19%,
-    #fd868cff 60%,
-    #fe9a8bff 100%
-  );
-  box-shadow: 0 4px 12px var(--common-shadow-2);
   gap: 4px;
 }
 
@@ -126,14 +122,13 @@ function toSite(): void {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--tgc-yellow-1);
+  color: var(--tgc-white-1);
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 16px;
   font-weight: normal;
   line-height: 22px;
   text-align: center;
-  text-shadow: 0 0 2px #13547acc;
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
     transform var(--motion-duration-fast) var(--motion-ease-standard);
@@ -155,7 +150,6 @@ function toSite(): void {
   font-weight: normal;
   line-height: 18px;
   text-align: center;
-  text-shadow: 0 0 2px #13547acc;
   word-break: break-all;
 }
 

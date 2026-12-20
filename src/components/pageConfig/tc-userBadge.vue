@@ -399,19 +399,15 @@ async function clearUser(user: TGApp.App.Account.User): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@use "./badge";
+
 .tcu-box {
-  position: relative;
-  width: 100%;
-  flex-shrink: 0;
-  border-radius: 8px;
-  background-image: linear-gradient(
-    to right,
-    #f78ca0ff 0%,
-    #f9748fff 19%,
-    #fd868cff 60%,
-    #fe9a8bff 100%
+  @include badge.surface(
+    linear-gradient(150deg, #66bddfff, #296aa1ff 17%, #32689fff 50%, #5697caff),
+    badge.$app-user-light,
+    badge.$user-hutao-light
   );
-  box-shadow: 0 4px 12px var(--common-shadow-2);
+
   color: var(--tgc-white-1);
 
   :deep(.v-card-title) {
@@ -422,15 +418,15 @@ async function clearUser(user: TGApp.App.Account.User): Promise<void> {
   }
 
   :deep(.v-card-subtitle) {
-    color: var(--tgc-white-1);
+    color: inherit;
     font-size: 12px;
-    opacity: 0.88;
+    opacity: 1;
   }
 
   :deep(.v-card-text) {
     padding-top: 4px;
     padding-bottom: 8px;
-    color: var(--tgc-white-1);
+    color: inherit;
     font-size: 13px;
     line-height: 18px;
   }

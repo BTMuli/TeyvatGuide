@@ -71,14 +71,20 @@ async function logout(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@use "./badge";
+
 .tch-box {
-  position: relative;
-  width: 100%;
-  flex-shrink: 0;
-  border-radius: 8px;
-  background-image: linear-gradient(135deg, #7a2828ff 0%, #a8383bff 52%, #c94b3dff 100%);
-  box-shadow: 0 4px 12px var(--common-shadow-2);
-  color: var(--tgc-white-1);
+  @include badge.surface(
+    linear-gradient(#242544ff, #383d74ff 72%, #292e55ff),
+    badge.$user-hutao-light,
+    radial-gradient(ellipse 42% 60px at 50% 43%, #f596b5cf, transparent)
+  );
+
+  color: #f2f1ffff;
+
+  &::before {
+    mask-image: linear-gradient(#0000001a 40%, #000000ff 66%);
+  }
 
   :deep(.v-card-title) {
     font-family: var(--font-title);
@@ -88,15 +94,15 @@ async function logout(): Promise<void> {
   }
 
   :deep(.v-card-subtitle) {
-    color: var(--tgc-white-1);
+    color: #e4e6faff;
     font-size: 12px;
-    opacity: 0.88;
+    opacity: 1;
   }
 
   :deep(.v-card-text) {
     padding-top: 4px;
     padding-bottom: 8px;
-    color: var(--tgc-white-1);
+    color: inherit;
     font-size: 13px;
     line-height: 18px;
   }
