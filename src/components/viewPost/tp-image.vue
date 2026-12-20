@@ -16,21 +16,25 @@
     <v-progress-circular :indeterminate="true" color="blue" size="small" />
     <span>加载中...</span>
   </div>
-  <VpOverlayImage
-    v-model="showOverlay"
-    v-model:bgColor="bgColor"
-    v-model:format="imgExt"
-    v-model:link="localUrl"
-    v-model:ori="showOri"
-    :image="props.data"
-  />
+  <Teleport :disabled="!inReply" to="body">
+    <VpOverlayImage
+      v-model="showOverlay"
+      v-model:bgColor="bgColor"
+      v-model:format="imgExt"
+      v-model:link="localUrl"
+      v-model:ori="showOri"
+      :image="props.data"
+      :style="inReply ? 'z-index: calc(var(--tgi-loading) - 1)' : undefined"
+    />
+  </Teleport>
 </template>
 <script lang="ts" setup>
 import showLoading from "@comp/func/loading.js";
+import { replyInteractionKey } from "@hooks/useReplyInteraction.js";
 import useAppStore from "@store/app.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch } from "vue";
 
 import VpOverlayImage from "./vp-overlay-image.vue";
 
@@ -51,6 +55,7 @@ type TpImageProps = { data: TpImage };
 const appStore = useAppStore();
 const { imageQualityPercent } = storeToRefs(appStore);
 const props = defineProps<TpImageProps>();
+const inReply = inject(replyInteractionKey, undefined) !== undefined;
 const showOverlay = ref<boolean>(false);
 
 const imageUrl = useImageObjectUrl();

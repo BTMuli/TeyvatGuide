@@ -70,10 +70,12 @@
           <v-menu
             v-model="showSub"
             :close-on-content-click="false"
-            :persistent="interactionBusy"
+            :no-click-animation="isOverlayOpen"
+            :persistent="interactionBusy || isOverlayOpen"
             activator="parent"
             location="end"
             submenu
+            z-index="70"
           >
             <v-list
               class="tpr-reply-sub"
@@ -235,6 +237,7 @@
 import TMiImg from "@comp/app/t-mi-img.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
+import { useOverlayOpenState } from "@hooks/useOverlayState.js";
 import { useReplyInteraction } from "@hooks/useReplyInteraction.js";
 import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import postReq from "@req/postReq.js";
@@ -315,6 +318,7 @@ let mounted = false;
 const existingIds = new Set<string>();
 
 const { cookie, uid } = storeToRefs(useUserStore());
+const isOverlayOpen = useOverlayOpenState();
 const interaction = useReplyInteraction();
 const interactionBusy = interaction.busy;
 
