@@ -79,7 +79,12 @@ async function toChannel(item: ChannelItem): Promise<void> {
 <style lang="scss" scoped>
 .toc-overlay {
   :deep(.tolp-header) {
-    padding: 8px 12px 8px 16px;
+    padding: 6px 10px 6px 16px;
+  }
+
+  :deep(.tolp-actions .v-btn) {
+    width: 28px;
+    height: 28px;
   }
 }
 

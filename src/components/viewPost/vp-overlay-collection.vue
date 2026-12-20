@@ -1,59 +1,51 @@
 <template>
-  <TopOverlay
-    v-model="visible"
-    :showShare="false"
-    :titleId
-    blurVal="8px"
-    class="tpoc-overlay"
-    closeAriaLabel="关闭合集帖子列表"
-    contentMaxHeight="none"
-    panelWidth="min(760px, calc(100vw - 120px))"
-  >
-    <template #icon>
-      <TMiImg
-        v-if="collectionCover"
-        :ori="true"
-        :src="collectionCover"
-        alt="cover"
-        class="tpoc-cover"
-      />
-      <v-icon v-else size="22">mdi-folder-multiple-outline</v-icon>
-    </template>
-    <template #header>
-      <div class="tpoc-heading">
-        <h2 :id="titleId" class="tpoc-title">
-          <button class="tpoc-title-btn" title="打开合集主页" type="button" @click="toCollection">
-            {{ props.collection.collection_title }}
-          </button>
-        </h2>
-        <span :title="collectionDesc || undefined" class="tpoc-sub">
-          ID {{ props.collection.collection_id }}
-          <template v-if="postList.length > 0">· 共 {{ postList.length }} 篇</template>
-          <template v-if="collectionDesc">· {{ collectionDesc }}</template>
-        </span>
+  <TOverlay v-model="visible" blurVal="8px" motion="fluent">
+    <div :aria-labelledby="titleId" class="tpoc-box" role="dialog">
+      <div class="tpoc-top">
+        <div class="tpoc-icon">
+          <TMiImg
+            v-if="collectionCover"
+            :ori="true"
+            :src="collectionCover"
+            alt="cover"
+            class="tpoc-cover"
+          />
+          <v-icon v-else size="20">mdi-folder-multiple-outline</v-icon>
+        </div>
+        <div class="tpoc-heading">
+          <h2 :id="titleId" class="tpoc-title">
+            <button class="tpoc-title-btn" title="打开合集主页" type="button" @click="toCollection">
+              {{ props.collection.collection_title }}
+            </button>
+          </h2>
+          <span :title="collectionDesc || undefined" class="tpoc-sub">
+            ID {{ props.collection.collection_id }}
+            <template v-if="postList.length > 0">· 共 {{ postList.length }} 篇</template>
+            <template v-if="collectionDesc">· {{ collectionDesc }}</template>
+          </span>
+        </div>
       </div>
-    </template>
-    <div ref="postListRef" class="tpoc-list">
-      <div v-if="postList.length === 0" class="tpoc-load">
-        <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
-        <span>正在加载合集帖子…</span>
+      <div ref="postListRef" class="tpoc-list">
+        <div v-if="postList.length === 0" class="tpoc-load">
+          <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
+          <span>正在加载合集帖子…</span>
+        </div>
+        <TPostcard
+          v-for="(post, index) in postList"
+          :key="post.post.post_id"
+          :class="{ selected: index === props.collection.cur - 1 }"
+          :post
+          class="tpoc-item"
+          @user-click="toUserProfile"
+        />
       </div>
-      <TPostcard
-        v-for="(post, index) in postList"
-        :key="post.post.post_id"
-        :class="{ selected: index === props.collection.cur - 1 }"
-        :listMode="true"
-        :post
-        class="tpoc-item"
-        @user-click="toUserProfile"
-      />
     </div>
-  </TopOverlay>
+  </TOverlay>
 </template>
 <script lang="ts" setup>
 import TMiImg from "@comp/app/t-mi-img.vue";
+import TOverlay from "@comp/app/t-overlay.vue";
 import TPostcard from "@comp/app/t-postcard.vue";
-import TopOverlay from "@comp/app/top-overlay.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import bbsReq from "@req/bbsReq.js";
 import postReq from "@req/postReq.js";
@@ -156,14 +148,42 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 }
 </script>
 <style lang="scss" scoped>
-.tpoc-overlay {
-  :deep(.tolp-icon) {
-    overflow: hidden;
-    width: 48px;
-    height: 48px;
-    border: 1px solid var(--common-shadow-1);
-    border-radius: 8px;
-  }
+.tpoc-box {
+  display: flex;
+  width: 680px;
+  height: 540px;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 8px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 12px;
+  background-color: var(--box-bg-1);
+  box-shadow: 0 8px 24px var(--common-shadow-t-4);
+  row-gap: 8px;
+}
+
+.tpoc-top {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--common-shadow-1);
+  gap: 8px;
+}
+
+.tpoc-icon {
+  display: flex;
+  overflow: hidden;
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 4px;
+  background: var(--box-bg-2);
+  color: var(--box-text-4);
 }
 
 .tpoc-cover {
@@ -182,7 +202,7 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 
 .tpoc-title {
   margin: 0;
-  line-height: 24px;
+  line-height: 20px;
 }
 
 .tpoc-title-btn {
@@ -193,9 +213,9 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
   color: var(--common-text-title);
   cursor: pointer;
   font-family: var(--font-title);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: normal;
-  line-height: 24px;
+  line-height: 20px;
   text-align: left;
 
   &:hover {
@@ -221,18 +241,20 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
   position: relative;
   display: flex;
   width: 100%;
-  max-height: 520px;
+  min-height: 0;
   box-sizing: border-box;
-  flex-direction: column;
-  padding-right: 4px;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  padding-right: 2px;
+  gap: 8px;
   overflow-y: auto;
-  row-gap: 8px;
 }
 
 .tpoc-load {
   display: flex;
   width: 100%;
-  min-height: 120px;
+  min-height: 140px;
   align-items: center;
   justify-content: center;
   color: var(--box-text-4);
@@ -241,7 +263,8 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 }
 
 .tpoc-item {
-  height: 162px;
+  width: calc(50% - 4px);
+  height: auto;
   box-sizing: border-box;
   flex-shrink: 0;
 
