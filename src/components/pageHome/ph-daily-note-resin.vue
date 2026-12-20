@@ -23,10 +23,11 @@
             {{ fullTimeText }}回满
           </button>
           <button
-            v-else-if="showCountdown"
+            v-else
             key="countdown"
+            :aria-label="fullTimeText ? '切换为回满时间显示' : undefined"
+            :disabled="!fullTimeText"
             :title="fullTimeText ? `${fullTimeText}回满` : ''"
-            aria-label="切换为回满时间显示"
             class="pdb-resin-countdown clickable tg-text-button"
             type="button"
             @click="showCountdown = false"
@@ -149,6 +150,7 @@ function stopTimer(): void {
 .pdb-resin-info {
   position: relative;
   display: flex;
+  min-width: 0;
   flex: 1;
   flex-direction: column;
 }
@@ -165,16 +167,16 @@ function stopTimer(): void {
 
 .pdb-resin-desc {
   display: flex;
-  overflow: hidden;
   align-items: center;
   justify-content: space-between;
   color: var(--box-text-2);
   font-size: 10px;
   line-height: 1.2;
-  text-overflow: ellipsis;
   white-space: nowrap;
 
   .clickable {
+    overflow: hidden;
+    max-width: 100%;
     padding: 0;
     border: none;
     border-radius: 2px;
@@ -182,28 +184,28 @@ function stopTimer(): void {
     color: inherit;
     cursor: pointer;
     font: inherit;
+    line-height: 1.2;
     text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:disabled {
+      cursor: default;
+    }
 
     &:focus-visible {
       outline: 2px solid var(--common-focus-ring);
       outline-offset: 1px;
     }
 
-    &:hover {
+    &:hover:not(:disabled) {
       text-decoration: underline;
     }
   }
 
   .pdb-resin-fulltime {
-    flex-shrink: 0;
     color: var(--tgc-od-orange);
-    font-size: 10px;
     font-weight: 600;
-  }
-
-  .pdb-resin-countdown {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 
