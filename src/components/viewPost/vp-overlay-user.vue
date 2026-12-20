@@ -125,17 +125,39 @@ const levelColor = computed<string>(() => {
   return "var(--tgc-od-white)";
 });
 
-function resetUserSession(nextUid: string): number {
-  const sessionId = ++activeSessionId;
-  activeTargetUid = nextUid;
+function clearUserSessionData(): void {
   offset.value = "";
   isLast.value = false;
-  load.value = false;
-  followLoading.value = false;
   results.value = [];
   userInfo.value = undefined;
   followRelation.value = undefined;
+}
+
+function resetUserSession(nextUid: string): number {
+  const sessionId = ++activeSessionId;
+  activeTargetUid = nextUid;
+  load.value = false;
+  followLoading.value = false;
+  clearUserSessionData();
   return sessionId;
+}
+
+function handleOverlayClosed(uidChanged: boolean): void {
+  activeSessionId += 1;
+  load.value = false;
+  followLoading.value = false;
+  if (!uidChanged) return;
+  activeTargetUid = "";
+  clearUserSessionData();
+}
+
+function syncOpenUserSession(nextUid: string, nextGid: number, uidChanged: boolean): void {
+  const needReset = uidChanged || activeTargetUid !== nextUid;
+  const sessionId = needReset ? resetUserSession(nextUid) : ++activeSessionId;
+  activeTargetUid = nextUid;
+  load.value = false;
+  if (userInfo.value?.uid !== nextUid) void loadUser(sessionId, nextUid, nextGid);
+  if (results.value.length === 0 && !isLast.value) void loadPosts(sessionId, nextUid);
 }
 
 function isActiveRequest(sessionId: number, targetUid: string): boolean {
@@ -160,30 +182,11 @@ watch(
   ([isOpen, nextUid, nextGid], prev) => {
     const uidChanged = nextUid !== prev?.[1] || nextGid !== prev?.[2];
     if (!isOpen) {
-      activeSessionId += 1;
-      load.value = false;
-      followLoading.value = false;
-      if (uidChanged) {
-        activeTargetUid = "";
-        offset.value = "";
-        isLast.value = false;
-        results.value = [];
-        userInfo.value = undefined;
-        followRelation.value = undefined;
-      }
+      handleOverlayClosed(uidChanged);
       return;
     }
     if (!nextUid) return;
-    const needReset = uidChanged || activeTargetUid !== nextUid;
-    const sessionId = needReset ? resetUserSession(nextUid) : ++activeSessionId;
-    activeTargetUid = nextUid;
-    load.value = false;
-    if (!userInfo.value || userInfo.value.uid !== nextUid) {
-      void loadUser(sessionId, nextUid, nextGid);
-    }
-    if (results.value.length === 0 && !isLast.value) {
-      void loadPosts(sessionId, nextUid);
-    }
+    syncOpenUserSession(nextUid, nextGid, uidChanged);
   },
   { immediate: true },
 );
@@ -208,7 +211,6 @@ async function loadUser(sessionId: number, targetUid: string, targetGid: number)
     await TGLogger.Error(`[vp-overlay-user] 获取用户信息异常：${errMsg}`);
     return;
   }
-  if (!isActiveRequest(sessionId, targetUid)) return;
   if (resp.data.user_info.uid !== targetUid) return;
   userInfo.value = resp.data.user_info;
   followRelation.value = resp.data.follow_relation;
@@ -254,6 +256,49 @@ function isCurrentAccount(snapshot: AccountSnapshot): boolean {
   );
 }
 
+function isFollowSessionValid(sessionId: number, snapshot: AccountSnapshot): boolean {
+  return isActiveRequest(sessionId, snapshot.targetUid) && isCurrentAccount(snapshot);
+}
+
+async function confirmOverlayUnfollow(
+  sessionId: number,
+  snapshot: AccountSnapshot,
+): Promise<boolean> {
+  const nickname = userInfo.value?.nickname.trim() || `用户 ${snapshot.targetUid}`;
+  const confirmed = await showDialog.checkF({
+    cancelLabel: "继续关注",
+    confirmLabel: "取消关注",
+    text: `确定要取消关注“${nickname}”吗？`,
+    title: "取消关注",
+  });
+  return Boolean(confirmed) && isFollowSessionValid(sessionId, snapshot);
+}
+
+function applyOverlayFollowSuccess(relation: TGApp.BBS.User.FollowRelation, follow: boolean): void {
+  followRelation.value = { ...relation, is_following: follow };
+  showSnackbar.success(follow ? "关注成功" : "已取消关注");
+}
+
+async function submitOverlayFollow(
+  sessionId: number,
+  snapshot: AccountSnapshot,
+  relation: TGApp.BBS.User.FollowRelation,
+  follow: boolean,
+): Promise<void> {
+  followLoading.value = true;
+  try {
+    const response = await communityReq.setFollow(snapshot.cookie, snapshot.targetUid, follow);
+    if (!isFollowSessionValid(sessionId, snapshot)) return;
+    if (response.retcode !== 0) throw new Error(`[${response.retcode}] ${response.message}`);
+    applyOverlayFollowSuccess(relation, follow);
+  } catch (cause) {
+    if (!isFollowSessionValid(sessionId, snapshot)) return;
+    showSnackbar.error(`${follow ? "关注" : "取消关注"}失败：${TGHttps.getErrMsg(cause)}`);
+  } finally {
+    if (sessionId === activeSessionId) followLoading.value = false;
+  }
+}
+
 /**
  * 切换对目标用户的关注状态
  * @since Beta v0.14.4
@@ -265,34 +310,28 @@ async function toggleFollow(): Promise<void> {
   if (relation === undefined || snapshot === undefined || followLoading.value) return;
   const sessionId = activeSessionId;
   const follow = !relation.is_following;
-  if (!follow) {
-    const nickname = userInfo.value?.nickname.trim() || `用户 ${snapshot.targetUid}`;
-    const confirmed = await showDialog.checkF({
-      cancelLabel: "继续关注",
-      confirmLabel: "取消关注",
-      text: `确定要取消关注“${nickname}”吗？`,
-      title: "取消关注",
-    });
-    if (
-      !confirmed ||
-      !isActiveRequest(sessionId, snapshot.targetUid) ||
-      !isCurrentAccount(snapshot)
-    )
-      return;
-  }
-  followLoading.value = true;
+  if (!follow && !(await confirmOverlayUnfollow(sessionId, snapshot))) return;
+  await submitOverlayFollow(sessionId, snapshot, relation, follow);
+}
+
+async function fetchUserPosts(
+  sessionId: number,
+  targetUid: string,
+): Promise<TGApp.BBS.Post.UserPostResp["data"] | undefined> {
   try {
-    const response = await communityReq.setFollow(snapshot.cookie, snapshot.targetUid, follow);
-    if (!isActiveRequest(sessionId, snapshot.targetUid) || !isCurrentAccount(snapshot)) return;
-    if (response.retcode !== 0) throw new Error(`[${response.retcode}] ${response.message}`);
-    followRelation.value = { ...relation, is_following: follow };
-    showSnackbar.success(follow ? "关注成功" : "已取消关注");
-  } catch (cause) {
-    if (!isActiveRequest(sessionId, snapshot.targetUid) || !isCurrentAccount(snapshot)) return;
-    showSnackbar.error(`${follow ? "关注" : "取消关注"}失败：${TGHttps.getErrMsg(cause)}`);
-  } finally {
-    if (sessionId === activeSessionId) followLoading.value = false;
+    const resp = await postReq.user.post(targetUid, 0, offset.value);
+    if (!isActiveRequest(sessionId, targetUid)) return undefined;
+    if (resp.retcode === 0) return resp.data;
+    showSnackbar.warn(`[${resp.retcode}] ${resp.message}`);
+  } catch (e) {
+    if (!isActiveRequest(sessionId, targetUid)) return undefined;
+    showSnackbar.error(`获取用户帖子失败：${TGHttps.getErrMsg(e)}`);
+    await TGLogger.Error("[VpOverlayUser] 获取用户帖子异常");
+    await TGLogger.Error(`[VpOverlayUser] ${e}`);
   }
+  load.value = false;
+  visible.value = false;
+  return undefined;
 }
 
 async function loadPosts(sessionId: number, targetUid: string): Promise<void> {
@@ -302,32 +341,13 @@ async function loadPosts(sessionId: number, targetUid: string): Promise<void> {
     return;
   }
   load.value = true;
-  let resp: TGApp.BBS.Post.UserPostResp | undefined;
-  try {
-    resp = await postReq.user.post(targetUid, 0, offset.value);
-    if (!isActiveRequest(sessionId, targetUid)) return;
-    if (resp.retcode !== 0) {
-      showSnackbar.warn(`[${resp.retcode}] ${resp.message}`);
-      load.value = false;
-      visible.value = false;
-      return;
-    }
-  } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
-    if (!isActiveRequest(sessionId, targetUid)) return;
-    showSnackbar.error(`获取用户帖子失败：${errMsg}`);
-    await TGLogger.Error(`[VpOverlayUser] 获取用户帖子异常`);
-    await TGLogger.Error(`[VpOverlayUser] ${e}`);
-    load.value = false;
-    visible.value = false;
-    return;
-  }
-  if (!isActiveRequest(sessionId, targetUid)) return;
-  offset.value = resp.data.next_offset;
-  isLast.value = resp.data.is_last;
-  results.value = results.value.concat(resp.data.list);
+  const data = await fetchUserPosts(sessionId, targetUid);
+  if (data === undefined) return;
+  offset.value = data.next_offset;
+  isLast.value = data.is_last;
+  results.value = results.value.concat(data.list);
   load.value = false;
-  showSnackbar.success(`成功加载 ${resp.data.list.length} 条数据`);
+  showSnackbar.success(`成功加载 ${data.list.length} 条数据`);
 }
 </script>
 <style lang="scss" scoped>

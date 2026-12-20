@@ -46,48 +46,60 @@ let closeResolve: (() => void) | undefined;
 let hasRendered = false;
 let emojiRequestId = 0;
 
-async function getRandomEmoji(requestId: number): Promise<void> {
-  if (localEmojis.value.length === 0) {
-    const emojisRead = localStorage.getItem("emojis");
-    if (emojisRead) {
-      let tmpArr: Array<EmojiItem> = [];
-      for (const [k, v] of Object.entries(JSON.parse(emojisRead))) tmpArr.push([`${k}`, `${v}`]);
-      localEmojis.value = tmpArr;
-    } else {
-      let resp: TGApp.BBS.Emoji.Resp | undefined;
-      try {
-        const { default: bbsReq } = await import("@req/bbsReq.js");
-        resp = await bbsReq.emojis();
-        if (resp.retcode !== 0) {
-          console.error(resp);
-          if (!showBox.value && requestId === emojiRequestId) {
-            showSnackbar.error("获取表情包失败！");
-            iconUrl.value = defaultIcon;
-          }
-          return;
-        }
-      } catch (e) {
-        console.error(e);
-        if (!showBox.value && requestId === emojiRequestId) {
-          showSnackbar.error(`获取表情包失败：${getErrorMessage(e)}`);
-          iconUrl.value = defaultIcon;
-        }
-        return;
-      }
-      const emojis: Record<string, string> = {};
-      for (const series of resp.data.list) {
-        for (const emoji of series.list) {
-          emojis[emoji.name] = emoji.icon;
-        }
-      }
-      localStorage.setItem("emojis", JSON.stringify(emojis));
-      let tmpArr: Array<EmojiItem> = [];
-      for (const [k, v] of Object.entries(emojis)) {
-        tmpArr.push([k, v]);
-        localEmojis.value = tmpArr;
-      }
-    }
+function toEmojiEntries(emojis: Record<string, unknown>): Array<EmojiItem> {
+  return Object.entries(emojis).map(([key, value]) => [`${key}`, `${value}`]);
+}
+
+function flattenEmojiSeries(
+  seriesList: TGApp.BBS.Emoji.Resp["data"]["list"],
+): Record<string, string> {
+  const emojis: Record<string, string> = {};
+  for (const series of seriesList) {
+    for (const emoji of series.list) emojis[emoji.name] = emoji.icon;
   }
+  return emojis;
+}
+
+function handleEmojiLoadFailure(requestId: number, message: string): void {
+  if (showBox.value || requestId !== emojiRequestId) return;
+  showSnackbar.error(message);
+  iconUrl.value = defaultIcon;
+}
+
+async function fetchRemoteEmojis(requestId: number): Promise<Array<EmojiItem> | undefined> {
+  try {
+    const { default: bbsReq } = await import("@req/bbsReq.js");
+    const resp = await bbsReq.emojis();
+    if (resp.retcode !== 0) {
+      console.error(resp);
+      handleEmojiLoadFailure(requestId, "获取表情包失败！");
+      return undefined;
+    }
+    const emojis = flattenEmojiSeries(resp.data.list);
+    localStorage.setItem("emojis", JSON.stringify(emojis));
+    return toEmojiEntries(emojis);
+  } catch (e) {
+    console.error(e);
+    handleEmojiLoadFailure(requestId, `获取表情包失败：${getErrorMessage(e)}`);
+    return undefined;
+  }
+}
+
+async function ensureLocalEmojis(requestId: number): Promise<boolean> {
+  if (localEmojis.value.length > 0) return true;
+  const emojisRead = localStorage.getItem("emojis");
+  if (emojisRead) {
+    localEmojis.value = toEmojiEntries(JSON.parse(emojisRead));
+    return localEmojis.value.length > 0;
+  }
+  const fetched = await fetchRemoteEmojis(requestId);
+  if (fetched === undefined) return false;
+  localEmojis.value = fetched;
+  return fetched.length > 0;
+}
+
+async function getRandomEmoji(requestId: number): Promise<void> {
+  if (!(await ensureLocalEmojis(requestId))) return;
   const emoji = localEmojis.value[Math.floor(Math.random() * localEmojis.value.length)];
   if (showBox.value || requestId !== emojiRequestId || emoji === undefined) return;
   [iconKey.value, iconUrl.value] = emoji;

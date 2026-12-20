@@ -42,6 +42,35 @@ type TUserFollowProps = {
   disabled?: boolean;
 };
 
+type FollowStateMeta = {
+  icon: string;
+  readonlyLabel: string;
+  actionLabel: string;
+};
+
+const FOLLOW_STATES: Record<`${boolean}-${boolean}`, FollowStateMeta> = {
+  "true-true": {
+    icon: "mdi-account-multiple-check-outline",
+    readonlyLabel: "互相关注",
+    actionLabel: "互关，点击取关",
+  },
+  "true-false": {
+    icon: "mdi-account-check-outline",
+    readonlyLabel: "已关注",
+    actionLabel: "已关注，点击取关",
+  },
+  "false-true": {
+    icon: "mdi-account-heart-outline",
+    readonlyLabel: "关注你",
+    actionLabel: "粉丝，点击回关",
+  },
+  "false-false": {
+    icon: "mdi-account-plus-outline",
+    readonlyLabel: "未关注",
+    actionLabel: "未关注，点击关注",
+  },
+};
+
 const {
   following,
   followed,
@@ -52,19 +81,8 @@ const {
 } = defineProps<TUserFollowProps>();
 const emit = defineEmits<{ toggle: [] }>();
 const state = computed<{ icon: string; label: string }>(() => {
-  if (following && followed) {
-    return {
-      icon: "mdi-account-multiple-check-outline",
-      label: readonly ? "互相关注" : "互关，点击取关",
-    };
-  }
-  if (following) {
-    return { icon: "mdi-account-check-outline", label: readonly ? "已关注" : "已关注，点击取关" };
-  }
-  if (followed) {
-    return { icon: "mdi-account-heart-outline", label: readonly ? "关注你" : "粉丝，点击回关" };
-  }
-  return { icon: "mdi-account-plus-outline", label: readonly ? "未关注" : "未关注，点击关注" };
+  const meta = FOLLOW_STATES[`${following}-${followed}`];
+  return { icon: meta.icon, label: readonly ? meta.readonlyLabel : meta.actionLabel };
 });
 </script>
 
