@@ -45,7 +45,7 @@ onUnmounted(() => window.removeEventListener("scroll", handleScroll));
 <style lang="scss" scoped>
 .back-top {
   position: fixed;
-  z-index: var(--tgi-top);
+  z-index: 1;
   right: 12px;
   bottom: 12px;
   display: flex;

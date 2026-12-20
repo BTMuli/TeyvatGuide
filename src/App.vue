@@ -17,9 +17,9 @@
             </Transition>
           </router-view>
         </div>
+        <TBackTop />
       </v-container>
     </v-main>
-    <TBackTop />
     <TAppChangelog
       v-if="changelogMounted"
       v-model="showChangelog"
