@@ -1,12 +1,14 @@
 //! 游逸旅闻外部 WebView 窗口。
 //! @since Beta v0.14.4
 
-use crate::commands::{center_window_on_monitor, resolve_anchor_monitor, with_window_label_lock};
+use crate::commands::with_window_label_lock;
+use crate::window_placement::{center_window_on_monitor, resolve_anchor_monitor};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, webview::NewWindowResponse};
 use tauri_utils::config::WebviewUrl;
 use url::Url;
 
 const TRAVELERS_TALES_LABEL: &str = "travelers_tales";
+const TRAVELERS_TALES_SIZE: (f64, f64) = (1280.0, 800.0);
 const TRAVELERS_TALES_URL: &str = "https://www.bilibili.com/toy/genshin-travelers-tales";
 
 /// 判断导航目标是否属于允许的 HTTPS 哔哩哔哩域名。
@@ -24,6 +26,16 @@ fn is_allowed_bilibili_url(url: &Url) -> bool {
     && url.host_str().is_some_and(|host| {
       host == "bilibili.com" || host.ends_with(".bilibili.com") || host == "www.bilibilitoy.com"
     })
+}
+
+/// 恢复已有游逸旅闻窗口，保留用户调整后的位置和尺寸。
+/// @since Beta v0.14.4
+fn restore_travelers_tales(window: &WebviewWindow) -> tauri::Result<()> {
+  if window.is_minimized()? {
+    window.unminimize()?;
+  }
+  window.show()?;
+  window.set_focus()
 }
 
 /// 创建或复用游逸旅闻 WebView 窗口，新建时跟随调用方或主窗口所在显示器居中。
@@ -46,17 +58,13 @@ pub async fn create_travelers_tales(
 
   with_window_label_lock(TRAVELERS_TALES_LABEL, || {
     if let Some(window) = handle.get_webview_window(TRAVELERS_TALES_LABEL) {
-      if window.is_minimized().map_err(|error| error.to_string())? {
-        window.unminimize().map_err(|error| error.to_string())?;
-      }
-      window.show().map_err(|error| error.to_string())?;
-      return window.set_focus().map_err(|error| error.to_string());
+      return restore_travelers_tales(&window).map_err(|error| error.to_string());
     }
 
-    let target_monitor = resolve_anchor_monitor(&handle, Some(&caller));
+    let target_monitor = resolve_anchor_monitor(&caller);
     let window =
       WebviewWindowBuilder::new(&handle, TRAVELERS_TALES_LABEL, WebviewUrl::External(target_url))
-        .inner_size(1280.0, 800.0)
+        .inner_size(TRAVELERS_TALES_SIZE.0, TRAVELERS_TALES_SIZE.1)
         .min_inner_size(800.0, 600.0)
         .resizable(true)
         .visible(false)
@@ -65,7 +73,8 @@ pub async fn create_travelers_tales(
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()
         .map_err(|error| error.to_string())?;
-    center_window_on_monitor(&window, target_monitor.as_ref(), Some((1280.0, 800.0)))?;
+    center_window_on_monitor(&window, target_monitor.as_ref(), TRAVELERS_TALES_SIZE)
+      .map_err(|error| error.to_string())?;
     window.show().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())
   })

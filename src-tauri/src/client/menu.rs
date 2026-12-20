@@ -5,6 +5,7 @@
 #[cfg(windows)]
 use crate::client::cookies_windows::clear_page_cookies;
 use crate::client::utils;
+use crate::window_placement::{center_window_on_monitor, fallback_monitor};
 use tauri::menu::{Menu, MenuBuilder, MenuEvent, MenuItemBuilder, Submenu, SubmenuBuilder};
 use tauri::{AppHandle, Manager, WebviewWindow, Window, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -425,15 +426,13 @@ fn handle_menu_rotate_window(app_handle: &Window) {
       return;
     }
   };
-  let trans_size = if cur_size.width > cur_size.height {
-    utils::get_window_size_for_window(&window, 400.0, 800.0)
-  } else {
-    utils::get_window_size_for_window(&window, 1280.0, 720.0)
-  };
+  let (width, height) =
+    if cur_size.width > cur_size.height { (400.0, 800.0) } else { (1280.0, 720.0) };
   let target_monitor = window.current_monitor().ok().flatten();
-  if let Err(error) =
-    crate::commands::center_window_on_monitor(&window, target_monitor.as_ref(), Some(trans_size))
-  {
+  // 无法确定当前屏时仅回退尺寸计算，仍交给系统居中。
+  let size_monitor = target_monitor.clone().or_else(|| fallback_monitor(&window));
+  let trans_size = utils::get_window_size(size_monitor.as_ref(), width, height);
+  if let Err(error) = center_window_on_monitor(&window, target_monitor.as_ref(), trans_size) {
     log::warn!("[mhy_client] 旋转并居中窗口失败：{error}");
     return;
   }

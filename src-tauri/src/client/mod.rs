@@ -10,6 +10,7 @@ mod menu;
 mod utils;
 
 use crate::commands::with_window_label_lock;
+use crate::window_placement::{center_window_on_monitor, resolve_anchor_monitor};
 use account_cookies::{WebAccountCookies, is_bridge_url_allowed};
 #[cfg(not(windows))]
 use account_cookies::{should_delete_cookie, web_cookie_specs};
@@ -106,8 +107,8 @@ fn create_mhy_client_locked(
   #[cfg(not(target_os = "macos"))]
   let mhy_menu = menu::create_mhy_menu(handle.clone())?;
 
-  let target_monitor = crate::commands::resolve_anchor_monitor(&handle, Some(&caller));
-  let trans_size = utils::get_window_size(&handle, Some(&caller), win_width, win_height);
+  let target_monitor = resolve_anchor_monitor(&caller);
+  let trans_size = utils::get_window_size(target_monitor.as_ref(), win_width, win_height);
   let window_builder = WebviewWindowBuilder::new(
     &handle,
     MHY_CLIENT_LABEL,
@@ -149,10 +150,8 @@ fn create_mhy_client_locked(
     return fail_mhy_client_initialization(&handle, error);
   }
 
-  if let Err(error) =
-    crate::commands::center_window_on_monitor(&window, target_monitor.as_ref(), Some(trans_size))
-  {
-    return fail_mhy_client_initialization(&handle, error);
+  if let Err(error) = center_window_on_monitor(&window, target_monitor.as_ref(), trans_size) {
+    return fail_mhy_client_initialization(&handle, error.to_string());
   }
   if let Err(error) = window.show().map_err(|error| error.to_string()) {
     return fail_mhy_client_initialization(&handle, error);

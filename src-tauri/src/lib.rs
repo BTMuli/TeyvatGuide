@@ -16,6 +16,7 @@ mod tray;
 mod utils;
 #[cfg(target_os = "windows")]
 mod watchdog;
+mod window_placement;
 #[cfg(target_os = "windows")]
 mod yae;
 
