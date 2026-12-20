@@ -2,6 +2,7 @@
 // @since Beta v0.14.4
 
 use crate::utils;
+use crate::window_placement::{center_window_on_monitor, resolve_anchor_monitor};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::Acquire;
@@ -311,11 +312,12 @@ pub async fn init_app(app_handle: AppHandle, cache_cleanup_threshold_mib: Option
   }
 }
 
-/// 创建或复用指定 label 的窗口。
+/// 创建或复用指定 label 的窗口，并默认跟随调用方或主窗口所在显示器居中。
 ///
-/// @since Beta v0.12.0
+/// @since Beta v0.14.4
 ///
 /// # 参数
+/// - `caller`: 发起调用的窗口。
 /// - `app_handle`: 应用句柄。
 /// - `label`: 窗口 label。
 /// - `url`: 窗口 URL。
@@ -326,40 +328,51 @@ pub async fn init_app(app_handle: AppHandle, cache_cleanup_threshold_mib: Option
 /// - `Err(String)`: 窗口操作失败的错误描述。
 #[tauri::command]
 pub async fn create_window(
+  caller: WebviewWindow,
   app_handle: AppHandle,
   label: String,
   url: String,
   option: WindowConfig,
 ) -> Result<(), String> {
   with_window_label_lock(&label, || {
+    let target_monitor = resolve_anchor_monitor(&caller);
+    let size = (option.width, option.height);
     if let Some(window) = app_handle.get_webview_window(&label) {
+      if window.is_minimized().unwrap_or(false) {
+        let _ = window.unminimize();
+      }
       let current_url = window.url().map_err(|error| error.to_string())?;
       let target_url = current_url.join(&url).map_err(|error| format!("窗口链接无效：{error}"))?;
-      window.navigate(target_url).map_err(|error| error.to_string())?;
-      window
-        .set_size(tauri::Size::Logical(tauri::LogicalSize::new(option.width, option.height)))
+      if !option.visible {
+        window.hide().map_err(|error| error.to_string())?;
+      }
+      center_window_on_monitor(&window, target_monitor.as_ref(), size)
         .map_err(|error| error.to_string())?;
       window.set_resizable(option.resizable).map_err(|error| error.to_string())?;
       window.set_title(&option.title).map_err(|error| error.to_string())?;
+      window.navigate(target_url).map_err(|error| error.to_string())?;
       if option.visible {
         window.show().map_err(|error| error.to_string())?;
         window.set_focus().map_err(|error| error.to_string())?;
-      } else {
-        window.hide().map_err(|error| error.to_string())?;
       }
-      return window.center().map_err(|error| error.to_string());
+      return Ok(());
     }
 
-    WebviewWindowBuilder::new(&app_handle, &label, WebviewUrl::App(url.into()))
+    let window = WebviewWindowBuilder::new(&app_handle, &label, WebviewUrl::App(url.into()))
       .inner_size(option.width, option.height)
       .resizable(option.resizable)
-      .visible(option.visible)
+      .visible(false)
       .title(option.title)
-      .center()
       .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required")
       .build()
-      .map(|_| ())
-      .map_err(|error| error.to_string())
+      .map_err(|error| error.to_string())?;
+    center_window_on_monitor(&window, target_monitor.as_ref(), size)
+      .map_err(|error| error.to_string())?;
+    if option.visible {
+      window.show().map_err(|error| error.to_string())?;
+      window.set_focus().map_err(|error| error.to_string())?;
+    }
+    Ok(())
   })
   .await
 }

@@ -1,12 +1,13 @@
 //! @file src/client/menu.rs
 //! @desc 客户端菜单模块，负责操作米游社客户端菜单
-//! @since Beta v0.14.2
+//! @since Beta v0.14.4
 
 #[cfg(windows)]
 use crate::client::cookies_windows::clear_page_cookies;
 use crate::client::utils;
+use crate::window_placement::{center_window_on_monitor, fallback_monitor};
 use tauri::menu::{Menu, MenuBuilder, MenuEvent, MenuItemBuilder, Submenu, SubmenuBuilder};
-use tauri::{AppHandle, LogicalSize, Manager, Size, WebviewWindow, Window, Wry};
+use tauri::{AppHandle, Manager, WebviewWindow, Window, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use url::Url;
 
@@ -407,9 +408,9 @@ fn handle_menu_remove_overlay(app_handle: &Window) {
   }
 }
 
-/// 在竖屏与横屏尺寸之间切换米游社客户端窗口。
+/// 在竖屏与横屏尺寸之间切换米游社客户端窗口，并保持在当前显示器居中。
 ///
-/// @since Beta v0.11.3
+/// @since Beta v0.14.4
 ///
 /// # 参数
 /// - `app_handle`: 主窗口引用，用于定位米游社客户端窗口。
@@ -425,17 +426,15 @@ fn handle_menu_rotate_window(app_handle: &Window) {
       return;
     }
   };
-  let trans_size = if cur_size.width > cur_size.height {
-    utils::get_window_size_for_window(&window, 400.0, 800.0)
-  } else {
-    utils::get_window_size_for_window(&window, 1280.0, 720.0)
-  };
-  if let Err(error) = window.set_size(Size::Logical(LogicalSize::new(trans_size.0, trans_size.1))) {
-    log::warn!("[mhy_client] 旋转窗口失败：{error}");
+  let (width, height) =
+    if cur_size.width > cur_size.height { (400.0, 800.0) } else { (1280.0, 720.0) };
+  let target_monitor = window.current_monitor().ok().flatten();
+  // 无法确定当前屏时仅回退尺寸计算，仍交给系统居中。
+  let size_monitor = target_monitor.clone().or_else(|| fallback_monitor(&window));
+  let trans_size = utils::get_window_size(size_monitor.as_ref(), width, height);
+  if let Err(error) = center_window_on_monitor(&window, target_monitor.as_ref(), trans_size) {
+    log::warn!("[mhy_client] 旋转并居中窗口失败：{error}");
     return;
-  }
-  if let Err(error) = window.center() {
-    log::warn!("[mhy_client] 居中窗口失败：{error}");
   }
   if let Err(error) = window.set_focus() {
     log::warn!("[mhy_client] 聚焦窗口失败：{error}");

@@ -1,11 +1,16 @@
 /**
  * 桌面窗口首次显示、跨屏适配与回正偏好。
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 import { type Event, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, type Window as TauriWindow } from "@tauri-apps/api/window";
-import { resizeWindow, resizeWindowOnMonitorChange, setWindowPos } from "@utils/app/TGWindow.js";
+import {
+  centerWindowOnCurrentMonitor,
+  resizeWindow,
+  resizeWindowOnMonitorChange,
+  setWindowPos,
+} from "@utils/app/TGWindow.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { onUnmounted, type Ref } from "vue";
 
@@ -69,7 +74,7 @@ export function useWindowResize(
 
   /**
    * 仅在用户主动切换偏好时重新定位普通窗口。
-   * @since Beta v0.14.2
+   * @since Beta v0.14.4
    * @param request - 本次优先处理的请求
    */
   async function apply(request: ResizeRequest): Promise<void> {
@@ -85,7 +90,7 @@ export function useWindowResize(
       if (disposed) return;
       const win = getCurrentWindow();
       if ((await win.isMaximized()) || (await win.isFullscreen()) || disposed) return;
-      await win.center();
+      await centerWindowOnCurrentMonitor();
     }
   }
 
@@ -112,7 +117,7 @@ export function useWindowResize(
 
   /**
    * 首次适配并显示窗口，完成初始定位后监听显示器变化。
-   * @since Beta v0.14.2
+   * @since Beta v0.14.4
    * @param win - 当前窗口
    */
   async function showAndWatch(win: TauriWindow): Promise<void> {
@@ -131,9 +136,20 @@ export function useWindowResize(
     const visible = await win.isVisible();
     if (disposed) return;
     if (!visible) {
-      if (enabled()) await win.center();
+      if (enabled()) await centerWindowOnCurrentMonitor();
       else await setWindowPos();
-      if (!disposed) await win.show();
+      if (!disposed) {
+        await win.show();
+        if (!isMain.value) {
+          try {
+            await win.setFocus();
+          } catch (error) {
+            await TGLogger.Warn(`[App][windowResize] 聚焦窗口失败：${String(error)}`).catch(
+              console.error,
+            );
+          }
+        }
+      }
     }
     for (const method of <const>["onScaleChanged", "onMoved", "onResized"]) {
       if (disposed) return;
