@@ -29,102 +29,91 @@
           {{ Math.round(displayScale * 100) }}%
         </div>
       </div>
-      <div class="tpoi-bottom">
-        <template v-if="typeof props.image.insert.image !== 'string'">
-          <div class="tpoi-info">
-            <span class="tpoi-info-item">
-              <span>大小：</span>
-              <span>{{ fmtUtil.size(Number(props.image.insert.image.size) ?? 0) }}</span>
-            </span>
-            <span class="tpoi-info-item">
-              <span>尺寸：</span>
-              <span>
-                {{ props.image.insert.image.width }}x{{ props.image.insert.image.height }}
-              </span>
-            </span>
-            <span class="tpoi-info-item">
-              <span>格式：</span>
-              <span>{{ format }}</span>
-            </span>
-            <span class="tpoi-info-item">
-              <span>缩放：</span>
-              <span>{{ Math.round(displayScale * 100) }}%</span>
-            </span>
-          </div>
-        </template>
-        <template v-else-if="props.image.attributes">
-          <div class="tpoi-info">
-            <span v-if="props.image.attributes.size" class="tpoi-info-item">
-              <span>大小：</span>
-              <span>{{ fmtUtil.size(props.image.attributes.size ?? 0) }}</span>
+      <div class="tpoi-tools">
+        <span class="tpoi-zoom" role="group" title="缩放">
+          <v-icon aria-hidden="true" icon="mdi-magnify" size="16" />
+          <span>{{ Math.round(displayScale * 100) }}%</span>
+        </span>
+        <v-menu :closeOnContentClick="false" :offset="12" :transition="false" location="top center">
+          <template #activator="{ props: menuProps }">
+            <button
+              v-bind="menuProps"
+              aria-label="图片信息"
+              class="tpoi-tool-btn tg-icon-button"
+              title="图片信息"
+              type="button"
+            >
+              <v-icon aria-hidden="true">mdi-information-outline</v-icon>
+            </button>
+          </template>
+          <div aria-label="图片信息" class="tpoi-info" role="group">
+            <span v-if="imageInfo.size" class="tpoi-info-item" role="group" title="大小">
+              <v-icon aria-hidden="true" icon="mdi-database-outline" size="16" />
+              <span>{{ fmtUtil.size(Number(imageInfo.size)) }}</span>
             </span>
             <span
-              v-if="props.image.attributes?.width && props.image.attributes?.height"
+              v-if="imageInfo.width && imageInfo.height"
               class="tpoi-info-item"
+              role="group"
+              title="尺寸"
             >
-              <span>尺寸：</span>
-              <span>{{ props.image.attributes.width }}x{{ props.image.attributes.height }}</span>
+              <v-icon aria-hidden="true" icon="mdi-aspect-ratio" size="16" />
+              <span>{{ imageInfo.width }}x{{ imageInfo.height }}</span>
             </span>
-            <span class="tpoi-info-item">
-              <span>格式：</span>
+            <span class="tpoi-info-item" role="group" title="格式">
+              <v-icon aria-hidden="true" icon="mdi-file-image-outline" size="16" />
               <span>{{ format }}</span>
             </span>
-            <span class="tpoi-info-item">
-              <span>缩放：</span>
-              <span>{{ Math.round(displayScale * 100) }}%</span>
-            </span>
           </div>
-        </template>
-        <div class="tpoi-tools">
-          <button
-            v-if="!showOri"
-            aria-label="查看原图"
-            class="tpoi-tool-btn tg-icon-button"
-            title="查看原图"
-            type="button"
-            @click="showOri = true"
-          >
-            <v-icon aria-hidden="true">mdi-magnify</v-icon>
-          </button>
-          <button
-            v-else
-            aria-label="切换背景色"
-            class="tpoi-tool-btn tg-icon-button"
-            title="切换背景色"
-            type="button"
-            @click="setBlackBg"
-          >
-            <v-icon aria-hidden="true">mdi-format-color-fill</v-icon>
-          </button>
-          <button
-            v-if="showCopy"
-            aria-label="复制到剪贴板"
-            class="tpoi-tool-btn tg-icon-button"
-            title="复制到剪贴板"
-            type="button"
-            @click="onCopy"
-          >
-            <v-icon aria-hidden="true">mdi-content-copy</v-icon>
-          </button>
-          <button
-            aria-label="下载到本地"
-            class="tpoi-tool-btn tg-icon-button"
-            title="下载到本地"
-            type="button"
-            @click="onDownload"
-          >
-            <v-icon aria-hidden="true">mdi-download</v-icon>
-          </button>
-          <button
-            aria-label="关闭浮窗"
-            class="tpoi-tool-btn tg-icon-button"
-            title="关闭浮窗"
-            type="button"
-            @click="visible = false"
-          >
-            <v-icon aria-hidden="true">mdi-close</v-icon>
-          </button>
-        </div>
+        </v-menu>
+        <button
+          v-if="!showOri"
+          aria-label="查看原图"
+          class="tpoi-tool-btn tg-icon-button"
+          title="查看原图"
+          type="button"
+          @click="showOri = true"
+        >
+          <v-icon aria-hidden="true">mdi-magnify</v-icon>
+        </button>
+        <button
+          v-else
+          aria-label="切换背景色"
+          class="tpoi-tool-btn tg-icon-button"
+          title="切换背景色"
+          type="button"
+          @click="setBlackBg"
+        >
+          <v-icon aria-hidden="true">mdi-format-color-fill</v-icon>
+        </button>
+        <button
+          v-if="showCopy"
+          aria-label="复制到剪贴板"
+          class="tpoi-tool-btn tg-icon-button"
+          title="复制到剪贴板"
+          type="button"
+          @click="onCopy"
+        >
+          <v-icon aria-hidden="true">mdi-content-copy</v-icon>
+        </button>
+        <button
+          aria-label="下载到本地"
+          class="tpoi-tool-btn tg-icon-button"
+          title="下载到本地"
+          type="button"
+          @click="onDownload"
+        >
+          <v-icon aria-hidden="true">mdi-download</v-icon>
+        </button>
+        <button
+          aria-label="关闭浮窗"
+          class="tpoi-tool-btn tg-icon-button"
+          title="关闭浮窗"
+          type="button"
+          @click="visible = false"
+        >
+          <v-icon aria-hidden="true">mdi-close</v-icon>
+        </button>
       </div>
     </div>
   </TOverlay>
@@ -196,6 +185,11 @@ const imgOriSize = shallowRef<VpoiSize>({ width: 0, height: 0 });
 const containerEl = useTemplateRef<HTMLDivElement>("VpOiTopRef");
 const imgEl = useTemplateRef<HTMLImageElement>("VpOiImgRef");
 
+const imageInfo = computed<TGApp.BBS.Post.Image | NonNullable<TpImage["attributes"]>>(() =>
+  typeof props.image.insert.image === "string"
+    ? (props.image.attributes ?? imgOriSize.value)
+    : props.image.insert.image,
+);
 const oriLink = computed<string>(() => miniImgUrl());
 const showCopy = computed<boolean>(() => FMT_ARR.includes(format.value.toLowerCase()));
 const containerStyle = computed<StyleValue>(() => {
@@ -646,7 +640,7 @@ async function onDownload(): Promise<void> {
 .tpoi-box {
   position: relative;
   display: flex;
-  max-width: min(800px, 50vw);
+  max-width: 80vw;
   max-height: 90%;
   flex-direction: column;
   align-items: center;
@@ -675,53 +669,75 @@ async function onDownload(): Promise<void> {
   user-select: none;
 }
 
-.tpoi-bottom {
-  display: flex;
-  width: 100%;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-
+.tpoi-tools,
 .tpoi-info {
-  padding: 8px;
+  display: flex;
+  padding: 4px;
   border: 1px solid var(--tgc-od-white);
   border-radius: 4px;
   background-color: var(--common-shadow-2);
-  color: #ffffffff;
-}
-
-.tpoi-info-item {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
+  color: var(--tgc-white-1);
 }
 
 .tpoi-tools {
-  display: flex;
-  padding: 8px;
-  border: 1px solid var(--tgc-od-white);
-  border-radius: 4px;
-  background-color: var(--common-shadow-2);
-  color: #ffffffff;
+  align-items: center;
   gap: 4px;
 }
 
-.tpoi-tool-btn {
-  display: inline-flex;
+.tpoi-zoom {
+  display: flex;
+  min-width: 88px;
   align-items: center;
   justify-content: center;
-  padding: 2px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
+  padding: 0 8px;
+  border-right: 1px solid var(--tgc-od-white);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.tpoi-info {
+  flex-direction: column;
+  padding: 8px;
+  -webkit-backdrop-filter: blur(12px) brightness(0.32);
+  backdrop-filter: blur(12px) brightness(0.32);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tpoi-info-item {
+  display: flex;
+  align-items: center;
+  padding: 2px 4px;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.tpoi-tool-btn {
+  width: 36px;
+  height: 36px;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    background-color: #ffffff29;
+  }
+
+  &:active {
+    background-color: #ffffff3d;
+  }
 
   &:focus-visible {
-    outline: 2px solid var(--common-focus-ring);
-    outline-offset: 2px;
+    outline: 2px solid currentcolor;
+    outline-offset: -2px;
   }
+}
+
+.tpoi-zoom :deep(.v-icon),
+.tpoi-tool-btn :deep(.v-icon),
+.tpoi-info-item :deep(.v-icon) {
+  pointer-events: none;
 }
 
 .tpoi-scale-hint {
