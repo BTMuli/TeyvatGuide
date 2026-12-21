@@ -20,7 +20,7 @@ const publicDir = normalizePath(fileURLToPath(new URL("./public", import.meta.ur
 const sentryRelease = process.env.VITE_SENTRY_RELEASE || `TeyvatGuide@${pkgJson.version}`;
 
 // https://vitejs.dev/config/
-export default defineConfig(({ command }) => ({
+export default defineConfig({
   define: { proEnv: process.env },
   plugins: [
     vue(),
@@ -74,10 +74,10 @@ export default defineConfig(({ command }) => ({
           stage: 2,
           features: {
             "color-function": true,
-            "cascade-layers": command === "build",
+            "cascade-layers": true,
           },
         }),
       ],
     },
   },
-}));
+});
