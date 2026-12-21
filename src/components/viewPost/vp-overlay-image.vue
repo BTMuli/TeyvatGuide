@@ -1,10 +1,16 @@
 <!-- 图片浮窗 -->
 <template>
-  <TOverlay v-model="visible" :outer-close="outerClose" blur-val="10px" motion="fluent">
+  <TOverlay
+    v-model="visible"
+    :outerClose="outerClose"
+    blurVal="10px"
+    leftOffset="auto"
+    motion="fluent"
+  >
     <div class="tpoi-box">
       <div
         ref="VpOiTopRef"
-        :style="containerStyle"
+        :class="{ 'is-zoomed': isDragMode }"
         class="tpoi-top"
         @click="onBoxClick"
         @mousedown="onBoxMouseDown"
@@ -14,6 +20,7 @@
       >
         <img
           ref="VpOiImgRef"
+          :class="{ 'is-dragging': isDragging }"
           :draggable="false"
           :src="localLink"
           :style="imgStyle"
@@ -25,9 +32,9 @@
           @mousemove="onImgMouseMove"
           @mouseup="onImgMouseUp"
         />
-        <div :class="showScaleHint ? 'show' : 'hide'" class="tpoi-scale-hint">
-          {{ Math.round(displayScale * 100) }}%
-        </div>
+      </div>
+      <div :class="showScaleHint ? 'show' : 'hide'" class="tpoi-scale-hint">
+        {{ Math.round(displayScale * 100) }}%
       </div>
       <div class="tpoi-tools">
         <span class="tpoi-zoom" role="group" title="缩放">
@@ -148,6 +155,7 @@ type VpoiPos = { x: number; y: number };
 const BG_LABELS: ReadonlyArray<string> = ["透明", "黑色", "白色"];
 const FMT_ARR: ReadonlyArray<string> = ["png", "jpg", "jpeg", "webp"];
 const DRAG_THRESHOLD: Readonly<number> = 5;
+const FIT_GAP: Readonly<number> = 16;
 const MIN_SCALE: Readonly<number> = 0.1;
 const MAX_SCALE: Readonly<number> = 10;
 const ZOOM_STEP: Readonly<number> = 0.1;
@@ -174,8 +182,6 @@ const showScaleHint = ref<boolean>(false);
 const outerClose = ref<boolean>(true);
 const isResetting = ref<boolean>(false);
 const fitScale = ref<number>(1);
-const containerHeight = ref<string>("");
-const containerWidth = ref<string>("");
 
 const buffer = shallowRef<ArrayBuffer | null>(null);
 const imgPos = shallowRef<VpoiPos>({ x: 0, y: 0 });
@@ -192,44 +198,18 @@ const imageInfo = computed<TGApp.BBS.Post.Image | NonNullable<TpImage["attribute
 );
 const oriLink = computed<string>(() => miniImgUrl());
 const showCopy = computed<boolean>(() => FMT_ARR.includes(format.value.toLowerCase()));
-const containerStyle = computed<StyleValue>(() => {
-  const style: Record<string, string> = {
-    overflow: isDragMode.value ? "hidden" : "auto",
-  };
-  if (containerWidth.value) {
-    style.width = containerWidth.value;
-  }
-  if (containerHeight.value) {
-    style.height = containerHeight.value;
-  }
-  return style;
-});
 
 const displayScale = computed<number>(() => (isDragMode.value ? scale.value : fitScale.value));
 const imgStyle = computed<StyleValue>(() => {
   if (!isDragMode.value) {
-    return {
-      display: "block",
-      width: "100%",
-      height: "auto",
-      borderRadius: "4px",
-      userSelect: "none",
-      cursor: "zoom-in",
-    };
+    const limit = `calc(100% - ${FIT_GAP * 2}px)`;
+    return { maxWidth: limit, maxHeight: limit };
   }
-  return [
-    `transform: translate(${imgPos.value.x}px, ${imgPos.value.y}px) scale(${scale.value});`,
-    "transformOrigin: 0 0;",
-    `transition: ${isDragging.value ? "none" : "transform 0.3s ease"};`,
-    `cursor: ${isDragging.value ? "grabbing" : "grab"};`,
-    `width: ${imgOriSize.value.width}px;`,
-    `height: ${imgOriSize.value.height}px;`,
-    "position: absolute;",
-    "left: 0;",
-    "top: 0;",
-    "border-radius: 4px;",
-    "user-select: none;",
-  ];
+  return {
+    transform: `translate(${imgPos.value.x}px, ${imgPos.value.y}px) scale(${scale.value})`,
+    width: `${imgOriSize.value.width}px`,
+    height: `${imgOriSize.value.height}px`,
+  };
 });
 
 watch(
@@ -248,13 +228,11 @@ watch(
     hasDragged.value = false;
     showScaleHint.value = false;
     outerClose.value = true;
-    containerWidth.value = "";
-    containerHeight.value = "";
   },
 );
 
 watch(
-  imgEl,
+  containerEl,
   (element, _, onCleanup) => {
     if (!element) return;
     const observer = new ResizeObserver(syncFitScale);
@@ -296,21 +274,20 @@ function getImgOriSize(): VpoiSize {
 }
 
 function onImgLoad(): void {
-  const size = getImgOriSize();
-  imgOriSize.value = size;
-  if (size.width > 0 && containerEl.value) {
-    syncFitScale();
-    scale.value = isDragMode.value ? containerEl.value.clientWidth / size.width : fitScale.value;
-    imgPos.value = { x: 0, y: 0 };
-  }
+  imgOriSize.value = getImgOriSize();
+  syncFitScale();
 }
 
 function syncFitScale(): void {
-  const width = imgEl.value?.clientWidth ?? 0;
-  const originalWidth = imgOriSize.value.width;
-  if (!isDragMode.value && width > 0 && originalWidth > 0) {
-    fitScale.value = width / originalWidth;
-  }
+  const container = containerEl.value;
+  const img = imgEl.value;
+  const { width, height } = imgOriSize.value;
+  if (!container || !img?.naturalWidth || !width || !height) return;
+  fitScale.value = Math.min(
+    (container.clientWidth - FIT_GAP * 2) / width,
+    (container.clientHeight - FIT_GAP * 2) / height,
+    img.naturalWidth / width,
+  );
 }
 
 function miniImgUrl(): string {
@@ -347,23 +324,27 @@ async function resetTransform(): Promise<void> {
     return;
   }
   isResetting.value = true;
+  syncFitScale();
   const fitS = fitScale.value;
+  const targetX = (containerEl.value.clientWidth - imgOriSize.value.width * fitS) / 2;
+  const targetY = (containerEl.value.clientHeight - imgOriSize.value.height * fitS) / 2;
   hasDragged.value = false;
   triggerScaleHint();
   const startScale = scale.value;
-  const visibleTopImgCoord = -imgPos.value.y / startScale;
-  const duration = 300;
+  const startPos = imgPos.value;
+  const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300;
   const startTime = performance.now();
   isDragging.value = true;
   await new Promise<void>((resolve) => {
     const animate = (currentTime: number): void => {
       const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1);
+      const progress = duration ? Math.min(elapsed / duration, 1) : 1;
       const eased = easeOutCubic(progress);
       const currentScale = startScale + (fitS - startScale) * eased;
-      const currentY = -visibleTopImgCoord * currentScale;
+      const currentX = startPos.x + (targetX - startPos.x) * eased;
+      const currentY = startPos.y + (targetY - startPos.y) * eased;
       if (imgEl.value) {
-        imgEl.value.style.transform = `translate(0px, ${currentY}px) scale(${currentScale})`;
+        imgEl.value.style.transform = `translate(${currentX}px, ${currentY}px) scale(${currentScale})`;
       }
       if (progress < 1) {
         requestAnimationFrame(animate);
@@ -376,71 +357,40 @@ async function resetTransform(): Promise<void> {
   isDragging.value = false;
   isDragMode.value = false;
   isResetting.value = false;
-  containerWidth.value = "";
-  containerHeight.value = "";
   scale.value = fitScale.value;
   imgPos.value = { x: 0, y: 0 };
-  await nextTick();
-  syncFitScale();
-  if (containerEl.value) {
-    containerEl.value.scrollTop = visibleTopImgCoord * fitScale.value;
-  }
 }
 
-function enterDragMode(event?: MouseEvent): void {
-  if (!containerEl.value || !imgEl.value || imgOriSize.value.width === 0 || isResetting.value)
-    return;
-  const iRectBefore = imgEl.value.getBoundingClientRect();
-  const cRect = containerEl.value.getBoundingClientRect();
-  const { offsetWidth, offsetHeight, scrollTop } = containerEl.value;
+function enterDragMode(event: MouseEvent): void {
+  const container = containerEl.value;
+  const img = imgEl.value;
+  if (!container || !img || !imgOriSize.value.width || isResetting.value) return;
+  const rect = container.getBoundingClientRect();
+  const mouseX = ((event.clientX - rect.left) * container.offsetWidth) / rect.width;
+  const mouseY = ((event.clientY - rect.top) * container.offsetHeight) / rect.height;
   syncFitScale();
-  const currentScale = fitScale.value;
-  containerWidth.value = `${offsetWidth}px`;
-  containerHeight.value = `${offsetHeight}px`;
+  imgPos.value = { x: img.offsetLeft, y: img.offsetTop };
+  const imgRect = img.getBoundingClientRect();
+  const imgX = ((event.clientX - imgRect.left) / imgRect.width) * imgOriSize.value.width;
+  const imgY = ((event.clientY - imgRect.top) / imgRect.height) * imgOriSize.value.height;
+  scale.value = fitScale.value;
   isDragMode.value = true;
-  scale.value = currentScale;
-  nextTick(() => {
-    if (!imgEl.value || !containerEl.value) return;
-    containerEl.value.scrollTop = 0;
-    imgPos.value = { x: 0, y: -scrollTop };
-    if (event && iRectBefore.width > 0 && iRectBefore.height > 0) {
-      const imgX =
-        ((event.clientX - iRectBefore.left) / iRectBefore.width) * imgOriSize.value.width;
-      const imgY =
-        ((event.clientY - iRectBefore.top) / iRectBefore.height) * imgOriSize.value.height;
-      const cMouseX =
-        ((event.clientX - cRect.left) * offsetWidth) / cRect.width - containerEl.value.clientLeft;
-      const cMouseY =
-        ((event.clientY - cRect.top) * offsetHeight) / cRect.height - containerEl.value.clientTop;
-      isDragging.value = true;
-      imgPos.value = {
-        x: cMouseX - imgX,
-        y: cMouseY - imgY,
-      };
-      requestAnimationFrame(() => {
-        isDragging.value = false;
-        scale.value = 1;
-        triggerScaleHint();
-      });
-    } else {
-      scale.value = 1;
-      triggerScaleHint();
-    }
+  isDragging.value = true;
+  requestAnimationFrame(() => {
+    isDragging.value = false;
+    imgPos.value = { x: mouseX - imgX, y: mouseY - imgY };
+    scale.value = 1;
+    triggerScaleHint();
   });
 }
 
-function handleClick(event?: MouseEvent): void {
-  if (hasDragged.value) return;
-  if (!isDragMode.value) {
-    enterDragMode(event);
-  } else {
-    resetTransform();
-  }
-}
-
 function onBoxClick(event: MouseEvent): void {
-  if (event.button !== 0) return;
-  handleClick(event);
+  if (event.button !== 0 || hasDragged.value) return;
+  if (isDragMode.value) {
+    resetTransform();
+  } else {
+    visible.value = false;
+  }
 }
 
 function onBoxMouseDown(event: MouseEvent): void {
@@ -630,57 +580,64 @@ async function onDownload(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
-@media (prefers-reduced-motion: reduce) {
-  .tpoi-box,
-  .tpoi-scale-hint {
-    transition: none;
-  }
-}
-
 .tpoi-box {
   position: relative;
   display: flex;
-  max-width: 80vw;
-  max-height: 90%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  row-gap: 12px;
-  transition:
-    transform var(--motion-duration-normal) var(--motion-ease-standard),
-    opacity var(--motion-duration-normal) var(--motion-ease-standard);
+  width: 100%;
+  height: 100%;
+  justify-content: center;
 }
 
 .tpoi-top {
-  position: relative;
-  overflow: hidden;
-  width: 100%;
-  max-width: 100%;
-  max-height: 70%;
-  box-sizing: border-box;
-  border: 1px solid var(--tgc-od-white);
-  border-radius: 4px;
+  position: absolute;
+  display: flex;
+  overflow: clip;
+  flex-direction: column;
   background: v-bind(bgColor); /* stylelint-disable-line value-keyword-case */
+  inset: 0;
   user-select: none;
-}
 
-.tpoi-top img {
-  border-radius: 4px;
-  user-select: none;
+  img {
+    flex: none;
+    margin: auto;
+    cursor: zoom-in;
+  }
+
+  &.is-zoomed img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: none;
+    margin: 0;
+    cursor: grab;
+    transform-origin: 0 0;
+    transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
+
+    &.is-dragging {
+      cursor: grabbing;
+      transition: none;
+    }
+  }
 }
 
 .tpoi-tools,
 .tpoi-info {
   display: flex;
   padding: 4px;
-  border: 1px solid var(--tgc-od-white);
-  border-radius: 4px;
-  background-color: var(--common-shadow-2);
+  border: 1px solid #ffffff33;
+  border-radius: 8px;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px #00000033;
   color: var(--tgc-white-1);
 }
 
 .tpoi-tools {
+  position: absolute;
+  z-index: 1;
+  bottom: 16px;
   align-items: center;
+  background-color: #3e4046bf;
   gap: 4px;
 }
 
@@ -701,8 +658,7 @@ async function onDownload(): Promise<void> {
 .tpoi-info {
   flex-direction: column;
   padding: 8px;
-  -webkit-backdrop-filter: blur(12px) brightness(0.32);
-  backdrop-filter: blur(12px) brightness(0.32);
+  background-color: #202020e0;
   font-size: 14px;
   line-height: 20px;
 }
@@ -761,6 +717,13 @@ async function onDownload(): Promise<void> {
 
   &.show {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tpoi-top.is-zoomed img,
+  .tpoi-scale-hint {
+    transition: none;
   }
 }
 </style>
