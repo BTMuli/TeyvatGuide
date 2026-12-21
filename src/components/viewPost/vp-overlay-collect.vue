@@ -10,17 +10,21 @@
     <template #header>
       <div class="topc-heading">
         <h2 :id="titleId" class="topc-title">收藏分类</h2>
-        <span v-if="props.post?.post.subject" :title="props.post.post.subject" class="topc-subject">
-          {{ props.post.post.subject }}
-        </span>
+        <div v-if="props.post?.post.subject" class="topc-meta">
+          <v-icon aria-hidden="true" size="16">mdi-file-document-outline</v-icon>
+          <span>帖子标题</span>
+          <span class="topc-value" :title="props.post.post.subject">
+            {{ props.post.post.subject }}
+          </span>
+        </div>
+        <div class="topc-meta">
+          <v-icon aria-hidden="true" size="16">mdi-folder-outline</v-icon>
+          <span>当前分类</span>
+          <span class="topc-value" :title="currentCategories">{{ currentCategories }}</span>
+        </div>
       </div>
     </template>
-    <div class="topc-cur-collect">
-      当前分类：{{
-        postCollect.length > 0 ? postCollect.map((i) => i.collection).join("、") : "未分类"
-      }}
-    </div>
-    <div v-if="collectList.length === 0" class="topc-empty">暂无自定义分类，请先新建分类</div>
+    <div v-if="!collectList.length && !draft" class="topc-empty">暂无自定义分类</div>
     <div v-else class="topc-collect-list">
       <div
         v-for="item in collectList"
@@ -31,6 +35,7 @@
       >
         <v-checkbox-btn
           v-model="selectList"
+          :aria-label="item.title"
           :disabled="submit"
           :value="item.title"
           class="topc-check"
@@ -40,11 +45,13 @@
         />
         <div class="topc-item-body">
           <div class="topc-item-title">{{ item.title }}</div>
-          <div v-if="item.desc" class="topc-item-desc">{{ item.desc }}</div>
+          <div v-if="item.desc && item.desc !== item.title" class="topc-item-desc">
+            {{ item.desc }}
+          </div>
         </div>
         <button
           :aria-label="`删除分类 ${item.title}`"
-          :disabled="submit"
+          :disabled="submit || draft !== null"
           class="topc-del-btn"
           title="删除分类"
           type="button"
@@ -53,21 +60,61 @@
           <v-icon aria-hidden="true" size="18">mdi-delete-outline</v-icon>
         </button>
       </div>
+      <form
+        v-if="draft"
+        :id="formId"
+        ref="draftForm"
+        class="topc-draft"
+        @submit.prevent="createCollect"
+      >
+        <div class="topc-draft-title">
+          <v-icon aria-hidden="true" size="16">mdi-folder-plus-outline</v-icon>
+          新建分类
+        </div>
+        <v-text-field
+          v-model="draft.title"
+          :disabled="submit"
+          :error-messages="nameError"
+          autocomplete="off"
+          density="compact"
+          hide-details="auto"
+          label="分类名称"
+          variant="outlined"
+          @update:model-value="nameError = ''"
+        />
+        <v-text-field
+          v-model="draft.desc"
+          :disabled="submit"
+          autocomplete="off"
+          density="compact"
+          hide-details
+          label="分类描述（可选）"
+          variant="outlined"
+        />
+      </form>
     </div>
-    <template #footerStart>
+    <template v-if="!draft" #footerStart>
       <v-btn
         :disabled="submit"
         prepend-icon="mdi-folder-plus-outline"
         size="small"
         variant="tonal"
-        @click="newCollect"
+        @click="startCreate"
       >
         新建分类
       </v-btn>
     </template>
     <template #footer>
-      <v-btn :disabled="submit" variant="text" @click="visible = false">取消</v-btn>
-      <v-btn :loading="submit" variant="flat" @click="onSubmit">确定</v-btn>
+      <template v-if="draft">
+        <v-btn :disabled="submit" variant="text" @click="draft = null">取消新建</v-btn>
+        <v-btn :disabled="submit" :form="formId" :loading="submit" type="submit" variant="flat">
+          创建并选中
+        </v-btn>
+      </template>
+      <template v-else>
+        <v-btn :disabled="submit" variant="text" @click="visible = false">取消</v-btn>
+        <v-btn :disabled="submit" :loading="submit" variant="flat" @click="onSubmit">保存</v-btn>
+      </template>
     </template>
   </TopOverlay>
 </template>
@@ -78,7 +125,7 @@ import showSnackbar from "@comp/func/snackbar.js";
 import TSUserCollection from "@Sqlm/userCollect.js";
 import { getErrorMessage } from "@utils/network/errorMessage.js";
 import TGLogger from "@utils/system/TGLogger.js";
-import { ref, shallowRef, useId, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 type ToPostCollectProps = { post?: TGApp.BBS.Post.FullData };
 type ToPostCollectEmits = { submit: [] };
@@ -87,14 +134,22 @@ const props = defineProps<ToPostCollectProps>();
 const emits = defineEmits<ToPostCollectEmits>();
 const visible = defineModel<boolean>();
 const titleId = useId();
+const formId = useId();
+const draftForm = useTemplateRef<HTMLFormElement>("draftForm");
+const draft = ref<{ title: string; desc: string } | null>(null);
+const nameError = ref<string>("");
 const submit = ref<boolean>(false);
 const collectList = shallowRef<Array<TGApp.Sqlite.Collection.Collection>>([]);
 const postCollect = shallowRef<Array<TGApp.Sqlite.Collection.PcMap>>([]);
 const selectList = shallowRef<Array<string>>([]);
+const currentCategories = computed<string>(
+  () => postCollect.value.map((item) => item.collection).join("、") || "未分类",
+);
 
 watch(
   () => visible.value,
   async () => {
+    draft.value = null;
     if (visible.value) await freshData();
   },
 );
@@ -112,15 +167,8 @@ async function freshData(): Promise<void> {
   collectList.value = await TSUserCollection.getCollectList();
   if (!props.post) return;
   const collectRes = await TSUserCollection.getPostCollect(props.post.post.post_id.toString());
-  if (Array.isArray(collectRes)) {
-    postCollect.value = collectRes;
-    selectList.value = postCollect.value.map((i) => i.collection);
-    return;
-  }
-  if (collectRes) {
-    postCollect.value = [];
-    selectList.value = [];
-  }
+  postCollect.value = Array.isArray(collectRes) ? collectRes : [];
+  selectList.value = postCollect.value.map((i) => i.collection);
 }
 
 async function deleteCollect(item: TGApp.Sqlite.Collection.Collection): Promise<void> {
@@ -138,36 +186,51 @@ async function deleteCollect(item: TGApp.Sqlite.Collection.Collection): Promise<
   await freshData();
 }
 
-async function newCollect(): Promise<void> {
-  let title, desc;
-  const titleC = await showDialog.input("新建分类", "请输入分类名称");
-  if (titleC === undefined || titleC === false) {
-    showSnackbar.cancel("取消新建分类");
+async function startCreate(): Promise<void> {
+  if (submit.value || draft.value) return;
+  nameError.value = "";
+  draft.value = { title: "", desc: "" };
+  await nextTick();
+  draftForm.value?.scrollIntoView({ block: "nearest" });
+  draftForm.value?.querySelector("input")?.focus({ preventScroll: true });
+}
+
+async function createCollect(): Promise<void> {
+  if (submit.value || !draft.value) return;
+  const title = draft.value.title.trim();
+  if (!title) nameError.value = "请输入分类名称";
+  else if (title === "未分类") nameError.value = "不能使用“未分类”作为分类名称";
+  else if (collectList.value.some((item) => item.title === title)) {
+    nameError.value = "分类名称已存在";
+  }
+  if (nameError.value) {
+    draftForm.value?.querySelector("input")?.focus();
     return;
   }
-  if (titleC === "未分类") {
-    showSnackbar.warn("分类名不可为未分类");
-    return;
+
+  submit.value = true;
+  let created = false;
+  try {
+    created = await TSUserCollection.createCollect(title, draft.value.desc.trim());
+    if (!created) {
+      nameError.value = "分类名称已存在";
+      return;
+    }
+    collectList.value = await TSUserCollection.getCollectList();
+    selectList.value = [...selectList.value, title];
+    showSnackbar.success("已创建并选中分类");
+  } catch (e) {
+    const message = created ? "分类已创建，刷新列表失败" : "新建分类失败";
+    showSnackbar.error(`${message}：${getErrorMessage(e)}`);
+    await TGLogger.Error(`[VpOverlayCollect][createCollect] ${e}`);
+  } finally {
+    if (created) draft.value = null;
+    submit.value = false;
   }
-  if (collectList.value.find((i) => i.title === titleC)) {
-    showSnackbar.warn("分类已存在");
-    return;
-  }
-  title = titleC;
-  const descC = await showDialog.input("新建分类", "请输入分类描述");
-  if (descC === false) return;
-  if (descC === undefined) desc = title;
-  else desc = descC;
-  const res = await TSUserCollection.createCollect(title, desc);
-  if (!res) {
-    showSnackbar.error("新建失败");
-    return;
-  }
-  showSnackbar.success("新建成功");
-  await freshData();
 }
 
 async function onSubmit(): Promise<void> {
+  if (submit.value || draft.value) return;
   if (!props.post) {
     showSnackbar.warn("未找到帖子信息");
     return;
@@ -199,11 +262,11 @@ async function onSubmit(): Promise<void> {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .topc-title {
-  margin: 0;
+  margin: 0 0 4px;
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 18px;
@@ -211,24 +274,22 @@ async function onSubmit(): Promise<void> {
   line-height: 24px;
 }
 
-.topc-subject {
-  overflow: hidden;
+.topc-meta {
+  display: flex;
+  align-items: center;
   color: var(--box-text-4);
   font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
+  gap: 4px;
+  line-height: 20px;
   white-space: nowrap;
 }
 
-.topc-cur-collect {
-  padding: 8px 12px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 8px;
-  background: var(--box-bg-2);
+.topc-value {
+  overflow: hidden;
+  margin-left: 8px;
   color: var(--box-text-2);
-  font-size: 13px;
-  line-height: 20px;
-  word-break: break-all;
+  font-size: 14px;
+  text-overflow: ellipsis;
 }
 
 .topc-empty {
@@ -248,6 +309,26 @@ async function onSubmit(): Promise<void> {
   width: 100%;
   flex-direction: column;
   gap: 8px;
+}
+
+.topc-draft {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px solid var(--common-focus-ring);
+  border-radius: 8px;
+  background: var(--box-bg-1);
+  color: var(--box-text-1);
+  gap: 12px;
+}
+
+.topc-draft-title {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 8px;
+  line-height: 20px;
 }
 
 .topc-item {
@@ -292,7 +373,6 @@ async function onSubmit(): Promise<void> {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
 }
 
 .topc-item-title {
@@ -307,9 +387,10 @@ async function onSubmit(): Promise<void> {
 
 .topc-item-desc {
   overflow: hidden;
-  color: var(--box-text-4);
-  font-size: 12px;
-  line-height: 16px;
+  color: var(--box-text-1);
+  font-size: 11px;
+  line-height: 14px;
+  opacity: 0.64;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
