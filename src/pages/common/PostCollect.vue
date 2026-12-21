@@ -201,8 +201,7 @@ async function load(): Promise<void> {
   collections.value = await TSUserCollection.getCollectList();
   await showLoading.update("获取未分类帖子");
   const postUnCollect = await TSUserCollection.getUnCollectPostList();
-  if (curSelect.value === "未分类" || collections.value.length === 0)
-    selected.value = postUnCollect;
+  if (curSelect.value === "未分类") selected.value = postUnCollect;
   else if (collections.value.find((c) => c.title === curSelect.value)) {
     selected.value = await TSUserCollection.getCollectPostList(curSelect.value);
   } else {

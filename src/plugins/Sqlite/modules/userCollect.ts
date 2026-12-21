@@ -1,6 +1,6 @@
 /**
  * 用户收藏模块
- * @since Beta v0.5.5
+ * @since Beta v0.14.4
  */
 
 import TGSqlite from "../index.js";
@@ -110,6 +110,18 @@ async function deleteCollect(title: string, force: boolean): Promise<boolean> {
   const deleteRefSql = "DELETE FROM UFMap WHERE collectionId = ?";
   await db.execute(deleteRefSql, [res[0].id]);
   return true;
+}
+
+/**
+ * 删除指定收藏分类及其关联，保留帖子和其他分类。
+ * @since Beta v0.14.4
+ * @param collectionId - 收藏分类 ID
+ */
+async function deleteCollectionKeepPosts(collectionId: string): Promise<void> {
+  await TGSqlite.executeTransaction([
+    { query: "DELETE FROM UFMap WHERE collectionId = $1;", values: [collectionId] },
+    { query: "DELETE FROM UFCollection WHERE id = $1;", values: [collectionId] },
+  ]);
 }
 
 /**
@@ -355,6 +367,7 @@ const TSUserCollection = {
   getUnCollectPostList,
   createCollect,
   deleteCollect,
+  deleteCollectionKeepPosts,
   deleteUnCollectPost,
   updateCollect,
   addCollect,

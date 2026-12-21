@@ -172,18 +172,26 @@ async function freshData(): Promise<void> {
 }
 
 async function deleteCollect(item: TGApp.Sqlite.Collection.Collection): Promise<void> {
-  const delCheck = await showDialog.check("确定删除分类？", "该分类若有帖子，则会变为未分类");
-  if (!delCheck) {
-    showSnackbar.cancel("取消删除");
-    return;
+  if (submit.value || draft.value) return;
+  const confirmed = await showDialog.check(
+    `删除分类“${item.title}”？`,
+    "收藏的帖子会保留，仅属于此分类的帖子将移至未分类。",
+  );
+  if (!confirmed) return;
+  submit.value = true;
+  try {
+    await TSUserCollection.deleteCollectionKeepPosts(item.id);
+    collectList.value = collectList.value.filter((entry) => entry.id !== item.id);
+    postCollect.value = postCollect.value.filter((entry) => entry.collectionId !== item.id);
+    selectList.value = selectList.value.filter((title) => title !== item.title);
+    emits("submit");
+    showSnackbar.success("分类已删除");
+  } catch (e) {
+    showSnackbar.error(`删除分类失败：${getErrorMessage(e)}`);
+    await TGLogger.Error(`[VpOverlayCollect][deleteCollect] ${e}`);
+  } finally {
+    submit.value = false;
   }
-  const resD = await TSUserCollection.deleteCollect(item.title, false);
-  if (!resD) {
-    showSnackbar.error("删除失败");
-    return;
-  }
-  showSnackbar.success("删除成功");
-  await freshData();
 }
 
 async function startCreate(): Promise<void> {
