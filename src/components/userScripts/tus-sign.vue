@@ -67,7 +67,7 @@ import { maskUid, maskUidTail } from "@utils/display/TGUid.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
-import { onMounted, ref, shallowRef, watch } from "vue";
+import { ref, watch } from "vue";
 
 /** 签到游戏信息 */
 type SignGameInfo = {
@@ -105,16 +105,17 @@ const props = defineProps<TusSignProps>();
 const loadState = ref<boolean>(false);
 const loadSign = ref<boolean>(false);
 const signAccounts = ref<Array<SignAccount>>([]);
-const gameAccounts = shallowRef<Array<TGApp.Sqlite.Account.Game>>([]);
 
 defineExpose({ tryAuto });
 
 watch(
-  () => props.acCur,
-  async () => await loadData(),
+  () => props.acCur?.uid,
+  async (uid) => {
+    signAccounts.value = [];
+    if (uid) await loadLocalAccounts(uid);
+  },
+  { immediate: true },
 );
-
-onMounted(async () => await loadData());
 
 function getGameInfo(biz: string): SignGameInfo {
   const enName = biz.split("_")[0];
@@ -124,27 +125,24 @@ function getGameInfo(biz: string): SignGameInfo {
   return { title: biz, icon: "/platforms/mhy/mys.webp", gid: 0 };
 }
 
-function getAccountKey(account: TGApp.Sqlite.Account.Game): string {
-  return `${account.gameBiz}:${account.region}:${account.gameUid}`;
-}
-
-function rebuildSignAccounts(
-  accounts: Array<TGApp.Sqlite.Account.Game>,
-  selectedByKey: ReadonlyMap<string, boolean> = new Map<string, boolean>(),
-): void {
-  signAccounts.value = accounts.map((account) => ({
-    selected: selectedByKey.get(getAccountKey(account)) ?? true,
-    account,
-    info: getGameInfo(account.gameBiz),
-  }));
-}
-
-async function loadData(): Promise<void> {
-  gameAccounts.value = [];
-  signAccounts.value = [];
-  if (props.acCur === undefined) return;
-  gameAccounts.value = await TSUserAccount.game.getAccount(props.acCur.uid);
-  rebuildSignAccounts(gameAccounts.value);
+async function loadLocalAccounts(uid: string): Promise<boolean> {
+  const current = signAccounts.value;
+  try {
+    const accounts = await TSUserAccount.game.getAccount(uid);
+    if (props.acCur?.uid !== uid) return false;
+    if (current !== signAccounts.value) return true;
+    signAccounts.value = accounts.map((account) => ({
+      selected: true,
+      account,
+      info: getGameInfo(account.gameBiz),
+    }));
+    return true;
+  } catch (e) {
+    const errMsg = TGHttps.getErrMsg(e);
+    await TGLogger.Script(`[签到任务]读取游戏账户异常:${errMsg}`);
+    showSnackbar.error(`读取游戏账户失败：${errMsg}`);
+    return false;
+  }
 }
 
 async function deleteAccount(item: SignAccount): Promise<void> {
@@ -176,17 +174,18 @@ async function tryRefresh(): Promise<void> {
   }
   loadScript.value = true;
   loadState.value = true;
-  await TGLogger.ScriptSep("签到任务");
-  await TGLogger.Script("[签到任务]刷新账户");
-  const refreshed = await refreshState(props.acCur.cookie, props.acCur.uid, true);
-  if (refreshed) {
-    await TGLogger.Script(`[签到任务]刷新账户成功，成功获取${signAccounts.value.length}个账户`);
-  } else {
-    await TGLogger.Script("[签到任务]刷新账户失败，保留现有账户");
+  try {
+    await TGLogger.ScriptSep("签到任务");
+    await TGLogger.Script("[签到任务]刷新签到状态和奖励");
+    if (await ensureSignAccounts(props.acCur)) {
+      await refreshState(props.acCur.cookie, "all");
+      await TGLogger.Script("[签到任务]签到状态和奖励刷新完毕");
+    }
+  } finally {
+    loadScript.value = false;
+    loadState.value = false;
+    await TGLogger.ScriptSep("签到任务", false);
   }
-  await TGLogger.ScriptSep("签到任务", false);
-  loadScript.value = false;
-  loadState.value = false;
 }
 
 async function tryAuto(skip: boolean = false): Promise<void> {
@@ -200,72 +199,70 @@ async function tryAuto(skip: boolean = false): Promise<void> {
   }
   loadScript.value = true;
   loadSign.value = true;
-  await TGLogger.ScriptSep("签到任务");
-  await TGLogger.Script("[签到任务]执行签到");
-  if (signAccounts.value.length === 0 || signAccounts.value.some((i) => i.stat === undefined)) {
-    await TGLogger.Script("[签到任务]未检测到游戏账户或签到状态，正在刷新");
-    await refreshState(props.acCur.cookie, props.acCur.uid, signAccounts.value.length === 0);
-  }
-  const selected = signAccounts.value.filter((i) => i.selected);
-  if (selected.length === 0) {
-    await TGLogger.Script("[签到任务]未选择任何账户");
-    showSnackbar.warn("未选择任何账户");
-    await TGLogger.ScriptSep("签到任务", false);
+  try {
+    await TGLogger.ScriptSep("签到任务");
+    await TGLogger.Script("[签到任务]执行签到");
+    if (!(await ensureSignAccounts(props.acCur))) return;
+    if (signAccounts.value.some((item) => item.stat === undefined)) {
+      await TGLogger.Script("[签到任务]未检测到签到状态，正在刷新");
+      await refreshState(props.acCur.cookie, "pending");
+    }
+    const selected = signAccounts.value.filter((i) => i.selected);
+    if (selected.length === 0) {
+      await TGLogger.Script("[签到任务]未选择任何账户");
+      showSnackbar.warn("未选择任何账户");
+      return;
+    }
+    await trySign(selected, props.acCur.cookie, skip);
+    await refreshState(props.acCur.cookie, "pending");
+    await TGLogger.Script("[签到任务]签到任务执行完毕");
+  } finally {
     loadScript.value = false;
     loadSign.value = false;
-    return;
+    await TGLogger.ScriptSep("签到任务", false);
   }
-  await trySign(selected, props.acCur.cookie, skip);
-  await refreshState(props.acCur.cookie, props.acCur.uid);
-  await TGLogger.Script("[签到任务]签到任务执行完毕");
-  await TGLogger.ScriptSep("签到任务", false);
-  loadScript.value = false;
-  loadSign.value = false;
 }
 
-async function refreshState(
-  ck: TGApp.App.Account.Cookie,
-  uid: string,
-  refreshAccounts: boolean = false,
-): Promise<boolean> {
-  if (refreshAccounts || signAccounts.value.length === 0) {
-    await TGLogger.Script("[签到任务]未检测到游戏账户，正在获取");
-    const selectedByKey = new Map<string, boolean>(
-      signAccounts.value.map((item) => [getAccountKey(item.account), item.selected]),
-    );
-    let gameResp: TGApp.BBS.Game.AccountResp | undefined;
-    try {
-      gameResp = await takumiReq.bind.gameRoles(ck);
-      if (gameResp.retcode !== 0) {
-        await TGLogger.Script(`[签到任务]获取游戏账户失败:${gameResp.retcode} ${gameResp.message}`);
-        showSnackbar.error(`[${gameResp.retcode}] ${gameResp.message}`);
-        return false;
-      }
-    } catch (e) {
-      const errMsg = TGHttps.getErrMsg(e);
-      await TGLogger.Script(`[签到任务]获取游戏账户异常:${errMsg}`);
-      showSnackbar.error(`获取游戏账户失败：${errMsg}`);
+async function ensureSignAccounts({ uid, cookie }: TGApp.App.Account.User): Promise<boolean> {
+  if (signAccounts.value.length > 0) return true;
+  // 切换米社账号时，本地列表可能仍在加载，确认本地为空后再同步。
+  if (!(await loadLocalAccounts(uid))) return false;
+  if (signAccounts.value.length > 0) return true;
+  await TGLogger.Script("[签到任务]未检测到游戏账户，正在获取");
+  let gameResp: TGApp.BBS.Game.AccountResp | undefined;
+  try {
+    gameResp = await takumiReq.bind.gameRoles(cookie);
+    if (gameResp.retcode !== 0) {
+      await TGLogger.Script(`[签到任务]获取游戏账户失败:${gameResp.retcode} ${gameResp.message}`);
+      showSnackbar.error(`[${gameResp.retcode}] ${gameResp.message}`);
       return false;
     }
-    await TGLogger.Script("[签到任务]获取游戏账户成功");
-    try {
-      await TSUserAccount.game.saveAccounts(uid, gameResp.data.list);
-      gameAccounts.value = await TSUserAccount.game.getAccount(uid);
-      rebuildSignAccounts(gameAccounts.value, selectedByKey);
-    } catch (e) {
-      const errMsg = TGHttps.getErrMsg(e);
-      await TGLogger.Script(`[签到任务]写入游戏账户异常:${errMsg}`);
-      showSnackbar.error(`保存游戏账户失败：${errMsg}`);
-      return false;
-    }
+  } catch (e) {
+    const errMsg = TGHttps.getErrMsg(e);
+    await TGLogger.Script(`[签到任务]获取游戏账户异常:${errMsg}`);
+    showSnackbar.error(`获取游戏账户失败：${errMsg}`);
+    return false;
   }
+  await TGLogger.Script("[签到任务]获取游戏账户成功");
+  try {
+    await TSUserAccount.game.saveAccounts(uid, gameResp.data.list);
+  } catch (e) {
+    const errMsg = TGHttps.getErrMsg(e);
+    await TGLogger.Script(`[签到任务]写入游戏账户异常:${errMsg}`);
+    showSnackbar.error(`保存游戏账户失败：${errMsg}`);
+    return false;
+  }
+  return await loadLocalAccounts(uid);
+}
+
+async function refreshState(ck: TGApp.App.Account.Cookie, scope: "all" | "pending"): Promise<void> {
   const dayNow = new Date().getDate();
   for (const item of signAccounts.value) {
-    if (item.reward && item.stat?.is_sign) continue;
+    if (scope === "pending" && item.reward && item.stat?.is_sign) continue;
     await TGLogger.Script(
       `[签到任务]刷新${item.info.title}-${item.account.regionName}-${item.account.gameUid}`,
     );
-    if (item.reward === undefined) {
+    if (scope === "all" || item.reward === undefined) {
       let rewardResp: TGApp.BBS.Sign.HomeResp | undefined;
       try {
         rewardResp = await lunaReq.sign.info(item.account, ck);
@@ -296,7 +293,6 @@ async function refreshState(
       showSnackbar.error(`获取签到状态失败：${errMsg}`);
     }
   }
-  return true;
 }
 
 async function trySign(
