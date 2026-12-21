@@ -3,30 +3,42 @@
     <button
       :aria-label="collectTitle"
       :aria-pressed="isActive"
+      :disabled="busy"
       :title="collectTitle"
       class="tbc-btn"
       type="button"
       @click="switchCollect()"
     >
-      <v-icon size="20">
+      <v-icon aria-hidden="true" size="20">
         {{ isActive ? "mdi-star" : "mdi-star-outline" }}
       </v-icon>
     </button>
-    <div v-if="isMiyoushe" class="tbc-edit tbc-miyoushe" title="米游社收藏">
-      <img alt="米游社收藏" src="/platforms/mhy/mys.webp" />
-    </div>
     <button
-      v-else-if="isCollected"
+      v-if="props.miyoushe"
+      :aria-label="switchTitle"
+      :disabled="busy"
+      :title="switchTitle"
+      class="tbc-corner"
+      type="button"
+      @click="useLocal = !useLocal"
+    >
+      <img v-if="isMiyoushe" alt="" src="/platforms/mhy/mys.webp" />
+      <v-icon v-else aria-hidden="true" size="12">mdi-harddisk</v-icon>
+    </button>
+    <button
+      v-if="!isMiyoushe && isCollected"
+      :class="{ 'tbc-left': props.miyoushe }"
+      :disabled="busy"
       aria-label="编辑收藏"
-      class="tbc-edit"
+      class="tbc-corner"
       title="编辑收藏"
       type="button"
       @click="showEdit = !showEdit"
     >
-      <v-icon size="8">mdi-pencil</v-icon>
+      <v-icon aria-hidden="true" size="10">mdi-pencil</v-icon>
     </button>
   </div>
-  <VpOverlayCollect v-model="showEdit" :post="props.data" @submit="refresh()" />
+  <VpOverlayCollect v-model="showEdit" :post="props.data" @submit="refresh(true)" />
 </template>
 <script lang="ts" setup>
 import showDialog from "@comp/func/dialog.js";
@@ -34,7 +46,7 @@ import showSnackbar from "@comp/func/snackbar.js";
 import TSUserCollection from "@Sqlm/userCollect.js";
 import { event } from "@tauri-apps/api";
 import TGLogger from "@utils/system/TGLogger.js";
-import { computed, onBeforeMount, ref, shallowRef, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 
 import VpOverlayCollect from "./vp-overlay-collect.vue";
 
@@ -55,29 +67,31 @@ const emit = defineEmits<{ miyousheToggle: [] }>();
 const isCollected = ref<boolean>(false);
 const showEdit = ref<boolean>(false);
 const collect = shallowRef<Array<TGApp.Sqlite.Collection.PcMap>>([]);
-const isMiyoushe = computed<boolean>(() => props.miyoushe === true);
+const useLocal = ref<boolean>(false);
+const localBusy = ref<boolean>(false);
+const isMiyoushe = computed<boolean>(() => props.miyoushe === true && !useLocal.value);
+const busy = computed<boolean>(() => localBusy.value || props.miyousheLoading === true);
+const switchTitle = computed<string>(() =>
+  isMiyoushe.value ? "切换到本地收藏" : "切换到米游社收藏",
+);
 const isActive = computed<boolean>(() =>
   isMiyoushe.value ? props.miyousheCollected === true : isCollected.value,
 );
 const collectTitle = computed<string>(() => {
   if (isMiyoushe.value) return isActive.value ? "取消米游社收藏" : "米游社收藏";
-  return isActive.value ? "取消收藏" : "收藏";
+  return isActive.value ? "取消本地收藏" : "本地收藏";
 });
 
-onBeforeMount(async () => {
-  if (!isMiyoushe.value) await refresh();
-});
-
-async function refresh(): Promise<void> {
-  await event.emit("refreshCollect");
-  const check = await TSUserCollection.getPostCollect(props.modelValue.toString());
-  if (typeof check === "boolean") {
-    isCollected.value = check;
-    collect.value = [];
-    return;
+async function refresh(notify = false): Promise<void> {
+  localBusy.value = true;
+  try {
+    if (notify) await event.emit("refreshCollect");
+    const check = await TSUserCollection.getPostCollect(props.modelValue.toString());
+    isCollected.value = check !== false;
+    collect.value = Array.isArray(check) ? check : [];
+  } finally {
+    localBusy.value = false;
   }
-  isCollected.value = true;
-  collect.value = check;
 }
 
 watch(
@@ -98,7 +112,7 @@ watch(
 );
 
 watch(
-  () => props.miyoushe,
+  isMiyoushe,
   async (enabled) => {
     if (enabled) {
       showEdit.value = false;
@@ -106,14 +120,24 @@ watch(
     }
     await refresh();
   },
+  { immediate: true },
 );
 
 async function switchCollect(): Promise<void> {
+  if (busy.value) return;
   if (isMiyoushe.value) {
-    if (props.miyousheLoading) return;
     emit("miyousheToggle");
     return;
   }
+  localBusy.value = true;
+  try {
+    await toggleLocalCollect();
+  } finally {
+    localBusy.value = false;
+  }
+}
+
+async function toggleLocalCollect(): Promise<void> {
   if (!isCollected.value) {
     if (!props.data) {
       showSnackbar.warn("未获取到帖子信息");
@@ -132,6 +156,7 @@ async function switchCollect(): Promise<void> {
   await TSUserCollection.deletePostCollect(props.modelValue.toString(), true);
   await event.emit("refreshCollect");
   isCollected.value = false;
+  collect.value = [];
   showSnackbar.success("取消收藏成功");
 }
 </script>
@@ -226,7 +251,7 @@ async function switchCollect(): Promise<void> {
   }
 }
 
-.tbc-edit {
+.tbc-corner {
   @include github-styles.github-card;
 
   position: absolute;
@@ -242,18 +267,23 @@ async function switchCollect(): Promise<void> {
   padding: 0;
   border: unset;
   border-radius: 50%;
-  color: inherit;
+  color: var(--common-text-title);
   cursor: pointer;
+
+  &.tbc-left {
+    right: auto;
+    left: -4px;
+  }
+
+  &:hover:where(:enabled) {
+    color: var(--common-focus-ring);
+    outline: 1px solid var(--common-focus-ring);
+  }
 
   &:focus-visible {
     outline: 2px solid var(--common-focus-ring);
     outline-offset: 2px;
   }
-}
-
-.tbc-miyoushe {
-  padding: 3px;
-  cursor: default;
 
   img {
     display: block;
@@ -263,7 +293,11 @@ async function switchCollect(): Promise<void> {
   }
 }
 
-.dark .tbc-edit {
+.tbc-box button:disabled {
+  cursor: wait;
+}
+
+.dark .tbc-corner {
   @include github-styles.github-card("dark");
 }
 </style>
