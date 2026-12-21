@@ -156,6 +156,7 @@
       :image="previewImage"
       :link="previewCover.url"
       :ori="true"
+      :thumbnail="previewCover.thumbnail"
       style="z-index: calc(var(--tgi-loading) - 1)"
     />
   </Teleport>
@@ -265,7 +266,7 @@ const flowLeaving = ref<boolean>(false);
 const showUser = ref<boolean>(false);
 const authorUid = ref<string>("");
 const showImage = ref<boolean>(false);
-const previewCover = shallowRef<TGApp.BBS.Forum.ImageRankCover>();
+const previewCover = shallowRef<TGApp.BBS.Post.CoverPreview>();
 const previewFormat = ref<string>("png");
 const previewImage = computed<TpImage | undefined>(() => {
   const cover = previewCover.value;
@@ -482,7 +483,7 @@ function showAuthor(uid: string): void {
   showUser.value = true;
 }
 
-function showCoverPreview(cover: TGApp.BBS.Forum.ImageRankCover): void {
+function showCoverPreview(cover: TGApp.BBS.Post.CoverPreview): void {
   const url = getPostImageDisplayUrl(cover.url);
   if (!url) return;
   previewCover.value = { ...cover, url: url.href };

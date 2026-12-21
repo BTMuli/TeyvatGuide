@@ -19,26 +19,52 @@
         @wheel="onWheel"
       >
         <img
+          v-if="displayLink"
+          :key="displayLink"
           ref="VpOiImgRef"
-          :class="{ 'is-dragging': isDragging }"
+          :class="{ 'is-dragging': isDragging, 'is-loading': showThumbnail }"
           :draggable="false"
-          :src="localLink"
+          :src="displayLink"
           :style="imgStyle"
           alt="图片"
           decoding="async"
           @click="onImgClick"
+          @error="onImgError"
           @load="onImgLoad"
           @mousedown="onImgMouseDown"
           @mousemove="onImgMouseMove"
           @mouseup="onImgMouseUp"
         />
+        <Transition :css="thumbnailState === 'ready'" name="tpoi-preview">
+          <img
+            v-if="showThumbnail"
+            :key="thumbnail"
+            :class="{ 'is-loading': thumbnailState !== 'ready' }"
+            :draggable="false"
+            :src="thumbnail"
+            :style="thumbnailStyle"
+            alt=""
+            class="tpoi-preview"
+            @click.stop
+            @error="thumbnailState = 'failed'"
+            @load="onThumbnailLoad"
+          />
+        </Transition>
       </div>
       <div :class="showScaleHint ? 'show' : 'hide'" class="tpoi-scale-hint">
         {{ Math.round(displayScale * 100) }}%
       </div>
       <div class="tpoi-tools">
         <span class="tpoi-zoom" role="group" title="缩放">
-          <v-icon aria-hidden="true" icon="mdi-magnify" size="16" />
+          <v-progress-circular
+            v-if="imageLoading"
+            aria-label="图片加载中"
+            indeterminate
+            size="16"
+            tag="span"
+            width="2"
+          />
+          <v-icon v-else aria-hidden="true" icon="mdi-magnify" size="16" />
           <span>{{ Math.round(displayScale * 100) }}%</span>
         </span>
         <v-menu :closeOnContentClick="false" :offset="12" :transition="false" location="top center">
@@ -148,7 +174,8 @@ import {
 
 import type { TpImage } from "./tp-image.vue";
 
-type TpoImageProps = { image: TpImage };
+/** 图片浮窗属性。 @since Beta v0.14.4 */
+type TpoImageProps = { image: TpImage; thumbnail?: string };
 type VpoiSize = { width: number; height: number };
 type VpoiPos = { x: number; y: number };
 
@@ -156,6 +183,7 @@ const BG_LABELS: ReadonlyArray<string> = ["透明", "黑色", "白色"];
 const FMT_ARR: ReadonlyArray<string> = ["png", "jpg", "jpeg", "webp"];
 const DRAG_THRESHOLD: Readonly<number> = 5;
 const FIT_GAP: Readonly<number> = 16;
+const FIT_LIMIT = `calc(100% - ${FIT_GAP * 2}px)`;
 const MIN_SCALE: Readonly<number> = 0.1;
 const MAX_SCALE: Readonly<number> = 10;
 const ZOOM_STEP: Readonly<number> = 0.1;
@@ -182,6 +210,19 @@ const showScaleHint = ref<boolean>(false);
 const outerClose = ref<boolean>(true);
 const isResetting = ref<boolean>(false);
 const fitScale = ref<number>(1);
+const imageLoading = ref<boolean>(true);
+const imageFailed = ref<boolean>(false);
+const thumbnailState = ref<"loading" | "ready" | "failed">("loading");
+const displayLink = computed<string | undefined>(() =>
+  imageFailed.value ? props.thumbnail : localLink.value,
+);
+const showThumbnail = computed<boolean>(
+  () =>
+    !!props.thumbnail &&
+    props.thumbnail !== displayLink.value &&
+    thumbnailState.value !== "failed" &&
+    imageLoading.value,
+);
 
 const buffer = shallowRef<ArrayBuffer | null>(null);
 const imgPos = shallowRef<VpoiPos>({ x: 0, y: 0 });
@@ -201,15 +242,30 @@ const showCopy = computed<boolean>(() => FMT_ARR.includes(format.value.toLowerCa
 
 const displayScale = computed<number>(() => (isDragMode.value ? scale.value : fitScale.value));
 const imgStyle = computed<StyleValue>(() => {
-  if (!isDragMode.value) {
-    const limit = `calc(100% - ${FIT_GAP * 2}px)`;
-    return { maxWidth: limit, maxHeight: limit };
-  }
+  if (!isDragMode.value) return { maxWidth: FIT_LIMIT, maxHeight: FIT_LIMIT };
   return {
     transform: `translate(${imgPos.value.x}px, ${imgPos.value.y}px) scale(${scale.value})`,
     width: `${imgOriSize.value.width}px`,
     height: `${imgOriSize.value.height}px`,
   };
+});
+const thumbnailStyle = computed<StyleValue>(() => {
+  if (isDragMode.value) return imgStyle.value;
+  const { width, height } = imageInfo.value;
+  return {
+    width: width ? `min(${width}px, ${FIT_LIMIT})` : FIT_LIMIT,
+    height: height ? `min(${height}px, ${FIT_LIMIT})` : FIT_LIMIT,
+  };
+});
+
+watch([visible, () => props.thumbnail], () => {
+  if (visible.value) thumbnailState.value = "loading";
+});
+
+watch([visible, localLink], () => {
+  if (!visible.value) return;
+  imageLoading.value = true;
+  imageFailed.value = false;
 });
 
 watch(
@@ -273,9 +329,32 @@ function getImgOriSize(): VpoiSize {
   return { width: 0, height: 0 };
 }
 
-function onImgLoad(): void {
+function onThumbnailLoad(): void {
+  if (!imgEl.value?.complete) thumbnailState.value = "ready";
+}
+
+async function onImgLoad(event: Event): Promise<void> {
+  const img = imgEl.value;
+  if (!img || img !== event.currentTarget) return;
+  if (thumbnailState.value === "ready") {
+    // 部分格式即使能显示也可能拒绝 decode，仍以 load 成功为准。
+    await img.decode().catch(() => undefined);
+    if (img !== imgEl.value) return;
+  }
   imgOriSize.value = getImgOriSize();
   syncFitScale();
+  imageLoading.value = false;
+}
+
+function onImgError(event: Event): void {
+  if (event.currentTarget !== imgEl.value || !visible.value) return;
+  if (showThumbnail.value) {
+    imageFailed.value = true;
+    showSnackbar.warn("原图加载失败，已显示缩略图");
+  } else {
+    imageLoading.value = false;
+    showSnackbar.error("图片加载失败");
+  }
 }
 
 function syncFitScale(): void {
@@ -601,6 +680,26 @@ async function onDownload(): Promise<void> {
     flex: none;
     margin: auto;
     cursor: zoom-in;
+
+    &.is-loading {
+      visibility: hidden;
+    }
+  }
+
+  .tpoi-preview {
+    position: absolute;
+    cursor: progress;
+    inset: 0;
+    object-fit: contain;
+  }
+
+  .tpoi-preview-leave-active {
+    pointer-events: none;
+    transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
+  }
+
+  .tpoi-preview-leave-to {
+    opacity: 0;
   }
 
   &.is-zoomed img {
@@ -611,7 +710,10 @@ async function onDownload(): Promise<void> {
     margin: 0;
     cursor: grab;
     transform-origin: 0 0;
-    transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
+
+    &:not(.tpoi-preview) {
+      transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
+    }
 
     &.is-dragging {
       cursor: grabbing;
@@ -721,7 +823,13 @@ async function onDownload(): Promise<void> {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tpoi-top.is-zoomed img,
+  .tpoi-zoom :deep(.v-progress-circular > svg),
+  .tpoi-zoom :deep(.v-progress-circular__overlay) {
+    animation: none;
+  }
+
+  .tpoi-top .tpoi-preview-leave-active,
+  .tpoi-top.is-zoomed img:not(.tpoi-preview),
   .tpoi-scale-hint {
     transition: none;
   }

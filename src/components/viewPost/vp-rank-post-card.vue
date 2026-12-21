@@ -148,9 +148,10 @@ type VpRankPostCardProps = {
   rank: number;
 };
 
+/** 榜单卡片事件。 @since Beta v0.14.4 */
 type VpRankPostCardEmits = {
   userClick: [uid: string];
-  imageClick: [cover: TGApp.BBS.Forum.ImageRankCover];
+  imageClick: [cover: TGApp.BBS.Post.CoverPreview];
 };
 
 const { coverWidth, gameId, period, post, rank } = defineProps<VpRankPostCardProps>();
@@ -235,6 +236,7 @@ function previewCover(): void {
   if (!coverSource.value) return;
   emits("imageClick", {
     url: getPostImageOriginalUrl(coverSource.value)?.href ?? coverSource.value,
+    thumbnail: imageFailed.value ? undefined : coverUrl.value,
     width: cover.value?.width ?? 0,
     height: cover.value?.height ?? 0,
   });

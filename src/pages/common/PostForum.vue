@@ -300,6 +300,7 @@
       :image="previewImage"
       :link="previewCover.url"
       :ori="true"
+      :thumbnail="previewCover.thumbnail"
       style="z-index: calc(var(--tgi-loading) - 1)"
     />
   </Teleport>
@@ -415,7 +416,7 @@ const showSearch = ref<boolean>(false);
 const curUid = ref<string>("");
 const showUser = ref<boolean>(false);
 const showImage = ref<boolean>(false);
-const previewCover = shallowRef<TGApp.BBS.Post.CoverImage>();
+const previewCover = shallowRef<TGApp.BBS.Post.CoverPreview>();
 const previewFormat = ref<string>("png");
 const postsGridEl = useTemplateRef<HTMLElement>("postsGridEl");
 const masonryLowestBottom = ref<number | undefined>();
@@ -1021,7 +1022,7 @@ function handleUserClick(user: TGApp.BBS.Post.User, gid: number): void {
   showUser.value = true;
 }
 
-function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
+function showCoverPreview(cover: TGApp.BBS.Post.CoverPreview): void {
   const url = getPostImageDisplayUrl(cover.url);
   previewCover.value = { ...cover, url: url?.href ?? cover.url };
   previewFormat.value = getPostImageDisplayFormat(url?.href ?? cover.url);

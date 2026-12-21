@@ -1,6 +1,6 @@
 /**
  * 帖子类型定义文件
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 declare namespace TGApp.BBS.Post {
@@ -600,6 +600,12 @@ declare namespace TGApp.BBS.Post {
    * @since Beta v0.14.1
    */
   type CoverImage = Pick<Image, "url" | "width" | "height">;
+
+  /**
+   * 浮窗预览的封面与卡片缩略图。
+   * @since Beta v0.14.4
+   */
+  type CoverPreview = CoverImage & { thumbnail?: string };
 
   /**
    * 图片裁剪信息

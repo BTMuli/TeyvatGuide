@@ -178,9 +178,10 @@ type VpPostCardProps = {
   post: TGApp.BBS.Post.FullData;
 };
 
+/** 帖子卡片事件。 @since Beta v0.14.4 */
 type VpPostCardEmits = {
   userClick: [user: TGApp.BBS.Post.User, gid: number];
-  imageClick: [cover: TGApp.BBS.Post.CoverImage];
+  imageClick: [cover: TGApp.BBS.Post.CoverPreview];
 };
 
 type PostCardForum = { gid: number; id: number; name: string; icon: string };
@@ -314,6 +315,7 @@ function previewCover(): void {
   if (!coverSource.value) return;
   emits("imageClick", {
     url: getPostImageOriginalUrl(coverSource.value)?.href ?? coverSource.value,
+    thumbnail: imageFailed.value ? undefined : coverUrl.value,
     width: cover.value?.width ?? 0,
     height: cover.value?.height ?? 0,
   });
