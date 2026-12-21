@@ -105,21 +105,20 @@ async function getRandomEmoji(requestId: number): Promise<void> {
   [iconKey.value, iconUrl.value] = emoji;
 }
 
-async function displayBox(params: LoadingParams): Promise<void> {
-  if (params.show) {
-    if (!showBox.value) emojiRequestId++;
-    finishClose();
-    const current = showBox.value ? data.value : { show: false };
-    data.value = {
-      title: params.title ?? current.title,
-      subtitle: params.subtitle ?? current.subtitle,
-      empty: params.empty ?? current.empty,
-      show: true,
-    };
-    showBox.value = true;
-    return;
-  }
+function openLoading(params: LoadingParams): void {
+  if (!showBox.value) emojiRequestId++;
+  finishClose();
+  const current = showBox.value ? data.value : { show: false };
+  data.value = {
+    title: params.title ?? current.title,
+    subtitle: params.subtitle ?? current.subtitle,
+    empty: params.empty ?? current.empty,
+    show: true,
+  };
+  showBox.value = true;
+}
 
+async function closeLoading(): Promise<void> {
   if (closePromise !== undefined) return await closePromise;
   if (!showBox.value) return;
   showBox.value = false;
@@ -129,6 +128,14 @@ async function displayBox(params: LoadingParams): Promise<void> {
     closeResolve = resolve;
   });
   return closePromise;
+}
+
+async function displayBox(params: LoadingParams): Promise<void> {
+  if (params.show) {
+    openLoading(params);
+    return;
+  }
+  await closeLoading();
 }
 
 function finishClose(): void {

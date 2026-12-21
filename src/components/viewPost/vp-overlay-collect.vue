@@ -203,14 +203,23 @@ async function startCreate(): Promise<void> {
   draftForm.value?.querySelector("input")?.focus({ preventScroll: true });
 }
 
+function validateCollectTitle(title: string): string {
+  if (!title) return "请输入分类名称";
+  if (title === "未分类") return "不能使用“未分类”作为分类名称";
+  if (collectList.value.some((item) => item.title === title)) return "分类名称已存在";
+  return "";
+}
+
+async function reportCreateCollectError(created: boolean, error: unknown): Promise<void> {
+  const message = created ? "分类已创建，刷新列表失败" : "新建分类失败";
+  showSnackbar.error(`${message}：${getErrorMessage(error)}`);
+  await TGLogger.Error(`[VpOverlayCollect][createCollect] ${error}`);
+}
+
 async function createCollect(): Promise<void> {
   if (submit.value || !draft.value) return;
   const title = draft.value.title.trim();
-  if (!title) nameError.value = "请输入分类名称";
-  else if (title === "未分类") nameError.value = "不能使用“未分类”作为分类名称";
-  else if (collectList.value.some((item) => item.title === title)) {
-    nameError.value = "分类名称已存在";
-  }
+  nameError.value = validateCollectTitle(title);
   if (nameError.value) {
     draftForm.value?.querySelector("input")?.focus();
     return;
@@ -228,9 +237,7 @@ async function createCollect(): Promise<void> {
     selectList.value = [...selectList.value, title];
     showSnackbar.success("已创建并选中分类");
   } catch (e) {
-    const message = created ? "分类已创建，刷新列表失败" : "新建分类失败";
-    showSnackbar.error(`${message}：${getErrorMessage(e)}`);
-    await TGLogger.Error(`[VpOverlayCollect][createCollect] ${e}`);
+    await reportCreateCollectError(created, e);
   } finally {
     if (created) draft.value = null;
     submit.value = false;
