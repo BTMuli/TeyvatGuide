@@ -84,7 +84,7 @@
     </div>
     <v-divider />
     <div class="twc-detail-area">
-      <div ref="scrollArea" class="twc-scroll">
+      <div ref="scrollArea" class="twc-scroll" @character-link="followCharacterLink">
         <!-- 衣装 -->
         <section id="wiki-character-costumes" class="twc-detail-section">
           <header class="twc-section-header">
@@ -93,7 +93,11 @@
           <TwcCostumes v-model:selected="selectedCostume" :costumes />
         </section>
         <!-- 命座 -->
-        <section id="wiki-character-constellations" class="twc-detail-section">
+        <section
+          id="wiki-character-constellations"
+          :class="{ highlighted: highlightedSection === 'constellations' }"
+          class="twc-detail-section"
+        >
           <header class="twc-section-header">
             <h2>命座</h2>
             <div v-if="curConstellation" class="twc-section-current">
@@ -102,18 +106,22 @@
                 alt=""
                 aria-hidden="true"
               />
-              <span>{{ curConstellation.Name }}</span>
+              <span :data-name="curConstellation.Name">{{ curConstellation.Name }}</span>
             </div>
           </header>
           <TwcConstellations v-model:selected="selectedTalent" :data="data.constellation" />
         </section>
         <!-- 技能 -->
-        <section id="wiki-character-skills" class="twc-detail-section">
+        <section
+          id="wiki-character-skills"
+          :class="{ highlighted: highlightedSection === 'skills' }"
+          class="twc-detail-section"
+        >
           <header class="twc-section-header">
             <h2>技能</h2>
             <div v-if="currentSkill" class="twc-section-current">
               <img :src="`/icon/talents/${currentSkill.icon}.webp`" alt="" aria-hidden="true" />
-              <span>{{ currentSkill.name }}</span>
+              <span :data-name="currentSkill.name">{{ currentSkill.name }}</span>
             </div>
           </header>
           <TwcSkills v-model:selected="selectedSkill" :data="data.skills" />
@@ -213,7 +221,16 @@ import showSnackbar from "@comp/func/snackbar.js";
 import TwcCostumes from "@comp/pageWiki/twc-costumes.vue";
 import { toObcPage } from "@utils/app/TGWindow.js";
 import { parseHtmlText } from "@utils/common/toolFunc.js";
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 import { useRouter } from "vue-router";
 
 import PwCultivationCalc from "./pw-cultivation-calc.vue";
@@ -255,6 +272,7 @@ const selectedCostume = ref<number>(0);
 const selectedTalent = ref<string>("");
 const selectedSkill = ref<string>("");
 const scrollArea = useTemplateRef<HTMLDivElement>("scrollArea");
+const highlightedSection = ref<"skills" | "constellations">();
 const tocItems = computed<Array<FloatingTocItem>>(() => {
   const costume = costumes.value.find((item) => item.id === selectedCostume.value);
   const constellation = curConstellation.value ?? data.value?.constellation[0];
@@ -298,11 +316,53 @@ const currentSkill = computed<TGApp.App.Character.WikiSkill | undefined>(() =>
 );
 
 onMounted(() => void loadData());
+onBeforeUnmount(clearHighlight);
+
+watch([selectedSkill, selectedTalent], clearHighlight, { flush: "sync" });
 
 watch(
   () => props.item,
   () => void loadData(),
 );
+
+function clearHighlight(): void {
+  document.removeEventListener("click", handleHighlightClick, true);
+  highlightedSection.value = undefined;
+}
+
+function handleHighlightClick(event: MouseEvent): void {
+  const tab = scrollArea.value?.querySelector(".highlighted .v-tab--selected");
+  if (tab && event.composedPath().includes(tab)) return;
+  clearHighlight();
+}
+
+async function followCharacterLink(event: CustomEvent<string>): Promise<void> {
+  const match = /^(P|S|TE?)(\d+)$/.exec(event.detail);
+  const area = scrollArea.value;
+  if (!match || !data.value || !area) return;
+  const id = Number(match[2]);
+  const isConstellation = match[1].startsWith("T");
+  const section = isConstellation ? "constellations" : "skills";
+  const name = isConstellation
+    ? data.value.constellation.find((item) => item.Id === id)?.Name
+    : data.value.skills.find((item) => item.id === id)?.name;
+  const target = area.querySelector(`#wiki-character-${section}`);
+  if (!name || !target) return;
+  event.preventDefault();
+
+  // 先重置上次的高亮，再定位。VWindow 会在切换时保存并恢复父容器的滚动位置。
+  clearHighlight();
+  await nextTick();
+  if (area !== scrollArea.value) return;
+  area.scrollTo({
+    top: area.scrollTop + target.getBoundingClientRect().top - area.getBoundingClientRect().top,
+    behavior: "instant",
+  });
+  if (isConstellation) selectedTalent.value = name;
+  else selectedSkill.value = name;
+  highlightedSection.value = section;
+  document.addEventListener("click", handleHighlightClick, true);
+}
 
 async function loadData(): Promise<void> {
   const currentLoadId = ++loadId;
@@ -328,6 +388,7 @@ async function loadData(): Promise<void> {
 }
 
 function resetDetailState(): void {
+  clearHighlight();
   data.value = undefined;
   hasNc.value = false;
   showNc.value = false;
@@ -555,6 +616,70 @@ async function toBirth(date: string): Promise<void> {
 :deep(.twc-icon-tabs .v-tab) {
   min-width: 40px;
   padding: 0 8px;
+}
+
+.highlighted .twc-section-current span {
+  position: relative;
+}
+
+.highlighted .twc-section-current span::after,
+.highlighted :deep(.twc-icon-tabs .v-tab--selected)::before,
+.highlighted :deep(.twc-icon-tabs .v-tab--selected .v-tab__slider)::after {
+  position: absolute;
+  animation: link-emphasis var(--motion-duration-slow) var(--motion-ease-decelerate);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+}
+
+.highlighted .twc-section-current span::after {
+  overflow: hidden;
+  color: var(--box-text-8);
+  content: attr(data-name) / "";
+  text-overflow: ellipsis;
+}
+
+html.default .highlighted .twc-section-current span::after {
+  filter: brightness(0.65);
+}
+
+.highlighted :deep(.twc-icon-tabs .v-tab--selected)::before {
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--box-text-8) 12%, transparent);
+}
+
+.highlighted :deep(.twc-icon-tabs .v-tab--selected .v-tab__slider)::after {
+  background: var(--box-text-8);
+}
+
+.highlighted :deep(.twc-icon-tabs .v-tab--selected img) {
+  animation: link-tab-scale calc(var(--motion-duration-slow) * 2) var(--motion-ease-standard)
+    var(--motion-duration-slow) 2;
+}
+
+.highlighted :deep(.v-window-item--active > div > span) {
+  filter: contrast(1.2);
+}
+
+@keyframes link-emphasis {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes link-tab-scale {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .highlighted .twc-section-current span::after,
+  .highlighted :deep(.twc-icon-tabs .v-tab--selected)::before,
+  .highlighted :deep(.twc-icon-tabs .v-tab--selected .v-tab__slider)::after,
+  .highlighted :deep(.twc-icon-tabs .v-tab--selected img) {
+    animation: none;
+  }
 }
 
 .twc-text-window {
