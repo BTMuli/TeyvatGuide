@@ -40,8 +40,8 @@
             :title="`${item.reward.name}x${item.reward.cnt}`"
             class="tuss-reward"
           >
-            <TMiImg :ori="true" :src="item.reward.icon" alt="icon" />
-            <span>{{ item.reward.cnt }}</span>
+            <TMiImg :ori="true" :size="16" :src="item.reward.icon" alt="icon" />
+            <span class="tuss-reward-count">{{ item.reward.cnt }}</span>
           </div>
           <v-icon v-if="item.stat?.is_sign" color="var(--tgc-od-green)" title="已签到">
             mdi-checkbox-marked-circle-outline
@@ -503,7 +503,7 @@ async function trySign(
     transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
   }
 
-  span {
+  .tuss-reward-count {
     position: absolute;
     bottom: 0;
     width: fit-content;
