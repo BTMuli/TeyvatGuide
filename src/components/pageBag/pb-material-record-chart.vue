@@ -35,15 +35,19 @@ import VChart from "vue-echarts";
 
 use([BarChart, LineChart, GridComponent, MarkLineComponent, TooltipComponent, CanvasRenderer]);
 
-const props = withDefaults(
-  defineProps<{
-    records: Array<TGApp.Sqlite.UserBag.MaterialRecord>;
-    diff?: boolean;
-    daily?: boolean;
-    logScale?: boolean;
-  }>(),
-  { diff: false, daily: false, logScale: false },
-);
+/** @since Beta v0.14.4 */
+type PbMaterialRecordChartProps = {
+  records: Array<TGApp.Sqlite.UserBag.MaterialRecord>;
+  diff?: boolean;
+  daily?: boolean;
+  logScale?: boolean;
+};
+
+const props = withDefaults(defineProps<PbMaterialRecordChartProps>(), {
+  diff: false,
+  daily: false,
+  logScale: false,
+});
 const emits = defineEmits<{ selectRecord: [record: TGApp.Sqlite.UserBag.MaterialRecord] }>();
 const { theme } = storeToRefs(useAppStore());
 const chartContainer = useTemplateRef<HTMLDivElement>("chartContainer");
@@ -85,7 +89,14 @@ const options = computed<EChartsOption>(() => {
   return {
     animation: false,
     backgroundColor: "transparent",
-    grid: { left: 8, right: 12, top: props.diff ? 24 : 8, bottom: 4, containLabel: true },
+    grid: {
+      left: 8,
+      right: 12,
+      top: props.diff ? 24 : 8,
+      bottom: 4,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel",
+    },
     tooltip: {
       trigger: "axis",
       confine: true,
@@ -111,19 +122,15 @@ const options = computed<EChartsOption>(() => {
     xAxis: {
       type: "category",
       boundaryGap: props.diff,
-      data: displayedRecords.value.map((record) =>
-        props.daily
-          ? fmtUtil.dateTime(record.time * 1000).slice(0, 10)
-          : fmtUtil.dateTime(record.time * 1000),
-      ),
+      data: displayedRecords.value.map((record) => fmtUtil.dateTime(record.time * 1000)),
       axisLine: { onZero: false, lineStyle: { color: colors.value.grid, type: "solid" } },
       axisTick: { show: false },
       axisLabel: {
         color: colors.value.text,
         fontSize: 10,
         hideOverlap: true,
-        formatter: (value: string, index: number) =>
-          props.daily ? value : String(index + (props.diff ? 2 : 1)),
+        showMaxLabel: true,
+        formatter: (value: string) => value.slice(0, 10),
       },
       splitLine: { show: false },
     },
