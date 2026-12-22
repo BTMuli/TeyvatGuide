@@ -111,8 +111,8 @@ const useHutaoStore = defineStore(
     }
 
     /**
-     * 单次刷新令牌在提交前从缓存移除，仅在明确限流时恢复。
-     * @since Beta v0.14.2
+     * 单次刷新令牌在提交前从缓存移除，仅在未发出请求或明确限流时恢复。
+     * @since Beta v0.14.4
      * @param id - 发起请求的会话
      */
     async function rotateDesktopToken(id: number): Promise<void> {
@@ -127,7 +127,7 @@ const useHutaoStore = defineStore(
         refreshToken.value = token;
         throw new Error("无法更新胡桃云登录缓存，已暂停续期，请检查本地存储后重试");
       }
-      let limited: Error | undefined;
+      let recoverable: Error | undefined;
       try {
         const next = await exchangeDesktop(token);
         if (id !== sessionId.value) return;
@@ -135,19 +135,20 @@ const useHutaoStore = defineStore(
       } catch (error) {
         if (id !== sessionId.value) throw desktopError(error);
         const seconds = retrySeconds(error);
-        if (seconds === undefined) {
+        const unsent = typeof error === "string" && error.startsWith("HUTAO_REFRESH_RETRY:");
+        if (seconds === undefined && !unsent) {
           logout();
           throw desktopError(error);
         }
         refreshToken.value = token;
-        retryAt.value = Date.now() + seconds * 1000;
-        limited = desktopError(error);
+        retryAt.value = seconds === undefined ? 0 : Date.now() + seconds * 1000;
+        recoverable = desktopError(error);
       }
       if (!persistDesktopTokens()) {
         logout();
         throw new Error("无法保存胡桃云续期结果，请检查本地存储后重新登录");
       }
-      if (limited) throw limited;
+      if (recoverable) throw recoverable;
     }
 
     /**

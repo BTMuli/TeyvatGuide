@@ -1,5 +1,5 @@
 //! 胡桃云桌面授权。凭据由前端的胡桃账号 Store 统一管理。
-//! @since Beta v0.14.2
+//! @since Beta v0.14.4
 
 pub(crate) mod login;
 pub(crate) use login::handle_callback;
@@ -17,6 +17,7 @@ const SCOPE: &str = "identity profile gacha.read gacha.upload";
 const DELETE_SCOPE: &str = "gacha.delete";
 const REAUTH: &str = "HUTAO_REAUTH:胡桃云授权已失效，请重新登录";
 const NETWORK: &str = "无法连接胡桃云，请检查网络后重试";
+const REFRESH_RETRY: &str = "HUTAO_REFRESH_RETRY:无法连接胡桃云，请检查网络后重试";
 const INVALID: &str = "胡桃云响应格式异常";
 
 /// 仅保留当前浏览器登录的回调等待项。
@@ -122,8 +123,8 @@ async fn resource_error(response: Response) -> String {
   }
 }
 
-/// 授权码和刷新令牌均只能提交一次，只有明确的 slow_down 可以恢复原凭据。
-/// @since Beta v0.14.2
+/// 单次凭据仅在请求尚未发出或明确收到 slow_down 时允许恢复。
+/// @since Beta v0.14.4
 /// @param client - 用于换取令牌的 HTTPS 客户端
 /// @param fields - OAuth 表单字段
 /// @param require_delete - 是否要求令牌包含删除祈愿记录权限
@@ -141,7 +142,13 @@ async fn exchange(
     .body(body)
     .send()
     .await
-    .map_err(|_| failure)?;
+    .map_err(|error| {
+      if refresh.is_some() && (error.is_connect() || error.is_builder()) {
+        REFRESH_RETRY
+      } else {
+        failure
+      }
+    })?;
   if !response.status().is_success() {
     let seconds = retry_seconds(&response);
     if response.status() == StatusCode::TOO_MANY_REQUESTS
@@ -178,7 +185,7 @@ async fn exchange(
 }
 
 /// 使用一次性刷新令牌续期，串行化和持久化由胡桃账号 Store 负责。
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[tauri::command]
 pub(crate) async fn hutao_refresh(
   window: WebviewWindow,
@@ -187,8 +194,9 @@ pub(crate) async fn hutao_refresh(
 ) -> Result<LoginRes, String> {
   check_window(&window)?;
   let refresh = Zeroizing::new(refresh_token);
+  let client = client(use_proxy).map_err(|_| REFRESH_RETRY)?;
   exchange(
-    &client(use_proxy)?,
+    &client,
     &[("grant_type", "refresh_token"), ("client_id", CLIENT_ID), ("refresh_token", &refresh)],
     false,
   )
