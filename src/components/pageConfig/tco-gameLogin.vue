@@ -78,6 +78,7 @@ watch(
       }
     }
   },
+  { immediate: true },
 );
 
 watch(
