@@ -1,6 +1,6 @@
 /**
  * 负责米游社客户端的 callback 处理
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -234,7 +234,7 @@ class Client {
 
   /**
    * 处理米游社客户端的 callback
-   * @since Beta v0.14.1
+   * @since Beta v0.14.4
    * @param arg - 事件参数
    * @returns - 返回值
    */
@@ -289,7 +289,10 @@ class Client {
       await this.handleCustomCallback(argParse);
       return;
     }
-    await TGLogger.Warn(`[TGClient][handleCallback] ${JSON.stringify(argParse)}`, false);
+    // 跳转地址可能包含临时授权凭据，只记录方法名和回调名。
+    if (argParse.method !== "pushPage") {
+      await TGLogger.Warn(`[TGClient][handleCallback] ${JSON.stringify(argParse)}`, false);
+    }
     await TGLogger.Info(
       `[TGClient][handleCallback] 处理回调 ${argParse.method}：${argParse.callback}`,
     );
@@ -374,6 +377,7 @@ class Client {
       case "pushPage":
         await this.pushPage(
           <TGApp.Plugins.JSBridge.Arg<TGApp.Plugins.JSBridge.PushPagePayload>>argParse,
+          sessionId !== undefined && payload.closeCurrentPage === true,
         );
         break;
       case "setPresentationStyle":
@@ -546,8 +550,8 @@ class Client {
   }
 
   /**
-   * 加载 JSBridge
-   * @since Beta v0.14.1
+   * 恢复当前页面初始化时创建的桥接，复用同一套导航逻辑。
+   * @since Beta v0.14.4
    * @returns 无返回值
    */
   async loadJSBridge(): Promise<void> {
@@ -557,15 +561,8 @@ class Client {
       const host = window.location.hostname;
       if (window !== window.top || window.location.protocol !== 'https:' ||
         !['mihoyo.com', 'miyoushe.com'].some(domain => host === domain || host.endsWith('.' + domain))) return;
-      if(window.MiHoYoJSInterface) return;
-      if(window.__teyvatSessionId !== ${JSON.stringify(sessionId)}) return;
-      window.MiHoYoJSInterface = {
-        postMessage: function(arg) {
-          const request = typeof arg === 'string' ? JSON.parse(arg) : arg;
-          window.__TAURI__.event.emit('post_mhy_client', JSON.stringify({sessionId: ${JSON.stringify(sessionId)}, request}));
-        },
-        closePage: function() { this.postMessage('{"method":"closePage"}') },
-      };
+      if (window.MiHoYoJSInterface || window.__teyvatSessionId !== ${JSON.stringify(sessionId)}) return;
+      window.MiHoYoJSInterface = window.__teyvatBridge;
     })();`;
     await core.invoke("execute_js", { label: "mhy_client", js: executeJS });
   }
@@ -643,7 +640,7 @@ class Client {
   /* JSBridge 回调处理 */
   /**
    * 关闭米游社客户端的页面
-   * @since Beta v0.14.1
+   * @since Beta v0.14.4
    * @param arg - 请求参数
    * @returns 无返回值
    */
@@ -667,7 +664,7 @@ class Client {
     const url = this.route[this.route.length - 1];
     console.log(`[closePage] ${JSON.stringify(arg)}`);
     const executeJS = `javascript:(function(){
-      window.location.href = '${url}';
+      window.location.href = ${JSON.stringify(url)};
     })();`;
     await core.invoke("execute_js", { label: "mhy_client", js: executeJS });
     await this.loadJSBridge();
@@ -1052,12 +1049,14 @@ class Client {
 
   /**
    * 打开米游社客户端的页面
-   * @since Beta v0.14.1
+   * @since Beta v0.14.4
    * @param arg - 方法参数
+   * @param closeCurrentPage - 打开目标后是否关闭发起跳转的页面
    * @returns 无返回值
    */
   async pushPage(
     arg: TGApp.Plugins.JSBridge.Arg<TGApp.Plugins.JSBridge.PushPagePayload>,
+    closeCurrentPage: boolean = false,
   ): Promise<void> {
     const res = await parseLink(arg.payload.page, true);
     if (!this.isSessionActive(arg)) return;
@@ -1074,12 +1073,15 @@ class Client {
       }
       return;
     }
-    if (typeof res !== "string") return;
+    if (typeof res !== "string") {
+      // 帖子等链接已由应用接管，当前 WebView 没有新页面可替换。
+      if (closeCurrentPage) await this.closePage({ ...arg, payload: null });
+      return;
+    }
+    if (closeCurrentPage) this.route.pop();
     this.route.push(res);
-    console.log(`[pushPage] ${res}`);
-    const executeJS = `javascript:(function(){
-      window.location.href = '${res}';
-    })();`;
+    const method = closeCurrentPage ? "replace" : "assign";
+    const executeJS = `javascript:window.location.${method}(${JSON.stringify(res)});`;
     await core.invoke("execute_js", { label: "mhy_client", js: executeJS });
     await this.loadJSBridge();
     await this.hideSideBar();

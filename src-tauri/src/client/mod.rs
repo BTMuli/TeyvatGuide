@@ -19,7 +19,7 @@ use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri_utils::config::WebviewUrl;
 use url::Url;
 
-const BBS_VERSION: &str = "2.119.0";
+const BBS_VERSION: &str = "2.121.0";
 const MHY_CLIENT_LABEL: &str = "mhy_client";
 
 /// 创建米游社客户端窗口，并在首次导航前绑定账号会话。
@@ -169,7 +169,7 @@ fn create_mhy_client_locked(
 
 /// 构造受域名和顶层页面限制的米游社桥接初始化脚本。
 ///
-/// @since Beta v0.14.1
+/// @since Beta v0.14.4
 fn build_bridge_initialization_script(session_id: &str) -> Result<String, String> {
   let session_id = serde_json::to_string(session_id).map_err(|error| error.to_string())?;
   Ok(format!(
@@ -184,7 +184,12 @@ fn build_bridge_initialization_script(session_id: &str) -> Result<String, String
     writable: false,
     configurable: false,
   }});
-  window.MiHoYoJSInterface = {{
+  const emit = (request, closeCurrentPage = false) => {{
+    const payload = JSON.stringify({{ sessionId, request, closeCurrentPage }});
+    window.__TAURI__.event.emit("post_mhy_client", payload);
+  }};
+  let pendingPush;
+  const bridge = {{
     postMessage: function(arg) {{
       let request;
       try {{
@@ -192,10 +197,29 @@ fn build_bridge_initialization_script(session_id: &str) -> Result<String, String
       }} catch (_) {{
         return;
       }}
-      window.__TAURI__.event.emit("post_mhy_client", JSON.stringify({{ sessionId, request }}));
+      // 只合并同一轮同步调用中相邻的 pushPage、closePage，后者关闭的是发起跳转的旧页。
+      if (pendingPush) {{
+        const previous = pendingPush;
+        pendingPush = undefined;
+        const closeCurrentPage = request?.method === "closePage";
+        emit(previous, closeCurrentPage);
+        if (closeCurrentPage) return;
+      }}
+      if (request?.method !== "pushPage" || typeof request.payload?.page !== "string") {{
+        emit(request);
+        return;
+      }}
+      pendingPush = request;
+      queueMicrotask(() => {{
+        if (pendingPush !== request) return;
+        pendingPush = undefined;
+        emit(request);
+      }});
     }},
     closePage: function() {{ this.postMessage('{{"method":"closePage"}}'); }},
   }};
+  Object.defineProperty(window, "__teyvatBridge", {{ value: bridge }});
+  window.MiHoYoJSInterface = bridge;
 }})();"#,
   ))
 }
