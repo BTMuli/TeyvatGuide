@@ -1,6 +1,6 @@
 /**
  * JSBridge 插件相关类型定义文件
- * @since Beta v0.14.1
+ * @since Beta v0.14.4
  */
 
 declare namespace TGApp.Plugins.JSBridge {
@@ -21,11 +21,13 @@ declare namespace TGApp.Plugins.JSBridge {
 
   /**
    * 宿主桥接事件，使用非凭据会话标识关联窗口与账号。
-   * @since Beta v0.14.1
+   * @since Beta v0.14.4
    */
   type EventPayload<T> = {
     sessionId: string;
     request: Arg<T>;
+    /** 注入脚本合并同步的 pushPage 和 closePage 时设置。 */
+    closeCurrentPage?: boolean;
   };
 
   /**
