@@ -116,8 +116,18 @@
       </div>
       <!-- 左下命座跟天赋 -->
       <div class="tua-dc-lb">
-        <TuaDcTalents :model-value="props.avatar.skills" />
-        <TuaDcConstellations :model-value="props.avatar.constellations" />
+        <TuaDcTalents
+          v-model:selected="selectedDetail"
+          :highlighted="highlightedDetail"
+          :model-value="props.avatar.skills"
+          @character-link="followCharacterLink"
+        />
+        <TuaDcConstellations
+          v-model:selected="selectedDetail"
+          :highlighted="highlightedDetail"
+          :model-value="props.avatar.constellations"
+          @character-link="followCharacterLink"
+        />
       </div>
     </template>
   </div>
@@ -129,7 +139,7 @@ import { app } from "@tauri-apps/api";
 import { maskUid } from "@utils/display/TGUid.js";
 import wikiUtils from "@utils/game/wikiUtils.js";
 import TGShare from "@utils/share/TGShare.js";
-import { computed, onMounted, ref, useTemplateRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 
 import TuaDcConstellations from "./tua-dc-constellations.vue";
 import TuaDcProp from "./tua-dc-prop.vue";
@@ -147,6 +157,45 @@ type TuaDetailCardProps = {
 };
 
 const props = defineProps<TuaDetailCardProps>();
+const selectedDetail = ref<string>("");
+const highlightedDetail = ref<string>("");
+
+onBeforeUnmount(clearHighlight);
+watch(selectedDetail, clearHighlight, { flush: "sync" });
+
+function clearHighlight(): void {
+  document.removeEventListener("click", handleHighlightClick, true);
+  highlightedDetail.value = "";
+}
+
+function handleHighlightClick(event: MouseEvent): void {
+  const trigger = shareBox.value?.querySelector(".tua-dct-item--active, .tua-dcc-item--active");
+  if (trigger && event.composedPath().includes(trigger)) return;
+  clearHighlight();
+}
+
+watch(
+  () => props.avatar,
+  () => (selectedDetail.value = ""),
+);
+
+function followCharacterLink(event: CustomEvent<string>): void {
+  const match = /^(P|S|TE?)(\d+)$/.exec(event.detail);
+  if (!match) return;
+  const linkId = Number(match[2]);
+  // P 引用使用天赋等级编号，角色接口的被动天赋使用去掉末两位等级的技能组编号。
+  const id = match[1] === "P" ? Math.floor(linkId / 100) : linkId;
+  const isConstellation = match[1].startsWith("T");
+  const found = isConstellation
+    ? props.avatar.constellations.some((item) => item.id === id)
+    : props.avatar.skills.some((item) => item.skill_id === id);
+  if (!found) return;
+  event.preventDefault();
+  clearHighlight();
+  selectedDetail.value = `${isConstellation ? "T" : "S"}${id}`;
+  highlightedDetail.value = selectedDetail.value;
+  document.addEventListener("click", handleHighlightClick, true);
+}
 
 const hasFetter = computed<boolean>(
   () => ![10000005, 10000007, 10000117, 10000118].includes(props.avatar.avatar.id),

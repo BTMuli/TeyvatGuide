@@ -1,5 +1,5 @@
 <template>
-  <div class="tua-dct-item">
+  <div :class="{ 'tua-dct-item--active': props.highlighted }" class="tua-dct-item">
     <TMiImg :ori="true" :src="props.skill.icon" alt="talent" class="tua-dct-icon" />
     <div v-if="!props.skill.is_unlock" class="tua-dct-lock">
       <v-icon size="10px">mdi-lock</v-icon>
@@ -8,6 +8,7 @@
       {{ props.skill.level === 0 ? 1 : props.skill.level }}
     </div>
     <v-menu
+      v-model="menuOpen"
       :close-on-content-click="false"
       :z-index="2400"
       activator="parent"
@@ -15,7 +16,7 @@
       offset="8"
       open-on-click
     >
-      <div class="tua-dct-menu">
+      <div class="tua-dct-menu" @character-link="emits('characterLink', $event)">
         <div class="tua-dct-menu-title">
           <div class="tua-dct-item">
             <TMiImg :ori="true" :src="props.skill.icon" alt="talent" class="tua-dct-icon" />
@@ -65,11 +66,28 @@
 <script lang="ts" setup>
 import TMiImg from "@comp/app/t-mi-img.vue";
 import { parseHtmlText } from "@utils/common/toolFunc.js";
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 
-type TuaDcTalentItemProps = { skill: TGApp.Game.Avatar.Skill };
+type TuaDcTalentItemProps = {
+  skill: TGApp.Game.Avatar.Skill;
+  highlighted: boolean;
+};
 const props = defineProps<TuaDcTalentItemProps>();
+const emits = defineEmits<{ characterLink: [event: CustomEvent<string>] }>();
+const selected = defineModel<string>("selected", { required: true });
 const showAffix = ref<boolean>(false);
+const menuOpen = computed<boolean>({
+  get: () => selected.value === `S${props.skill.skill_id}`,
+  set(open) {
+    if (open) selected.value = `S${props.skill.skill_id}`;
+    else if (menuOpen.value) selected.value = "";
+  },
+});
+
+watch(menuOpen, (open) => {
+  if (open) showAffix.value = false;
+});
+
 function toHtml(desc: string): string {
   return desc.trim() === "" ? "暂无说明" : parseHtmlText(desc);
 }
@@ -88,6 +106,10 @@ function toHtml(desc: string): string {
   backdrop-filter: blur(8px);
   background: #00000033;
   cursor: pointer;
+}
+
+.tua-dct-item--active {
+  border-color: var(--box-text-8);
 }
 
 .tua-dct-icon {
