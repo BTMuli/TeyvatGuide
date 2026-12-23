@@ -385,6 +385,7 @@ async function shareCard(): Promise<void> {
   display: grid;
   overflow: hidden;
   width: 100%;
+  min-height: 120px;
   max-height: 480px;
   padding: 0;
   border: 0;
