@@ -779,7 +779,6 @@ async function selectImage(event: Event): Promise<void> {
 .vprt-tool[aria-expanded="true"] {
   border-color: var(--common-shadow-2);
   background: var(--app-page-bg);
-  box-shadow: inset 0 -2px var(--tgc-btn-1);
   color: var(--common-text-title);
 }
 
@@ -903,7 +902,6 @@ async function selectImage(event: Event): Promise<void> {
 .vprt-series-item[aria-pressed="true"] {
   border-color: var(--common-shadow-2);
   background: var(--box-bg-4);
-  box-shadow: inset 0 -2px var(--tgc-btn-1);
 }
 
 .vprt-series-item img {
@@ -1050,7 +1048,6 @@ async function selectImage(event: Event): Promise<void> {
 
 .vprt-game-item:hover:not([aria-disabled="true"]) {
   border-color: var(--common-shadow-2);
-  background: var(--box-bg-3);
 }
 
 .vprt-tool:hover:not(:disabled, [aria-expanded="true"]),
