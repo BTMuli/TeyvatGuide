@@ -2,6 +2,8 @@ allowBuilds:
   "@parcel/watcher": false
   esbuild: false
   unrs-resolver: false
+minimumReleaseAgeExclude:
+  - "@btmuli/html2canvas@1.0.0"
 minimumReleaseAgeExcludePrune: true
 overrides:
   # 兼容 TypeScript 6。

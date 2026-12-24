@@ -189,6 +189,9 @@ importers:
 
   .:
     dependencies:
+      '@btmuli/html2canvas':
+        specifier: ^1.0.0
+        version: 1.0.0
       '@date-fns/tz':
         specifier: ^1.5.0
         version: 1.5.0
@@ -261,9 +264,6 @@ importers:
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
-      html2canvas:
-        specifier: ^1.4.1
-        version: 1.4.1
       ini:
         specifier: ^7.0.0
         version: 7.0.0
@@ -619,6 +619,10 @@ packages:
   '@babel/types@8.1.8':
     resolution: {integrity: sha512-w3mTVpalNxUkJYefGAdlRZv+58cxy/DbyR1/78a98hZosWRkGxWGy4Kj4kuMxB0N25vOrKo26G1TU4N+43Loqw==}
     engines: {node: ^22.18.0 || >=24.11.0}
+
+  '@btmuli/html2canvas@1.0.0':
+    resolution: {integrity: sha512-7Xmrb1eldk376FBDl25WqLK2tJibGx8qfLsEzm3UFLXALLMVmkDPZKwh2fT0vTw88e45pz/5qeNtxsDaIbmWmw==}
+    engines: {node: '>=8.0.0'}
 
   '@btmuli/stylelint-plugin-color@0.2.0':
     resolution: {integrity: sha512-iPqlhpfd96OQwzqt+q0vVIVTQ/4zdCBEuL9BqtLUK/EHaagunySBExSBRyy1FQm0JfWMWs3rPIjqhkRboZp9uQ==}
@@ -2917,10 +2921,6 @@ packages:
   hookified@2.2.0:
     resolution: {integrity: sha512-p/LgFzRN5FeoD3DLS6bkUapeye6E4SI6yJs6KetENd18S+FBthqYq2amJUWpt5z0EQwwHemidjY5OqJGEKm5uA==}
 
-  html2canvas@1.4.1:
-    resolution: {integrity: sha512-fPU6BHNpsyIhr8yyMpTLLxAbkaK8ArIBcmZIRiBLiDhjeqvXolaEmDGmELFuX9I4xDcaKKcJl+TKZLqruBbmWA==}
-    engines: {node: '>=8.0.0'}
-
   htmlparser2@9.1.0:
     resolution: {integrity: sha512-5zfg6mHUoaer/97TxnGpxmbR7zJtPwIYFMZ/H5ucTlPZhKvtum05yiPK3Mgai3a0DyVxv7qYqoweaEd2nrYQzQ==}
 
@@ -4381,6 +4381,11 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 8.1.8
       '@babel/helper-validator-identifier': 8.1.8
+
+  '@btmuli/html2canvas@1.0.0':
+    dependencies:
+      css-line-break: 2.1.0
+      text-segmentation: 1.0.3
 
   '@btmuli/stylelint-plugin-color@0.2.0':
     dependencies:
@@ -6325,11 +6330,6 @@ snapshots:
   hookified@1.15.1: {}
 
   hookified@2.2.0: {}
-
-  html2canvas@1.4.1:
-    dependencies:
-      css-line-break: 2.1.0
-      text-segmentation: 1.0.3
 
   htmlparser2@9.1.0:
     dependencies:

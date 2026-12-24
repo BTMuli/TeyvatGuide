@@ -2,12 +2,12 @@
 Author: 目棃
 Description: 说明文档
 Date: 2023-03-05
-Update: 2026-11-25
+Update: 2026-12-24
 ---
 
 > 本文档 [`Frontmatter`](https://github.com/BTMuli/MuCli#Frontmatter) 由 [MuCli](https://github.com/BTMuli/Mucli) 自动生成于 `2023-03-05 14:41:55`
 >
-> 更新于 `2026-11-25 12:43:03`
+> 更新于 `2026-12-24 16:31:01`
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/BTMuli/TeyvatGuide) [![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2FBTMuli%2FTeyvatGuide.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2FBTMuli%2FTeyvatGuide?ref=badge_shield)
 
@@ -135,6 +135,7 @@ Game tool for Genshin Impact players, built with Tauri 2 and supporting Windows 
 
 ## 特定项目 / Special Project
 
+- [@btmuli/html2canvas](https://github.com/BTMuli/html2canvas)：用于分享图生成的 html2canvas fork。
 - [MuCli](https://github.com/BTMuli/MuCli)：基于 NodeJS 的命令行工具，用于生成项目文档。
 - [TGAssistant](https://github.com/BTMuli/TGAssistant)：Teyvat Guide 的资源获取、解析、处理仓库。
 - [WhiteTea](https://github.com/BTMuli/WhiteTea)：Github Bot，（半）自动化处理 Teyvat Guide 的 Issue 和 Pull Request。
@@ -155,7 +156,6 @@ Game tool for Genshin Impact players, built with Tauri 2 and supporting Windows 
 - [Ajv](https://github.com/ajv-validator/ajv/)：用于校验UIAF&UIGF导入数据
 - [Artplayer](https://artplayer.org/)：用于米游社帖子视频播放解析
 - [Echarts](https://echarts.apache.org/zh/index.html)：用于祈愿概览图生成
-- [Html2Canvas](https://github.com/niklasvh/html2canvas)：用于分享图生成
 - [Sentry](https://github.com/getsentry/sentry)：用于收集应用崩溃信息
 - [Snap.HPatch](https://github.com/DGP-Studio/Snap.HPatch)：用于解析游戏资源
 

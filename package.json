@@ -75,6 +75,7 @@
     "doc": "docs"
   },
   "dependencies": {
+    "@btmuli/html2canvas": "^1.0.0",
     "@date-fns/tz": "^1.5.0",
     "@mdi/font": "7.4.47",
     "@sentry/core": "^11.28.0",
@@ -99,7 +100,6 @@
     "colord": "^2.14.1",
     "date-fns": "^4.4.0",
     "echarts": "^6.1.0",
-    "html2canvas": "^1.4.1",
     "ini": "^7.0.0",
     "js-md5": "^0.11.0",
     "jsencrypt": "^3.5.4",
