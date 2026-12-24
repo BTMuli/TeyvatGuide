@@ -3,6 +3,7 @@
  * @since Beta v0.14.2
  */
 
+import type { Options } from "@btmuli/html2canvas";
 import showSnackbar from "@comp/func/snackbar.js";
 import mdiWoff2Url from "@mdi/font/fonts/materialdesignicons-webfont.woff2?url";
 import useAppStore from "@store/app.js";
@@ -12,7 +13,6 @@ import { writeImage } from "@tauri-apps/plugin-clipboard-manager";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
 import { platform } from "@tauri-apps/plugin-os";
-import type { Options } from "html2canvas";
 import type { Options as ModernScreenshotOptions } from "modern-screenshot";
 import workerUrl from "modern-screenshot/worker?url&no-inline";
 import { storeToRefs } from "pinia";
@@ -2317,7 +2317,7 @@ export async function generateShareImg(
   };
   let canvasData: HTMLCanvasElement | undefined;
   try {
-    const { default: html2canvas } = await import("html2canvas");
+    const { default: html2canvas } = await import("@btmuli/html2canvas");
     // @ts-expect-error This expression is not callable.
     canvasData = await html2canvas(element, opts);
   } catch (e) {
