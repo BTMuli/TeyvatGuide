@@ -255,43 +255,57 @@ async function ensureSignAccounts({ uid, cookie }: TGApp.App.Account.User): Prom
   return await loadLocalAccounts(uid);
 }
 
+function shouldSkipRefresh(item: SignAccount, scope: "all" | "pending"): boolean {
+  return scope === "pending" && Boolean(item.reward && item.stat?.is_sign);
+}
+
+async function refreshSignReward(
+  item: SignAccount,
+  ck: TGApp.App.Account.Cookie,
+  dayNow: number,
+): Promise<void> {
+  try {
+    const rewardResp = await lunaReq.sign.info(item.account, ck);
+    console.log("签到奖励", item, rewardResp);
+    if (rewardResp.retcode !== 0) {
+      await TGLogger.Script(
+        `[签到任务]获取签到奖励失败:${rewardResp.retcode} ${rewardResp.message}`,
+      );
+      showSnackbar.error(`[${rewardResp.retcode}] ${rewardResp.message}`);
+    } else item.reward = rewardResp.data.awards[dayNow - 1];
+  } catch (e) {
+    const errMsg = TGHttps.getErrMsg(e);
+    await TGLogger.Script(`[签到任务]获取签到奖励异常:${errMsg}`);
+    showSnackbar.error(`获取签到奖励失败：${errMsg}`);
+  }
+}
+
+async function refreshSignStat(item: SignAccount, ck: TGApp.App.Account.Cookie): Promise<void> {
+  try {
+    const statResp = await lunaReq.sign.stat(item.account, ck);
+    console.log("签到状态", item, statResp);
+    if (statResp.retcode !== 0) {
+      await TGLogger.Script(`[签到任务]获取签到状态失败:${statResp.retcode} ${statResp.message}`);
+      showSnackbar.error(`[${statResp.retcode}] ${statResp.message}`);
+    } else item.stat = statResp.data;
+  } catch (e) {
+    const errMsg = TGHttps.getErrMsg(e);
+    await TGLogger.Script(`[签到任务]获取签到状态异常:${errMsg}`);
+    showSnackbar.error(`获取签到状态失败：${errMsg}`);
+  }
+}
+
 async function refreshState(ck: TGApp.App.Account.Cookie, scope: "all" | "pending"): Promise<void> {
   const dayNow = new Date().getDate();
   for (const item of signAccounts.value) {
-    if (scope === "pending" && item.reward && item.stat?.is_sign) continue;
+    if (shouldSkipRefresh(item, scope)) continue;
     await TGLogger.Script(
       `[签到任务]刷新${item.info.title}-${item.account.regionName}-${item.account.gameUid}`,
     );
     if (scope === "all" || item.reward === undefined) {
-      let rewardResp: TGApp.BBS.Sign.HomeResp | undefined;
-      try {
-        rewardResp = await lunaReq.sign.info(item.account, ck);
-        console.log("签到奖励", item, rewardResp);
-        if (rewardResp.retcode !== 0) {
-          await TGLogger.Script(
-            `[签到任务]获取签到奖励失败:${rewardResp.retcode} ${rewardResp.message}`,
-          );
-          showSnackbar.error(`[${rewardResp.retcode}] ${rewardResp.message}`);
-        } else item.reward = rewardResp.data.awards[dayNow - 1];
-      } catch (e) {
-        const errMsg = TGHttps.getErrMsg(e);
-        await TGLogger.Script(`[签到任务]获取签到奖励异常:${errMsg}`);
-        showSnackbar.error(`获取签到奖励失败：${errMsg}`);
-      }
+      await refreshSignReward(item, ck, dayNow);
     }
-    let statResp: TGApp.BBS.Sign.InfoResp | undefined;
-    try {
-      statResp = await lunaReq.sign.stat(item.account, ck);
-      console.log("签到状态", item, statResp);
-      if (statResp.retcode !== 0) {
-        await TGLogger.Script(`[签到任务]获取签到状态失败:${statResp.retcode} ${statResp.message}`);
-        showSnackbar.error(`[${statResp.retcode}] ${statResp.message}`);
-      } else item.stat = statResp.data;
-    } catch (e) {
-      const errMsg = TGHttps.getErrMsg(e);
-      await TGLogger.Script(`[签到任务]获取签到状态异常:${errMsg}`);
-      showSnackbar.error(`获取签到状态失败：${errMsg}`);
-    }
+    await refreshSignStat(item, ck);
   }
 }
 

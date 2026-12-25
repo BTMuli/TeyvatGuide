@@ -336,18 +336,35 @@ function handleHighlightClick(event: MouseEvent): void {
   clearHighlight();
 }
 
-async function followCharacterLink(event: CustomEvent<string>): Promise<void> {
-  const match = /^(P|S|TE?)(\d+)$/.exec(event.detail);
-  const area = scrollArea.value;
-  if (!match || !data.value || !area) return;
+type CharacterLinkTarget = {
+  section: "skills" | "constellations";
+  name: string;
+  element: Element;
+};
+
+function resolveCharacterLinkTarget(
+  detail: string,
+  wikiData: TGApp.App.Character.WikiItem,
+  area: HTMLDivElement,
+): CharacterLinkTarget | undefined {
+  const match = /^(P|S|TE?)(\d+)$/.exec(detail);
+  if (!match) return undefined;
   const id = Number(match[2]);
   const isConstellation = match[1].startsWith("T");
   const section = isConstellation ? "constellations" : "skills";
   const name = isConstellation
-    ? data.value.constellation.find((item) => item.Id === id)?.Name
-    : data.value.skills.find((item) => item.id === id)?.name;
-  const target = area.querySelector(`#wiki-character-${section}`);
-  if (!name || !target) return;
+    ? wikiData.constellation.find((item) => item.Id === id)?.Name
+    : wikiData.skills.find((item) => item.id === id)?.name;
+  const element = area.querySelector(`#wiki-character-${section}`);
+  if (!name || !element) return undefined;
+  return { section, name, element };
+}
+
+async function followCharacterLink(event: CustomEvent<string>): Promise<void> {
+  const area = scrollArea.value;
+  if (!data.value || !area) return;
+  const target = resolveCharacterLinkTarget(event.detail, data.value, area);
+  if (!target) return;
   event.preventDefault();
 
   // 先重置上次的高亮，再定位。VWindow 会在切换时保存并恢复父容器的滚动位置。
@@ -355,12 +372,15 @@ async function followCharacterLink(event: CustomEvent<string>): Promise<void> {
   await nextTick();
   if (area !== scrollArea.value) return;
   area.scrollTo({
-    top: area.scrollTop + target.getBoundingClientRect().top - area.getBoundingClientRect().top,
+    top:
+      area.scrollTop +
+      target.element.getBoundingClientRect().top -
+      area.getBoundingClientRect().top,
     behavior: "instant",
   });
-  if (isConstellation) selectedTalent.value = name;
-  else selectedSkill.value = name;
-  highlightedSection.value = section;
+  if (target.section === "constellations") selectedTalent.value = target.name;
+  else selectedSkill.value = target.name;
+  highlightedSection.value = target.section;
   document.addEventListener("click", handleHighlightClick, true);
 }
 
