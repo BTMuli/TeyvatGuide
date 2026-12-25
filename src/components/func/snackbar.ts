@@ -1,51 +1,24 @@
 /**
  * snackbar 组件封装，函数式调用
- * @since Beta v0.6.3
+ * @since Beta v0.14.4
  */
 
-import type { ComponentInternalInstance, VNode } from "vue";
-import { h, render } from "vue";
+import { createFuncComponent } from "./func-component.js";
+import Snackbar from "./snackbar.vue";
 
-import snackbar from "./snackbar.vue";
-
-const snackbarId = "tg-func-snackbar";
+const getSnackbar = createFuncComponent(Snackbar, "tg-func-snackbar");
 
 export type SnackbarParams = { text: string; color: string; timeout: number };
 
 /**
- * 自定义 snackbar 组件
- * @since Beta v0.6.3
+ * 显示消息并重新计算自动关闭时间。
+ * @since Beta v0.14.4
+ * @param text - 消息正文
+ * @param color - 消息类型或颜色
+ * @param timeout - 显示时长（毫秒）
  */
-type SnackbarInstance = {
-  exposeProxy: {
-    displayBox: (props: SnackbarParams) => void;
-  };
-} & ComponentInternalInstance;
-
-function renderBox(props: SnackbarParams): VNode {
-  const container = document.createElement("div");
-  container.id = snackbarId;
-  const boxVNode: VNode = h(snackbar, props);
-  render(boxVNode, container);
-  document.body.appendChild(container);
-  return boxVNode;
-}
-
-let snackbarInstance: VNode;
-
-function showSnackbarFull(text: string, color?: string, timeout?: number): void {
-  const params: SnackbarParams = {
-    text: text,
-    color: color ?? "success",
-    timeout: timeout ?? 1500,
-  };
-  if (snackbarInstance !== undefined) {
-    const boxVue = <SnackbarInstance>snackbarInstance.component;
-    boxVue.exposeProxy.displayBox(params);
-  } else {
-    snackbarInstance = renderBox(params);
-    showSnackbarFull(params.text, params.color, params.timeout);
-  }
+function showSnackbarFull(text: string, color = "success", timeout = 1500): void {
+  getSnackbar().displayBox({ text, color, timeout });
 }
 
 function showSnackbarCancel(text: string, timeout?: number): void {

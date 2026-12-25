@@ -6,30 +6,40 @@
       <span>今天没有角色过生日哦~</span>
     </div>
     <div v-else class="pcb-top-active">
-      <img alt="empty" class="pcb-news" src="/UI/nav/act_birthday.webp" @click="toNews()" />
+      <button
+        aria-label="查看角色生日活动资讯"
+        class="pcb-icon-btn pcb-news-btn"
+        title="查看角色生日活动资讯"
+        type="button"
+        @click="toNews()"
+      >
+        <img alt="birthday" class="pcb-news" src="/UI/nav/act_birthday.webp" />
+      </button>
       <span>今天是</span>
-      <TMiImg
+      <button
         v-for="i in cur"
         :key="i.role_id"
-        :alt="i.name"
-        :ori="true"
-        :src="i.head_icon"
+        :aria-label="`查看 ${i.name} 留影叙佳期`"
         :title="i.name"
-        class="pcb-act-icon"
+        class="pcb-icon-btn pcb-act-btn"
+        type="button"
         @click="toBirth(i)"
-      />
+      >
+        <TMiImg :alt="i.name" :ori="true" :src="i.head_icon" class="pcb-act-icon" />
+      </button>
       <span>的生日哦~</span>
     </div>
     <div class="pcb-next-title">即将到来：{{ next[0]?.role_birthday }}</div>
     <div v-for="i in next" :key="i.role_id" class="pcb-item">
-      <TMiImg
-        :alt="i.name"
-        :ori="true"
-        :src="i.head_icon"
+      <button
+        :aria-label="`查看 ${i.name} 留影叙佳期`"
         :title="i.name"
-        class="pcb-i-icon"
+        class="pcb-icon-btn pcb-i-btn"
+        type="button"
         @click="toBirth(i)"
-      />
+      >
+        <TMiImg :alt="i.name" :ori="true" :src="i.head_icon" class="pcb-i-icon" />
+      </button>
       <div class="pcb-item-info">
         <span class="pcb-item-title">
           <span>{{ i.name }}</span>
@@ -119,12 +129,32 @@ async function toNews(): Promise<void> {
   aspect-ratio: 1;
 }
 
+.pcb-icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+.pcb-news-btn {
+  border-radius: 4px;
+}
+
 .pcb-news {
   position: relative;
   width: 32px;
   flex-shrink: 0;
   aspect-ratio: 1;
-  cursor: pointer;
 }
 
 .pcb-act-icon {
@@ -133,11 +163,11 @@ async function toNews(): Promise<void> {
   border-radius: 50%;
   aspect-ratio: 1;
   background: var(--box-bg-2);
-  cursor: pointer;
 }
 
 .pcb-next-title {
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .pcb-item {
@@ -160,7 +190,6 @@ async function toNews(): Promise<void> {
   border-radius: 50%;
   aspect-ratio: 1;
   background: var(--box-bg-3);
-  cursor: pointer;
 }
 
 .pcb-item-info {
@@ -179,12 +208,13 @@ async function toNews(): Promise<void> {
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   line-height: 24px;
 }
 
 .pcb-item-desc {
   font-size: 14px;
-  line-height: 14px;
+  line-height: 1.4;
   word-break: break-all;
 }
 </style>

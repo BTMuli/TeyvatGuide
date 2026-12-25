@@ -14,17 +14,21 @@
     <v-progress-circular :indeterminate="true" color="blue" size="small" />
     <span>加载中...</span>
   </div>
-  <VpOverlayImage
-    v-model="showOverlay"
-    v-model:bgColor="bgColor"
-    v-model:link="localUrl"
-    :format="fmt"
-    :image
-    :ori="true"
-  />
+  <Teleport :disabled="!inReply" to="body">
+    <VpOverlayImage
+      v-model="showOverlay"
+      v-model:bgColor="bgColor"
+      v-model:link="localUrl"
+      :format="fmt"
+      :image
+      :ori="true"
+      :style="inReply ? 'z-index: calc(var(--tgi-loading) - 1)' : undefined"
+    />
+  </Teleport>
 </template>
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, ref, useTemplateRef } from "vue";
+import { replyInteractionKey } from "@hooks/useReplyInteraction.js";
+import { computed, inject, nextTick, onMounted, ref, useTemplateRef } from "vue";
 
 import type { TpImage } from "./tp-image.vue";
 import VpOverlayImage from "./vp-overlay-image.vue";
@@ -51,6 +55,7 @@ const props = defineProps<TpEmoticonProps>();
 const imageUrl = useImageObjectUrl();
 const localUrl = imageUrl.url;
 const linkUrl = ref<string>(props.data.insert.custom_emoticon.url);
+const inReply = inject(replyInteractionKey, undefined) !== undefined;
 const showOverlay = ref<boolean>(false);
 const bgColor = ref<string>("transparent");
 const loadErr = ref<boolean>(false);
@@ -139,6 +144,7 @@ function handleEmoticonError(): void {
   cursor: default;
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
   text-shadow: 1px 1px 1px var(--tgc-dark-1);
   white-space: nowrap;
 }

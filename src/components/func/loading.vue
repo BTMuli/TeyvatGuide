@@ -1,193 +1,166 @@
 <!-- Loading 组件 -->
 <template>
-  <transition name="func-loading">
-    <div v-show="showBox || showOuter" ref="LoadingRef" class="loading-overlay">
-      <transition name="func-loading-inner">
-        <div v-show="showInner" class="loading-container">
-          <div class="loading-box">
-            <!-- TODO: 适配长title -->
-            <div class="loading-title">
-              <span>{{ data.title }}</span>
-              <div v-show="!data.empty" class="loading-circle">
-                <div />
-                <div />
-              </div>
-            </div>
-            <div v-show="data.subtitle && data.subtitle !== ''" class="loading-subtitle">
-              {{ data.subtitle }}
-            </div>
-            <div class="loading-img">
-              <img v-if="data.empty" alt="empty" src="/UI/app/empty.webp" />
-              <img v-else :src="iconUrl" :title="iconKey" alt="loading" />
+  <Transition name="func-loading" @before-enter="handleBeforeEnter" @after-leave="handleAfterLeave">
+    <div v-show="showBox" class="loading-overlay" @contextmenu.prevent>
+      <div class="loading-container">
+        <div class="loading-box">
+          <!-- TODO: 适配长title -->
+          <div class="loading-title">
+            <span>{{ data.title }}</span>
+            <div v-show="!data.empty" class="loading-circle">
+              <div />
+              <div />
             </div>
           </div>
+          <div v-show="data.subtitle && data.subtitle !== ''" class="loading-subtitle">
+            {{ data.subtitle }}
+          </div>
+          <div class="loading-img">
+            <img v-if="data.empty" alt="empty" src="/UI/app/empty.webp" />
+            <img v-else :src="iconUrl" :title="iconKey" alt="loading" />
+          </div>
         </div>
-      </transition>
+      </div>
     </div>
-  </transition>
+  </Transition>
 </template>
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
 import { getErrorMessage } from "@utils/network/errorMessage.js";
-import {
-  onMounted,
-  onUnmounted,
-  onWatcherCleanup,
-  ref,
-  shallowRef,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { ref, shallowRef } from "vue";
 
-import { LoadingParams } from "./loading.js";
+import type { LoadingParams } from "./loading.js";
 
 const defaultIcon = "/UI/app/loading.webp";
-
-const props = defineProps<LoadingParams>();
 
 type EmojiItem = Array<string> & { length: 2 };
 
 const showBox = ref<boolean>(false);
-const showOuter = ref<boolean>(false);
-const showInner = ref<boolean>(false);
 
 const iconUrl = ref<string>(defaultIcon);
 const iconKey = ref<string>();
-const data = shallowRef<LoadingParams>(props);
+const data = shallowRef<LoadingParams>({ show: false });
 const localEmojis = shallowRef<Array<EmojiItem>>([]);
-const loadingEl = useTemplateRef<HTMLDivElement>("LoadingRef");
+let closePromise: Promise<void> | undefined;
+let closeResolve: (() => void) | undefined;
+let hasRendered = false;
+let emojiRequestId = 0;
 
-watch(
-  () => showBox.value,
-  async () => {
-    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-    onWatcherCleanup(() => {
-      if (timer !== undefined) clearTimeout(timer);
-    });
-    const delay = (ms: number): Promise<void> =>
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      });
-    if (showBox.value) {
-      showOuter.value = true;
-      await delay(100);
-      showInner.value = true;
-      return;
-    }
-    await delay(100);
-    showInner.value = false;
-    await delay(300);
-    showOuter.value = false;
-  },
-);
-
-onMounted(async () => {
-  await displayBox(props);
-  loadingEl.value?.addEventListener("contextmenu", preventContextMenu);
-});
-onUnmounted(() => loadingEl.value?.removeEventListener("contextmenu", preventContextMenu));
-
-function preventContextMenu(event: MouseEvent): void {
-  event.preventDefault();
+function toEmojiEntries(emojis: Record<string, unknown>): Array<EmojiItem> {
+  return Object.entries(emojis).map(([key, value]) => [`${key}`, `${value}`]);
 }
 
-async function getRandomEmoji(): Promise<void> {
-  if (localEmojis.value.length === 0) {
-    const emojisRead = localStorage.getItem("emojis");
-    if (emojisRead) {
-      let tmpArr: Array<EmojiItem> = [];
-      for (const [k, v] of Object.entries(JSON.parse(emojisRead))) tmpArr.push([`${k}`, `${v}`]);
-      localEmojis.value = tmpArr;
-    } else {
-      let resp: TGApp.BBS.Emoji.Resp | undefined;
-      try {
-        const { default: bbsReq } = await import("@req/bbsReq.js");
-        resp = await bbsReq.emojis();
-        if (resp.retcode !== 0) {
-          console.error(resp);
-          showSnackbar.error("获取表情包失败！");
-          iconUrl.value = defaultIcon;
-          return;
-        }
-      } catch (e) {
-        console.error(e);
-        showSnackbar.error(`获取表情包失败：${getErrorMessage(e)}`);
-        iconUrl.value = defaultIcon;
-        return;
-      }
-      const emojis: Record<string, string> = {};
-      for (const series of resp.data.list) {
-        for (const emoji of series.list) {
-          emojis[emoji.name] = emoji.icon;
-        }
-      }
-      localStorage.setItem("emojis", JSON.stringify(emojis));
-      let tmpArr: Array<EmojiItem> = [];
-      for (const [k, v] of Object.entries(emojis)) {
-        tmpArr.push([k, v]);
-        localEmojis.value = tmpArr;
-      }
-    }
+function flattenEmojiSeries(
+  seriesList: TGApp.BBS.Emoji.Resp["data"]["list"],
+): Record<string, string> {
+  const emojis: Record<string, string> = {};
+  for (const series of seriesList) {
+    for (const emoji of series.list) emojis[emoji.name] = emoji.icon;
   }
-  [iconKey.value, iconUrl.value] =
-    localEmojis.value[Math.floor(Math.random() * localEmojis.value.length)];
+  return emojis;
 }
 
-async function displayBox(params: LoadingParams): Promise<void> {
-  if (!params.show) {
-    showBox.value = false;
-    await new Promise<void>((resolve) => setTimeout(resolve, 500));
-    data.value = { show: false, title: undefined, subtitle: undefined, empty: undefined };
-    await getRandomEmoji();
-    return;
+function handleEmojiLoadFailure(requestId: number, message: string): void {
+  if (showBox.value || requestId !== emojiRequestId) return;
+  showSnackbar.error(message);
+  iconUrl.value = defaultIcon;
+}
+
+async function fetchRemoteEmojis(requestId: number): Promise<Array<EmojiItem> | undefined> {
+  try {
+    const { default: bbsReq } = await import("@req/bbsReq.js");
+    const resp = await bbsReq.emojis();
+    if (resp.retcode !== 0) {
+      console.error(resp);
+      handleEmojiLoadFailure(requestId, "获取表情包失败！");
+      return undefined;
+    }
+    const emojis = flattenEmojiSeries(resp.data.list);
+    localStorage.setItem("emojis", JSON.stringify(emojis));
+    return toEmojiEntries(emojis);
+  } catch (e) {
+    console.error(e);
+    handleEmojiLoadFailure(requestId, `获取表情包失败：${getErrorMessage(e)}`);
+    return undefined;
   }
+}
+
+async function ensureLocalEmojis(requestId: number): Promise<boolean> {
+  if (localEmojis.value.length > 0) return true;
+  const emojisRead = localStorage.getItem("emojis");
+  if (emojisRead) {
+    localEmojis.value = toEmojiEntries(JSON.parse(emojisRead));
+    return localEmojis.value.length > 0;
+  }
+  const fetched = await fetchRemoteEmojis(requestId);
+  if (fetched === undefined) return false;
+  localEmojis.value = fetched;
+  return fetched.length > 0;
+}
+
+async function getRandomEmoji(requestId: number): Promise<void> {
+  if (!(await ensureLocalEmojis(requestId))) return;
+  const emoji = localEmojis.value[Math.floor(Math.random() * localEmojis.value.length)];
+  if (showBox.value || requestId !== emojiRequestId || emoji === undefined) return;
+  [iconKey.value, iconUrl.value] = emoji;
+}
+
+function openLoading(params: LoadingParams): void {
+  if (!showBox.value) emojiRequestId++;
+  finishClose();
+  const current = showBox.value ? data.value : { show: false };
   data.value = {
-    title: params.title || data.value.title,
-    subtitle: params.subtitle || data.value.subtitle,
-    empty: params.empty || data.value.empty,
+    title: params.title ?? current.title,
+    subtitle: params.subtitle ?? current.subtitle,
+    empty: params.empty ?? current.empty,
     show: true,
   };
   showBox.value = true;
 }
 
+async function closeLoading(): Promise<void> {
+  if (closePromise !== undefined) return await closePromise;
+  if (!showBox.value) return;
+  showBox.value = false;
+  // 同一轮更新中打开又关闭时，Vue 不会触发退场钩子。
+  if (!hasRendered) return;
+  closePromise = new Promise<void>((resolve) => {
+    closeResolve = resolve;
+  });
+  return closePromise;
+}
+
+async function displayBox(params: LoadingParams): Promise<void> {
+  if (params.show) {
+    openLoading(params);
+    return;
+  }
+  await closeLoading();
+}
+
+function finishClose(): void {
+  closeResolve?.();
+  closeResolve = undefined;
+  closePromise = undefined;
+}
+
+function handleBeforeEnter(): void {
+  hasRendered = true;
+}
+
+function handleAfterLeave(): void {
+  if (showBox.value) return;
+  hasRendered = false;
+  data.value = { show: false };
+  finishClose();
+  // 切换下次显示的表情不阻塞关闭，缓存异常也不能影响后续加载。
+  void getRandomEmoji(emojiRequestId).catch((error) => console.error(error));
+}
+
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-loading-outer-enter-active,
-.func-loading-outer-leave-active,
-.func-loading-inner-enter-active {
-  transition: all 0.3s;
-}
-
-.func-loading-inner-leave-active {
-  transition: all 0.5s ease-in-out;
-}
-
-.func-loading-inner-enter-from {
-  opacity: 0;
-  transform: scale(1.5);
-}
-
-.func-loading-inner-enter-to,
-.func-loading-inner-leave-from {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.func-loading-outer-enter-to,
-.func-loading-outer-leave-from {
-  opacity: 1;
-}
-
-.func-loading-outer-enter-from,
-.func-loading-outer-leave-to {
-  opacity: 0;
-}
-
-.func-loading-inner-leave-to {
-  opacity: 0;
-  transform: scale(0);
-}
+@use "./overlay-motion.scss" as motion;
 
 .loading-overlay {
   position: fixed;
@@ -205,13 +178,13 @@ defineExpose({ displayBox });
 
 .loading-container {
   display: flex;
-  width: 800px;
+  width: min(800px, calc(100vw - 32px));
   min-height: 300px;
   box-sizing: border-box;
-  padding: 15px;
-  border-radius: 15px;
+  padding: 16px;
+  border-radius: 12px;
   background: #ffffff0d;
-  box-shadow: 0 0 10px #00000080;
+  box-shadow: 0 8px 24px #00000080;
 }
 
 .loading-box {
@@ -221,9 +194,9 @@ defineExpose({ displayBox });
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 10px;
+  padding: 12px;
   border: var(--tgc-yellow-3) 1px solid;
-  border-radius: 5px;
+  border-radius: 8px;
   color: var(--tgc-yellow-2);
 }
 
@@ -232,9 +205,10 @@ defineExpose({ displayBox });
   width: 100%;
   align-items: center;
   justify-content: center;
-  column-gap: 5px;
+  column-gap: 8px;
   font-family: var(--font-title);
   font-size: 1.75rem;
+  font-weight: normal;
   word-break: break-all;
 }
 
@@ -334,6 +308,16 @@ defineExpose({ displayBox });
   30% {
     opacity: 0.3;
     transform: translate(-50%, -50%) scale(0.15);
+  }
+}
+
+@include motion.overlay("func-loading", ".loading-container");
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-circle > div:first-child,
+  .loading-circle > div:last-child {
+    animation: none;
+    transform: translate(-50%, -50%);
   }
 }
 </style>

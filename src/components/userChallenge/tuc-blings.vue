@@ -40,6 +40,7 @@ const plusLen = computed<number>(() => props.data.filter((i) => i.is_plus).lengt
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
   white-space: nowrap;
 }
 

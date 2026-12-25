@@ -19,7 +19,15 @@
             <span>{{ maskUidTail(item) }}</span>
           </template>
         </v-select>
-        <img alt="gacha" src="/UI/nav/userGacha.webp" title="祈愿" @click="toGacha()" />
+        <button
+          aria-label="前往祈愿记录"
+          class="gb-top-gacha"
+          title="祈愿"
+          type="button"
+          @click="toGacha()"
+        >
+          <img alt="gacha" src="/UI/nav/userGacha.webp" />
+        </button>
       </div>
     </template>
     <template #extension>
@@ -520,6 +528,23 @@ async function checkData(): Promise<void> {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
+  }
+}
+
+.gb-top-gacha {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -558,6 +583,7 @@ async function checkData(): Promise<void> {
   height: 40px;
   color: var(--box-text-4);
   font-family: var(--font-title);
+  font-weight: normal;
 
   img {
     width: 16px;

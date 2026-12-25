@@ -1,16 +1,34 @@
 <template>
-  <TOverlay v-model="visible" blur-val="5px">
-    <div class="tpoc-box">
+  <TOverlay v-model="visible" blurVal="8px" motion="fluent">
+    <div :aria-labelledby="titleId" class="tpoc-box" role="dialog">
       <div class="tpoc-top">
-        <button class="tg-text-button" type="button" @click="toCollection">
-          {{ props.collection.collection_title }}
-        </button>
-        <span>合集ID：{{ props.collection.collection_id }}</span>
+        <div class="tpoc-icon">
+          <TMiImg
+            v-if="collectionCover"
+            :ori="true"
+            :src="collectionCover"
+            alt="cover"
+            class="tpoc-cover"
+          />
+          <v-icon v-else size="20">mdi-folder-multiple-outline</v-icon>
+        </div>
+        <div class="tpoc-heading">
+          <h2 :id="titleId" class="tpoc-title">
+            <button class="tpoc-title-btn" title="打开合集主页" type="button" @click="toCollection">
+              {{ props.collection.collection_title }}
+            </button>
+          </h2>
+          <span :title="collectionDesc || undefined" class="tpoc-sub">
+            ID {{ props.collection.collection_id }}
+            <template v-if="postList.length > 0">· 共 {{ postList.length }} 篇</template>
+            <template v-if="collectionDesc">· {{ collectionDesc }}</template>
+          </span>
+        </div>
       </div>
       <div ref="postListRef" class="tpoc-list">
         <div v-if="postList.length === 0" class="tpoc-load">
-          <v-progress-circular color="blue" indeterminate size="24" />
-          <span>加载中...</span>
+          <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
+          <span>正在加载合集帖子…</span>
         </div>
         <TPostcard
           v-for="(post, index) in postList"
@@ -25,6 +43,7 @@
   </TOverlay>
 </template>
 <script lang="ts" setup>
+import TMiImg from "@comp/app/t-mi-img.vue";
 import TOverlay from "@comp/app/t-overlay.vue";
 import TPostcard from "@comp/app/t-postcard.vue";
 import showSnackbar from "@comp/func/snackbar.js";
@@ -33,15 +52,18 @@ import postReq from "@req/postReq.js";
 import { openCommunityCollection, openCommunityProfile } from "@utils/community/profile.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
-import { nextTick, onMounted, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 type TpoCollectionProps = { collection: TGApp.BBS.Post.Collection; gid: number };
 
 const props = defineProps<TpoCollectionProps>();
 const visible = defineModel<boolean>();
+const titleId = useId();
 const info = shallowRef<TGApp.BBS.Collection.InfoRes>();
 const postList = shallowRef<Array<TGApp.BBS.Post.FullData>>([]);
 const postListEl = useTemplateRef<HTMLDivElement>("postListRef");
+const collectionCover = computed<string>(() => info.value?.collection_info.cover?.trim() ?? "");
+const collectionDesc = computed<string>(() => info.value?.collection_info.desc?.trim() ?? "");
 
 watch(
   () => [visible.value, postList.value],
@@ -49,9 +71,14 @@ watch(
     if (visible.value && postList.value.length > 0) {
       await nextTick();
       if (postListEl.value === null) return;
-      const selectedEl = document.querySelector<HTMLDivElement>(".tpoc-item.selected");
+      const selectedEl = postListEl.value.querySelector<HTMLDivElement>(".tpoc-item.selected");
       if (selectedEl === null) return;
-      postListEl.value.scrollTo({ top: selectedEl.offsetTop, behavior: "smooth" });
+      postListEl.value.scrollTo({
+        top: selectedEl.offsetTop,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
     }
   },
 );
@@ -63,7 +90,6 @@ async function refreshInfo(): Promise<void> {
   try {
     infoResp = await bbsReq.collection(props.collection.collection_id, props.gid);
     if (infoResp.retcode !== 0) {
-      // showSnackbar.warn(`[合集信息][${infoResp.retcode}] ${infoResp.message}`);
       await TGLogger.Warn(
         `[vp-overlay-collection] 获取合集信息失败：[${infoResp.retcode}] ${infoResp.message}`,
       );
@@ -76,7 +102,6 @@ async function refreshInfo(): Promise<void> {
     return;
   }
   info.value = infoResp.data;
-  console.log(info.value);
 }
 
 async function refreshPosts(): Promise<void> {
@@ -124,57 +149,127 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
 </script>
 <style lang="scss" scoped>
 .tpoc-box {
-  padding: 10px;
-  border-radius: 5px;
+  display: flex;
+  width: 680px;
+  height: 540px;
+  box-sizing: border-box;
+  flex-direction: column;
+  padding: 8px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 12px;
   background-color: var(--box-bg-1);
+  box-shadow: 0 8px 24px var(--common-shadow-t-4);
+  row-gap: 8px;
 }
 
 .tpoc-top {
-  position: relative;
   display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--common-shadow-1);
+  gap: 8px;
+}
+
+.tpoc-icon {
+  display: flex;
+  overflow: hidden;
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 4px;
+  background: var(--box-bg-2);
+  color: var(--box-text-4);
+}
+
+.tpoc-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tpoc-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
-  border-bottom: 1px solid var(--common-shadow-2);
-  margin-bottom: 10px;
+  gap: 2px;
+}
 
-  :first-child {
-    color: var(--common-text-title);
-    cursor: pointer;
-    font-family: var(--font-title);
-    font-size: 20px;
+.tpoc-title {
+  margin: 0;
+  line-height: 20px;
+}
+
+.tpoc-title-btn {
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--common-text-title);
+  cursor: pointer;
+  font-family: var(--font-title);
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 20px;
+  text-align: left;
+
+  &:hover {
+    text-decoration: underline;
   }
 
-  :last-child {
-    font-size: 14px;
-    opacity: 0.8;
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
   }
+}
+
+.tpoc-sub {
+  overflow: hidden;
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tpoc-list {
   position: relative;
   display: flex;
-  width: 400px;
-  max-height: 400px;
+  width: 100%;
+  min-height: 0;
   box-sizing: border-box;
-  flex-direction: column;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  padding-right: 2px;
+  gap: 8px;
   overflow-y: auto;
-  row-gap: 12px;
 }
 
 .tpoc-load {
-  position: relative;
   display: flex;
   width: 100%;
-  height: 100px;
+  min-height: 140px;
   align-items: center;
   justify-content: center;
-  column-gap: 5px;
+  color: var(--box-text-4);
+  column-gap: 8px;
+  font-size: 13px;
 }
 
 .tpoc-item {
-  height: fit-content;
+  width: calc(50% - 4px);
+  height: auto;
+  box-sizing: border-box;
   flex-shrink: 0;
 
   &.selected {
+    border-color: var(--tgc-od-orange);
     background-color: var(--box-bg-2);
     color: var(--box-text-2);
     cursor: default;

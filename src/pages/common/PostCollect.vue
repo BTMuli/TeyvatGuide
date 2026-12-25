@@ -15,7 +15,7 @@
         label="合集"
         variant="outlined"
       >
-        <template v-slot:item="{ props, item }">
+        <template #item="{ props, item }">
           <v-list-item :subtitle="item.desc" :title="item.title" v-bind="props" />
         </template>
       </v-select>
@@ -201,8 +201,7 @@ async function load(): Promise<void> {
   collections.value = await TSUserCollection.getCollectList();
   await showLoading.update("获取未分类帖子");
   const postUnCollect = await TSUserCollection.getUnCollectPostList();
-  if (curSelect.value === "未分类" || collections.value.length === 0)
-    selected.value = postUnCollect;
+  if (curSelect.value === "未分类") selected.value = postUnCollect;
   else if (collections.value.find((c) => c.title === curSelect.value)) {
     selected.value = await TSUserCollection.getCollectPostList(curSelect.value);
   } else {
@@ -482,6 +481,7 @@ function handleUserClick(user: TGApp.BBS.Post.User, gid: number): void {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 
@@ -512,6 +512,7 @@ function handleUserClick(user: TGApp.BBS.Post.User, gid: number): void {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .pc-posts {

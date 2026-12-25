@@ -1,9 +1,9 @@
 <template>
-  <div class="share-box" title="分享">
-    <div class="share-btn" @click="shareContent()">
-      <v-icon size="20">mdi-share-variant</v-icon>
-    </div>
-  </div>
+  <button aria-label="分享" class="share-box" title="分享" type="button" @click="shareContent()">
+    <span class="share-btn">
+      <v-icon aria-hidden="true" size="20">mdi-share-variant</v-icon>
+    </span>
+  </button>
 </template>
 <script lang="ts" setup>
 import showLoading from "@comp/func/loading.js";
@@ -50,17 +50,25 @@ async function shareContent(): Promise<void> {
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
+  border: 0;
   border-radius: 50%;
   background: var(--tgc-btn-1);
   box-shadow: 1px 3px 6px var(--common-shadow-2);
   color: var(--btn-text);
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .share-box:hover {
   box-shadow: 2px 4px 12px var(--common-shadow-4);
-  transform: scale(1.15);
+  transform: scale(1.1);
 }
 
 .share-box:active {
@@ -80,5 +88,11 @@ async function shareContent(): Promise<void> {
   height: 20px;
   align-items: center;
   justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share-box {
+    transition: none;
+  }
 }
 </style>

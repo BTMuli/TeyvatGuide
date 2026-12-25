@@ -1,17 +1,31 @@
 <template>
-  <TOverlay v-model="visible">
+  <TOverlay v-model="visible" motion="fluent">
     <div class="vp-of-box">
       <div class="vo-of-top">
         <div class="vo-oft-left">
           <img alt="icon" src="/platforms/mhy/mys.webp" />
-          <span>关注动态</span>
+          <div class="vo-oft-info">
+            <span class="vo-oft-title">关注动态</span>
+            <span class="vo-oft-sub">
+              <span>已加载</span>
+              <span class="vo-oft-hint">{{ posts.length }}</span>
+              <span>条</span>
+            </span>
+          </div>
         </div>
-        <div class="vo-oft-right">已加载：{{ posts.length }}条</div>
-      </div>
-      <div class="vo-of-actions">
-        <v-btn :loading class="vo-of-btn" @click="loadMore(true)">刷新</v-btn>
+        <div class="vo-oft-right">
+          <span class="vp-of-sub">{{ fmtUtil.dateTime(Date.now()) }}</span>
+          <v-btn :icon="true" :loading class="vo-of-btn" size="24" @click="loadMore(true)">
+            <v-icon size="16">mdi-refresh</v-icon>
+          </v-btn>
+        </div>
       </div>
       <div ref="listRef" class="vp-of-list">
+        <div v-if="loading && posts.length === 0" class="vp-of-state">
+          <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
+          <span>正在加载关注动态…</span>
+        </div>
+        <div v-else-if="posts.length === 0" class="vp-of-state">暂无关注动态</div>
         <TPostcard
           v-for="post in posts"
           :key="post.post.post_id"
@@ -31,6 +45,7 @@ import { useBoxReachBottom } from "@hooks/reachBottom.js";
 import painterReq from "@req/painterReq.js";
 import useUserStore from "@store/user.js";
 import { openCommunityProfile } from "@utils/community/profile.js";
+import fmtUtil from "@utils/display/fmtUtil.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
@@ -78,7 +93,6 @@ async function loadMore(refresh: boolean = false): Promise<void> {
     return;
   }
   loading.value = true;
-  // 获取关注帖子列表
   let resp: TGApp.BBS.Post.FollowPostResp | undefined;
   try {
     resp = await painterReq.follow(cookie.value, offset.value);
@@ -90,7 +104,7 @@ async function loadMore(refresh: boolean = false): Promise<void> {
     }
   } catch (e) {
     const errMsg = TGHttps.getErrMsg(e);
-    showSnackbar.error(`获取关注帖子失败，${errMsg}`);
+    showSnackbar.error(`获取关注帖子失败：${errMsg}`);
     await TGLogger.Error(`[VpOverlayFollow][loadMore] 获取关注帖子失败`);
     await TGLogger.Error(`[VpOverlayFollow][loadMore] ${e}`);
     loading.value = false;
@@ -105,9 +119,14 @@ async function loadMore(refresh: boolean = false): Promise<void> {
   if (refresh) posts.value = resp.data.list;
   else posts.value = posts.value.concat(resp.data.list);
   loading.value = false;
-  showSnackbar.success(`成功加载${resp.data.list.length}条数据`);
+  showSnackbar.success(`成功加载 ${resp.data.list.length} 条数据`);
   if (refresh && listEl.value) {
-    listEl.value.scrollTo({ top: 0, behavior: "smooth" });
+    listEl.value.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
   }
 }
 
@@ -130,9 +149,7 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
   border: 1px solid var(--common-shadow-1);
   border-radius: 12px;
   background-color: var(--box-bg-1);
-  box-shadow:
-    0 8px 24px #0000003d,
-    0 2px 8px #00000024;
+  box-shadow: 0 8px 24px var(--common-shadow-t-4);
   row-gap: 8px;
 }
 
@@ -140,43 +157,80 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
   position: relative;
   display: flex;
   width: 100%;
-  align-items: flex-end;
+  flex-shrink: 0;
+  align-items: center;
   justify-content: space-between;
-  font-size: 20px;
+  gap: 8px;
 }
 
 .vo-oft-left {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  color: var(--common-text-title);
-  font-family: var(--font-title);
-  font-size: 20px;
+  font-weight: normal;
   gap: 4px;
 
   img {
     width: 32px;
     height: 32px;
     border-radius: 4px;
+    object-fit: cover;
+  }
+}
+
+.vo-oft-info {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  place-content: flex-start center;
+}
+
+.vo-oft-title {
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 18px;
+  line-height: 20px;
+}
+
+.vo-oft-sub {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  column-gap: 4px;
+  font-size: 12px;
+  line-height: 12px;
+
+  .vo-oft-hint {
+    color: var(--tgc-od-blue);
   }
 }
 
 .vo-oft-right {
-  font-size: 12px;
-}
-
-.vo-of-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  column-gap: 8px;
+  gap: 8px;
+}
+
+.vp-of-sub {
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .vo-of-btn {
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
+
+  /* 处理 loading circle size */
+
+  :deep(.v-progress-circular) {
+    margin: 4px;
+  }
 }
 
 .dark .vo-of-btn {
@@ -187,12 +241,23 @@ async function toUserProfile(user: TGApp.BBS.Post.User, gid: number): Promise<vo
   position: relative;
   display: flex;
   width: 100%;
-  height: 100%;
+  min-height: 0;
   box-sizing: border-box;
+  flex: 1;
   flex-direction: column;
-  padding-bottom: 8px;
+  padding-right: 2px;
   overflow-y: auto;
-  row-gap: 10px;
+  row-gap: 8px;
+}
+
+.vp-of-state {
+  display: flex;
+  min-height: 140px;
+  align-items: center;
+  justify-content: center;
+  color: var(--box-text-4);
+  font-size: 13px;
+  gap: 8px;
 }
 
 .vp-of-list-item {

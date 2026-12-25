@@ -3,9 +3,14 @@
   <div class="ph-po-card">
     <div class="ph-po-top">
       <div class="ph-po-main">
-        <div class="ph-po-left" @click="openPosition()">
+        <button
+          :aria-label="`查看 ${props.pos.title}`"
+          class="ph-po-left"
+          type="button"
+          @click="openPosition()"
+        >
           <TMiImg :ori="true" :src="props.pos.icon" alt="icon" />
-        </div>
+        </button>
         <div class="ph-po-right">
           <div :title="props.pos.title" class="ph-po-title">{{ props.pos.title }}</div>
           <div class="ph-po-sub">{{ props.pos.abstract }}</div>
@@ -94,6 +99,17 @@ onUnmounted(() => {
 });
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .ph-po-left img {
+    transition: none;
+  }
+
+  .ph-po-left:hover img,
+  .ph-po-left:focus-visible img {
+    transform: none;
+  }
+}
+
 .ph-po-card {
   position: relative;
   display: flex;
@@ -133,20 +149,27 @@ onUnmounted(() => {
   width: 40px;
   height: 40px;
   flex-shrink: 0;
-  border-radius: 3px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
   background: var(--box-bg-2);
-  object-fit: contain;
+  cursor: pointer;
 
   img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: all 0.5s;
+    transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
   }
 
-  &:hover img {
-    cursor: pointer;
-    scale: 1.2;
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+
+  &:hover img,
+  &:focus-visible img {
+    transform: scale(1.06);
   }
 }
 
@@ -165,6 +188,7 @@ onUnmounted(() => {
   max-width: 100%;
   font-family: var(--font-title);
   font-size: 16px;
+  font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -178,6 +202,7 @@ onUnmounted(() => {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .ph-po-bottom {

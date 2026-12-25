@@ -140,6 +140,10 @@ async function openMaterial(materialId: number): Promise<void> {
 }
 
 .phct-target {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   min-width: 0;
   flex-direction: row;
   align-items: center;
@@ -150,9 +154,9 @@ async function openMaterial(materialId: number): Promise<void> {
   cursor: pointer;
   gap: 10px;
   transition:
-    border-color 160ms ease,
-    background 160ms ease,
-    box-shadow 160ms ease;
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.today {
     border-color: var(--tgc-od-orange);
@@ -171,7 +175,7 @@ async function openMaterial(materialId: number): Promise<void> {
   small {
     display: flex;
     align-items: center;
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     gap: 3px;
   }
 }

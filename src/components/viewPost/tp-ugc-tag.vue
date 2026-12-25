@@ -41,12 +41,13 @@ function tag2Color(str: string, isDarkMode: boolean = false): string {
   align-items: center;
   justify-content: center;
   padding: 0 6px;
-  border-radius: 12px;
+  border-radius: 4px;
   margin-right: 4px;
   background: v-bind(bgColor); /* stylelint-disable-line value-keyword-case */
   color: v-bind(tagColor); /* stylelint-disable-line value-keyword-case */
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
   gap: 2px;
 }
 </style>

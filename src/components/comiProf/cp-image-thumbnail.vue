@@ -44,6 +44,7 @@
         :image="previewImage.data"
         :link="previewImage.url"
         :ori="true"
+        :thumbnail="previewImage.thumbnail"
         style="z-index: calc(var(--tgi-loading) - 1)"
         @after-leave="clearPreview"
       />
@@ -75,7 +76,12 @@ const thumbnailMinWidth = 120;
 const showImage = ref<boolean>(false);
 const narrowSource = ref<string>();
 const openedSource = ref<string>();
-const previewImage = shallowRef<{ url: string; format: string; data: TpImage }>();
+const previewImage = shallowRef<{
+  url: string;
+  thumbnail: string;
+  format: string;
+  data: TpImage;
+}>();
 const originalUrl = computed<URL | undefined>(() => getPostImageDisplayUrl(source));
 const scaledWidth = computed<number>(() =>
   attributes && attributes.width > 0 && attributes.height > 0
@@ -118,12 +124,13 @@ function handleImageClick(event: MouseEvent): void {
 function openPreview(): void {
   const url = originalUrl.value;
   if (!url) return;
-  openedSource.value = source;
   previewImage.value = {
     url: url.href,
+    thumbnail: imageUrl.value,
     format: getPostImageDisplayFormat(url.href),
     data: { insert: { image: url.href }, attributes },
   };
+  openedSource.value = source;
   showImage.value = true;
 }
 

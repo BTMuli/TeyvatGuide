@@ -28,13 +28,16 @@
 </template>
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
+import useAppStore from "@store/app.js";
 import useBBSStore from "@store/bbs.js";
 import { storeToRefs } from "pinia";
 import { computed, ref, shallowRef, watch } from "vue";
 
 type TpUidProps = { data: TGApp.BBS.GameUid.Node; copyable?: boolean };
+type TpUidColors = Record<"background" | "uid" | "roleInfo" | "gameTag" | "gameTagStroke", string>;
 
 const { gameUidCards, gameList } = storeToRefs(useBBSStore());
+const { theme } = storeToRefs(useAppStore());
 
 const defaultCard: TGApp.BBS.AppConfig.GameUidCardConf = {
   main_text_color: "#a17a58ff",
@@ -49,6 +52,16 @@ const gameInfo = shallowRef<TGApp.BBS.Game.Item>();
 const cardInfo = shallowRef<TGApp.BBS.AppConfig.GameUidCardConf>(defaultCard);
 
 const bgImage = computed<string>(() => `url('${cardInfo.value.image_url}')`);
+const cardColors = computed<TpUidColors>(() => {
+  const config = cardInfo.value.theme_v2?.[theme.value === "dark" ? "dark" : "light"];
+  return {
+    background: toCssColor(config?.card_background_color, "var(--common-shadow-1)"),
+    uid: toCssColor(config?.uid_number_color, "var(--common-text-title)"),
+    roleInfo: toCssColor(config?.role_info_text_color, "var(--box-text-2)"),
+    gameTag: toCssColor(config?.game_tag_text_color, "var(--box-text-2)"),
+    gameTagStroke: toCssColor(config?.game_tag_stroke_color, "var(--common-shadow-2)"),
+  };
+});
 
 watch(
   [() => props.data.insert.game_user_info, gameList, gameUidCards],
@@ -65,6 +78,17 @@ watch(
   },
   { immediate: true, deep: true },
 );
+
+/**
+ * 将 APK 的 RGB/ARGB 颜色转换为 CSS RGBA，缺失或无效时使用主题语义色。
+ * @since Beta v0.14.4
+ */
+function toCssColor(value: string | null | undefined, fallback: string): string {
+  const hex = value?.trim().replace(/^#/, "");
+  if (!hex || !/^(?:[\da-f]{6}|[\da-f]{8})$/i.test(hex)) return fallback;
+  if (hex.length === 6) return `#${hex}ff`;
+  return `#${hex.slice(2)}${hex.slice(0, 2)}`;
+}
 
 async function copyUid(): Promise<void> {
   await navigator.clipboard.writeText(props.data.insert.game_user_info.game_uid);
@@ -88,12 +112,12 @@ function getGameInfo(info: TGApp.BBS.GameUid.Info): TGApp.BBS.Game.Item | undefi
   justify-content: center;
   padding: 4px 4px 8px;
   border-radius: 2px;
-  background-color: v-bind("cardInfo.background_color");
+  background-color: v-bind("cardColors.background");
   background-image: v-bind(bgImage); /* stylelint-disable-line value-keyword-case */
   background-position: right bottom;
   background-repeat: no-repeat;
   background-size: contain;
-  color: v-bind("cardInfo.main_text_color");
+  color: v-bind("cardColors.uid");
 }
 
 .tpu-top {
@@ -124,6 +148,7 @@ function getGameInfo(info: TGApp.BBS.GameUid.Info): TGApp.BBS.Game.Item | undefi
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
+  color: v-bind("cardColors.roleInfo");
   column-gap: 2px;
   font-size: 12px;
 }
@@ -133,9 +158,9 @@ function getGameInfo(info: TGApp.BBS.GameUid.Info): TGApp.BBS.Game.Item | undefi
   align-items: center;
   justify-content: center;
   padding: 0 2px;
-  border: 1px solid v-bind("cardInfo.main_text_color");
+  border: 1px solid v-bind("cardColors.gameTagStroke");
   border-radius: 2px;
+  color: v-bind("cardColors.gameTag");
   font-size: 10px;
-  opacity: 0.75;
 }
 </style>

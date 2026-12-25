@@ -3,9 +3,15 @@
   <div ref="poolRef" class="ph-pool-user-card">
     <div class="ph-pool-header">
       <div class="ph-pool-title">
-        <div class="ph-pool-type" title="查看卡池详情" @click="openPoolOverlay()">
+        <button
+          aria-label="查看卡池详情"
+          class="ph-pool-type"
+          title="查看卡池详情"
+          type="button"
+          @click="openPoolOverlay()"
+        >
           {{ props.pool.pool_name }}
-        </div>
+        </button>
         <button
           aria-label="分享卡池"
           class="ph-pool-share tg-icon-button"
@@ -65,7 +71,7 @@
   />
 </template>
 <script lang="ts" setup>
-import TItemBox, { TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { TItemBoxData } from "@comp/app/t-item-box.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import gameEnum from "@enum/game.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
@@ -342,23 +348,46 @@ function getBox(
 }
 
 .ph-pool-type {
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 14px;
+  font-weight: normal;
   white-space: nowrap;
 
   &:hover {
     color: var(--tgc-yellow-2);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .ph-pool-share {
+  display: inline-flex;
   flex-shrink: 0;
-  color: var(--tgc-od-white);
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--box-text-4);
   cursor: pointer;
 
   &:hover {
     color: var(--tgc-yellow-2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
   }
 }
 

@@ -1,68 +1,45 @@
 <!-- HyperLink Overlay -->
 <template>
-  <transition name="func-hyperlink">
-    <div v-show="show || showOuter" class="hyperlink-overlay" @click.self.prevent="handleOuter">
-      <transition name="func-hyperlink-inner">
-        <div v-show="showInner" ref="hyperlinkRef" class="hyperlink-box">
-          <div class="hyperlink-title" @click="shareHyperLink()">{{ data.name }}</div>
-          <div class="hyperlink-desc">
-            <span v-html="parseHtmlText(data.desc)" />
-          </div>
-          <div class="hyperlink-id">{{ data.id }}</div>
+  <Transition name="func-hyperlink">
+    <div v-show="show" class="hyperlink-overlay" @click.self.prevent="handleOuter">
+      <div ref="hyperlinkRef" class="hyperlink-box">
+        <button
+          class="hyperlink-title"
+          title="点击保存分享图"
+          type="button"
+          @click="shareHyperLink()"
+        >
+          {{ data.name }}
+        </button>
+        <div class="hyperlink-desc">
+          <span v-html="parseHtmlText(data.desc)" />
         </div>
-      </transition>
+        <div class="hyperlink-id">{{ data.id }}</div>
+      </div>
     </div>
-  </transition>
+  </Transition>
 </template>
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
 import { parseHtmlText } from "@utils/common/toolFunc.js";
 import TGShare from "@utils/share/TGShare.js";
-import { onMounted, onWatcherCleanup, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { ref, shallowRef, useTemplateRef } from "vue";
 
 import type { HyperLinkParams } from "./hyperlink.js";
 
 const show = ref<boolean>(false);
-const showOuter = ref<boolean>(false);
-const showInner = ref<boolean>(false);
 
-const props = defineProps<HyperLinkParams>();
-const data = shallowRef<HyperLinkParams>(props);
+const data = shallowRef<HyperLinkParams>({ id: "", name: "", desc: "" });
 const hyperLinkEl = useTemplateRef<HTMLDivElement>("hyperlinkRef");
-
-watch(
-  () => show.value,
-  async () => {
-    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-    onWatcherCleanup(() => {
-      if (timer !== undefined) clearTimeout(timer);
-    });
-    const delay = (ms: number): Promise<void> =>
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      });
-    if (show.value) {
-      showOuter.value = true;
-      await delay(100);
-      showInner.value = true;
-      return;
-    }
-    await delay(100);
-    showInner.value = false;
-    await delay(300);
-    showOuter.value = false;
-  },
-);
-
-onMounted(async () => await displayBox(props));
 
 function handleOuter(): void {
   show.value = false;
 }
 
-async function displayBox(params: HyperLinkParams): Promise<void> {
+function displayBox(params: HyperLinkParams): Promise<void> {
   data.value = params;
   show.value = true;
+  return Promise.resolve();
 }
 
 async function shareHyperLink(): Promise<void> {
@@ -70,48 +47,22 @@ async function shareHyperLink(): Promise<void> {
     showSnackbar.warn("未捕获到 HyperLinkBox");
     return;
   }
-  const fileName = `Hyperlink_${props.id}_${props.name}`;
-  await TGShare.modern(fileName, hyperLinkEl.value, 2.5);
+  const fileName = `Hyperlink_${data.value.id}_${data.value.name}`;
+  await TGShare.modern(fileName, hyperLinkEl.value, 2.5, false, {
+    onCloneNode(cloned) {
+      if (!(cloned instanceof HTMLElement)) return;
+      const title = cloned.querySelector<HTMLElement>(".hyperlink-title");
+      if (!title) return;
+      title.style.textDecoration = "none";
+      title.style.outline = "none";
+    },
+  });
 }
 
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-hyperlink-outer-enter-active,
-.func-hyperlink-outer-leave-active,
-.func-hyperlink-inner-enter-active {
-  transition: all 0.3s;
-}
-
-.func-hyperlink-inner-leave-active {
-  transition: all 0.5s ease-in-out;
-}
-
-.func-hyperlink-inner-enter-from {
-  opacity: 0;
-  transform: scale(1.5);
-}
-
-.func-hyperlink-inner-enter-to,
-.func-hyperlink-inner-leave-from {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.func-hyperlink-outer-enter-to,
-.func-hyperlink-outer-leave-from {
-  opacity: 1;
-}
-
-.func-hyperlink-outer-enter-from,
-.func-hyperlink-outer-leave-to {
-  opacity: 0;
-}
-
-.func-hyperlink-inner-leave-to {
-  opacity: 0;
-  transform: scale(0);
-}
+@use "./overlay-motion.scss" as motion;
 
 .hyperlink-overlay {
   position: fixed;
@@ -130,16 +81,16 @@ defineExpose({ displayBox });
 .hyperlink-box {
   position: relative;
   display: flex;
-  width: 520px;
+  width: min(520px, calc(100vw - 32px));
   max-height: 800px;
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding: 10px 10px 16px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 8px;
+  padding: 12px 16px 20px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 12px;
   background: var(--app-page-bg);
-  box-shadow: 0 0 10px var(--common-shadow-t-1);
+  box-shadow: 0 8px 24px var(--common-shadow-t-2);
   color: var(--app-page-content);
   row-gap: 8px;
 }
@@ -148,12 +99,27 @@ defineExpose({ displayBox });
   position: relative;
   overflow: hidden;
   max-width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--common-text-title);
   cursor: pointer;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .hyperlink-desc {
@@ -175,4 +141,6 @@ defineExpose({ displayBox });
   font-size: 12px;
   white-space: nowrap;
 }
+
+@include motion.overlay("func-hyperlink", ".hyperlink-box");
 </style>

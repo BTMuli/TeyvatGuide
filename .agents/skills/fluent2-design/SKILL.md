@@ -5,84 +5,132 @@ description: Apply the Fluent 2 UI/UX design language to TeyvatGuide's Vue/Vueti
 
 # Fluent 2 设计规范
 
-以 Microsoft Fluent 2 为视觉语言基础，应用于 TeyvatGuide 的 Vue + Vuetify + SCSS 界面。保持仓库
-现有的原神身份（Genshin 主题色、字体），在结构、层级、交互状态与排版节奏上对齐 Fluent 2。
+将 Microsoft Fluent 2 的结构层级、交互状态与排版节奏应用于 TeyvatGuide 的 Vue + Vuetify + SCSS 桌面
+界面，同时沿用仓库现有的原神主题色、One Dark 语义色与全局字体体系，避免视觉风格割裂。
 
 ## 核心原则
 
-1. 语义优先：用语义 token 表达「背景/前景/描边/品牌」，不直接使用裸色值。
-2. 中性色主导：界面以中性灰阶为主，品牌色只用于强调、链接与选中态。
-3. 4px 间距系统：gap、margin、padding 等间距尽量取 4 的倍数。
-4. 圆角克制：border-radius 尽量取 4 的倍数；默认 4px，小元素 2px，大面板 8px，浮层 12px，不滥用胶囊形。
-5. 深浅双主题：每个颜色同时给出浅色与深色语义值，禁止只验证浅色。
+1. 语义优先：优先复用仓库现有语义变量表达背景、前景、描边与状态，不散落裸色值；确需局部写死 hex 时
+   必须使用 8 位 RGBA 格式（`#rrggbbaa`），满足 Stylelint 校验。
+2. 中性表面为主、克制强调：页面与卡片以既有暖米白（浅色）/ 冷灰蓝（深色）语义表面为主，强调色仅用于
+   主操作、标题与状态提示，不铺设大面积高饱和色块。
+3. 4px 间距系统：gap、margin、padding 等间距尽量取 4 的倍数；信息密集桌面界面以 4/8/12/16px 为主，
+   2px/6px 仅用于微调与图标对齐。
+4. 圆角克制：border-radius 尽量取 4 的倍数；默认 4px，微徽章 2px，卡片/大面板 8px，浮层 12px，头像
+   50%，不滥用胶囊形。
+5. 深浅双主题：每个新增颜色与局部覆写同时保证浅色与深色可读性，禁止只验证单一主题。
 6. 布局解释信息：避免不必要的辅助标签与说明，让分组、层级与位置表达关系；保留必要信息与可访问性，
    详见[界面信息与辅助文案规则](../../rules/ui-content-rules.md)。
+7. 动效协调克制：路由、Tab、浮层与交互切换遵循[界面切换与动效规则](../../rules/ui-motion-rules.md)，
+   并统一使用全局动效 token。
 
 ## 颜色
 
-- 中性灰阶与品牌色阶见 [references/tokens.md](references/tokens.md)，数值已按官方 token pipeline 核验。
-- 优先复用仓库现有变量：`--tgc-*`、`--app-*`、`--box-*`、`--common-*`（定义于
-  `src/assets/index.scss`、`src/assets/themes/default.scss`、`src/assets/themes/dark.scss`）。
-- 默认不得把页面、功能或组件专用的样式变量写入 `src/assets`。先复用现有全局语义变量；确需功能级
-  映射时，在该功能的根组件或当前组件内定义局部变量，并在同一作用域完成深浅主题映射。
+- 仓库现有全局变量清单与 Fluent 2 对照参考见 [references/tokens.md](references/tokens.md)。
+- 优先复用 `src/assets/index.scss`、`src/assets/themes/default.scss`、`src/assets/themes/dark.scss`
+  中已有的全局语义变量：
+  - 页面与侧栏：`--app-page-bg`、`--app-page-content`、`--app-side-bg`、`--app-side-content`、
+    `--app-scroll-bg`；
+  - 容器与文本：`--box-bg-1`～`--box-bg-4`、`--common-text-title`、`--box-text-1` / `--box-text-2` /
+    `--box-text-4` / `--box-text-7` / `--box-text-8`；**禁止使用未定义的 `--common-text-sub`**；
+  - 按钮与浮层：`--tgc-btn-1`、`--btn-text`、`--dialog-header-bg`、`--dialog-footer-bg`；
+  - 边框与投影：`--common-shadow-1` / `--common-shadow-2` / `--common-shadow-4`（浅色黑色半透明、
+    深色白色半透明）；
+  - 强调与状态：原神黄（`--tgc-yellow-1/2/3`）与 One Dark 语义色（`--tgc-od-orange`、
+    `--tgc-od-red`、`--tgc-od-blue`、`--tgc-od-green`、`--tgc-od-purple`、`--tgc-od-white`），以及
+    主题滤镜 `--icon-filter`、`--gs-filter`。
+- 默认不得把页面、功能或组件专用的样式变量写入 `src/assets`。先复用现有全局语义变量；确需功能级映射
+  时，在该功能的根组件或当前组件内定义局部变量，并在同一作用域完成浅色默认值与 `.dark` / `html.dark`
+  深色映射。
 - 只有用户明确要求全局 token，或该变量已被确认会跨多个独立功能复用时，才在
   `src/assets/themes/default.scss` 与 `src/assets/themes/dark.scss` 中成对新增语义变量。
-- 组件内仍应通过现有或局部语义变量表达颜色，避免散落裸色值。
-- 品牌强调色：保留原神黄色系（`--tgc-yellow-*`）作为品牌色，对应 Fluent 的 brand ramp；需要更中性的
-  品牌感时，使用 Fluent brand 蓝（70=`#115ea3`、80=`#0f6cbd`）。
+- 可按邻近组件风格复用 `src/assets/styles/utils.scss`（如 `overlay-primary-button`）或
+  `src/assets/styles/github.styles.scss`（`github-card` 等）。
 - 正文对比度：正文 ≥ 4.5:1，大号文本（≥24px 常规或 ≥18.5px 加粗）≥ 3:1。
 
 ## 排版
 
-- 沿用仓库字体变量 `--font-text` / `--font-title`（JetBrains Mono + Genshin），不引入 Segoe UI。
-- 字号与行高按 Fluent web type ramp：正文 14px/20px，次级 12px/16px，副标题 16px/22px 起，标题
-  24–32px；标题用 Semibold（600），正文 Regular（400）。
-- 文案使用 sentence case，不用全大写强调。
+- 沿用仓库字体变量 `--font-text`（正文与控件）与 `--font-title`（标题，JetBrains Mono Bold + Genshin），
+  不引入 Segoe UI。
+- **`--font-title` 字重约束**：使用 `font-family: var(--font-title)` 的元素必须保持
+  `font-weight: normal`（详见[TypeScript 与 Vue 规则](../../rules/typescript-rules.md)），禁止叠加
+  `600`/`700` 造成字体发虚；仅在使用 `--font-text` 的子标题或强调数值时按需使用 `font-weight: 600` 或
+  `500`。
+- 常用字号与行高参考桌面紧凑层级：微角标 `10px/14px`；次级/元信息 `12px/16px`；正文与表单
+  `14px/20px`（次要说明可 `13px/20px`）；卡片/二级标题 `16px/22px`；面板/工具栏主标题
+  `18px–20px`（行高 `24px–28px`）；大型页头 `24px–28px`。
+- 界面文案以中文为主，UID/UIGF/UIAF 等英文缩写保留标准大小写，避免无意义的全大写装饰（并留意 Vuetify
+  `v-btn` 等默认样式对英文文本的大小写变换）。
 
 ## 间距
 
-- 以 4px 为基准：8/12/16/20/24/32 是常用档位；组件内 8–12px，卡片内 16px，页面区块 24–32px。
-- 用间距建立分组关系，优先留白而不是画分隔线。
+- 以 4px 为基准，高频使用紧凑桌面档位：`4px` / `8px` / `12px` / `16px`（大型页头或空状态用 `24px`）。
+  组件内部间距常用 `4px–8px`，紧凑列表/卡片内边距 `8px–12px`，大卡片/浮层面板内边距 `16px`，页面主区块
+  间隔 `8px–16px`。
+- 用间距和表面底色层级（如 `--app-page-bg` 与 `--box-bg-1/2`）建立分组关系，优先留白和底色分层而不
+  堆砌分隔线。
 
 ## 圆角与描边
 
-- 圆角：按钮/输入框/下拉 4px（Medium）；小徽章 2px（Small）；大按钮/卡片 8px（Large）；弹窗、菜单、
-  popover 12px（X-Large）；头像 50%（Circle）。
-- 贴屏幕边缘的组件可去掉圆角；同一容器内多元素拼接处避免内圆角。
-- 描边：默认 1px；强调态 2px；分隔线用弱描边（stroke2/stroke3），输入框边框用 `colorNeutralStroke1`。
+- 圆角：`4px`（按钮、输入框、列表项、小标签，主力档位）；`2px`（微角标/状态标记）；`8px`（卡片、大区
+  块容器）；`12px`（`TopOverlay` 面板、菜单、popover）；`50%`（圆形头像、圆按钮）。
+- 贴屏幕边缘或同一容器内多元素拼接处（如 `v-btn-toggle` 内部相邻边、卡片内贴边封面）避免多余内圆角。
+- 描边：常规边界 `1px solid var(--common-shadow-1)`，悬停/选中或容器强调边界 `1px solid var(--common-shadow-2)`，
+  空状态虚线框 `1px dashed var(--common-shadow-1)`；键盘 `:focus-visible` 焦点环常用 `2px` 实线
+  （`var(--tgc-od-blue)`、`var(--common-text-title)` 或 `var(--tgc-od-orange)`）。
 
-## 组件（Vuetify）
+## 组件（Vuetify 与容器）
 
-- Vuetify 组件圆角取 4/8/12 对应档位，普通按钮不 pill 化。
-- 主操作按钮用品牌色填充（hover/pressed 用 brand ramp 相邻档位），次要操作使用 outline/subtle 样式。
-- 列表与卡片的 hover/selected 背景使用 subtle background 档位（浅色 hover=`#f5f5f5`，深色
-  hover=`#383838`），不用整块高饱和色。
-- 浮层使用 12px 圆角并配合浅阴影。
+- Vuetify 组件圆角收敛到 `4px` / `8px` / `12px`，常规操作按钮不滥用 `:rounded="true"` / `rounded="pill"`
+  胶囊形（纯图标圆形按钮，或高难挑战顶栏用于区分跨模块跳转与页内操作的圆角按钮等明确层级设计除外）；
+  不使用未定义的 `--common-text-sub` / `--common-shadow-6`。
+- 按钮层级：
+  - 主操作：常用 `variant="flat"` 搭配 `background: var(--tgc-btn-1); color: var(--btn-text)`（`TopOverlay`
+    `#footer` 中的 `variant="flat"` 按钮已由公共面板自动应用 `utils.overlay-primary-button`；部分亮色强调按钮
+    可用 `color="var(--tgc-yellow-3)"` 搭配深色文字）；
+  - 次要操作：`variant="tonal"`、`variant="text"` 或 `variant="outlined"`；
+  - 危险操作：文本或图标搭配 `var(--tgc-od-red)`。
+- 表单控件（`v-text-field`、`v-select`、`v-number-input`）统一使用 `variant="outlined"` 与
+  `density="compact"`（配合 `hide-details`）；`v-btn-toggle` 常用 `density="compact"`、`4px` 圆角及清晰
+  选中态。
+- 列表与卡片的 hover / selected 背景优先使用 `--box-bg-2` / `--box-bg-3` / `--box-bg-4` 或
+  `--common-shadow-1` / `--common-shadow-2`（可搭配 `border-color: var(--common-shadow-2)`），不用整块
+  高饱和色。
+- 浮层外框使用 `12px` 圆角并配合阴影，内部卡片使用 `8px` 圆角。
 - 消息反馈统一用 `showSnackbar`（`src/components/func/snackbar.ts`），弹层统一用 `TopOverlay`
-  （`src/components/app/top-overlay.vue`）；不使用 `v-dialog`、`v-alert`。详见
-  [界面反馈与浮层规则](../../rules/ui-components-rules.md)。
+  （`src/components/app/top-overlay.vue`），轻量确认/输入用 `showDialog`（`src/components/func/dialog.ts`）；
+  不使用 `v-dialog`、`v-alert`、`v-snackbar`。详见[界面反馈与浮层规则](../../rules/ui-components-rules.md)。
 - 先区分控件与区域：图标按钮、工具栏等真实控件用 `button` / `v-btn`；卡片、列表项、封面等整块点击区域
   用容器 + `@click`，默认只做鼠标入口，不补键盘路径。需要键盘入口时在区域内放真实按钮/链接。详见
   [交互元素与点击区域规则](../../rules/interaction-rules.md)。
 
 ## 深浅主题
 
-- `html.default`（浅色）与 `html.dark`（深色）两个主题同时更新，禁止只改一处。
-- 深色背景用 grey[8..16] 系列，浅色背景用 white 与 grey[92..98] 系列；语义相反不要硬翻转色值。
-- 阴影：浅色下用黑色阴影，深色下用高透明白色阴影（仓库 `--common-shadow-t-*`）。
+- 全局主题在 `src/assets/themes/default.scss`（`html.default`）与 `src/assets/themes/dark.scss`
+  （`html.dark`）成对定义。组件 `<style scoped>` 内局部覆写深色样式时，在默认规则写浅色值，再通过
+  `.dark .selector` 或 `html.dark .selector` 覆盖深色值，禁止只处理单一主题。
+- 浅色背景体系偏暖白/浅灰（`#ffffffff`、`--box-bg-1: #f9f6f2ff`），深色背景体系偏 One Dark 冷灰蓝
+  （`--app-page-bg: #1e1e1eff`、`--app-side-bg: #151c26ff`、`--box-bg-1: #21252bff`）；语义相反不要硬
+  翻转色值。仅在现有变量无法满足需要时，参考 [references/tokens.md](references/tokens.md) 的中性灰阶做
+  局部补充。
+- 阴影与半透明边框：浅色下黑色半透明、深色下高透明白色对应 **`--common-shadow-1/2/4/8`**（`default.scss`
+  为 `#000000xx`，`dark.scss` 为 `#ffffffxx`）；`--common-shadow-t-*` 语义相反（浅色白、深色黑），仅用于
+  需要反相遮罩或深色下黑影的特定场景。
 
 ## 分享截图约束
 
 - 只有走 `generateShareImg`（html2canvas）的分享图才必须避免 `color-mix()`，也不得复用内部含
   `color-mix()` 的 SCSS 封装。`TGShare.modern` 可以处理 `color-mix()`，不必规避。
 - 获取分享 DOM 使用原生 `querySelector` 或 `useTemplateRef`。
-- `TGShare.modern` 的文本换行约束见
-  [modern-screenshot 分享换行规则](../../rules/modern-screenshot-rules.md)：分享根节点内本应单行的
-  文本需显式 nowrap，依赖 `fit-content` 的换行标题只在克隆节点放宽宽度。
+- `TGShare.modern` 的文本换行约束见[modern-screenshot 分享换行规则](../../rules/modern-screenshot-rules.md)：
+  分享根节点内本应单行的文本需显式 nowrap，依赖 `fit-content` 的换行标题只在克隆节点放宽宽度。
 
 ## 验证
 
-- 样式改动后运行 `pnpm lint:style`；涉及组件/类型运行 `pnpm lint-vue`。
-- 桌面 UI 用 `../tauri-mcp-cli/SKILL.md` 连接 debug 窗口，分别截图检查浅色与深色主题。
-- 对照 [references/tokens.md](references/tokens.md) 的「自检清单」逐项核对：对比度、圆角档位、间距倍数、
-  双主题覆盖、语义 token 使用。
+- 按 [测试与交付检查规范](../testing/SKILL.md) 执行对应检查：样式改动运行 `pnpm lint:style`（或定向
+  `pnpm exec stylelint <paths>`）；涉及 `.vue` 或 TypeScript 运行 `pnpm lint-vue` 与
+  `pnpm exec eslint <paths>`。
+- 仅在用户明确要求桌面截图识别时，才按 [tauri-connector 规范](../tauri-connector/SKILL.md) 连接 debug
+  窗口（`--window-id TeyvatGuide`），分别截图检查浅色与深色主题；默认不主动启动桌面应用。
+- 对照 [references/tokens.md](references/tokens.md) 的「自检清单」逐项核对：双主题覆盖、对比度、
+  `--font-title` 字重、间距与圆角档位、8 位 hex 格式、语义 token 使用。

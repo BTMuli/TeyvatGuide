@@ -344,7 +344,7 @@
 </template>
 
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import gameEnum from "@enum/game.js";
 import {
   GACHA_FILTER_ALL,

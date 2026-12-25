@@ -100,6 +100,7 @@ async function toGame(): Promise<void> {
       color: var(--common-text-title);
       font-family: var(--font-title);
       font-size: 20px;
+      font-weight: normal;
     }
 
     &:last-child {
@@ -114,6 +115,7 @@ async function toGame(): Promise<void> {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .dark .act {

@@ -151,7 +151,6 @@
             v-bind="menuProps"
             class="post-topic-btn"
             prepend-icon="mdi-pencil-plus-outline"
-            rounded
             variant="elevated"
           >
             发布
@@ -172,7 +171,6 @@
         :loading="isReq"
         class="post-topic-btn"
         prepend-icon="mdi-refresh"
-        rounded
         variant="elevated"
         @click="freshPostData()"
       >
@@ -231,6 +229,7 @@
       :image="previewImage"
       :link="previewCover.url"
       :ori="true"
+      :thumbnail="previewCover.thumbnail"
       style="z-index: calc(var(--tgi-loading) - 1)"
     />
   </Teleport>
@@ -306,7 +305,7 @@ const showSearch = ref<boolean>(false);
 const curUid = ref<string>("");
 const showUser = ref<boolean>(false);
 const showImage = ref<boolean>(false);
-const previewCover = shallowRef<TGApp.BBS.Post.CoverImage>();
+const previewCover = shallowRef<TGApp.BBS.Post.CoverPreview>();
 const previewFormat = ref<string>("png");
 
 const isReq = ref<boolean>(false);
@@ -515,7 +514,10 @@ async function freshPostData(): Promise<void> {
   if (showUser.value) showUser.value = false;
   if (showImage.value) showImage.value = false;
   await showLoading.start(`正在加载话题${topicInfo.value?.topic.name}信息`);
-  document.documentElement.scrollTo({ top: 0, behavior: "smooth" });
+  document.documentElement.scrollTo({
+    top: 0,
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
   let postList: TGApp.BBS.Topic.PostResp | undefined;
   try {
     postList = await postReq.topic(curGid.value, curTopic.value, curSortType.value);
@@ -646,7 +648,7 @@ function handleUserClick(user: TGApp.BBS.Post.User, gid: number): void {
   showUser.value = true;
 }
 
-function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
+function showCoverPreview(cover: TGApp.BBS.Post.CoverPreview): void {
   const url = getPostImageDisplayUrl(cover.url);
   previewCover.value = { ...cover, url: url?.href ?? cover.url };
   previewFormat.value = getPostImageDisplayFormat(url?.href ?? cover.url);
@@ -656,6 +658,12 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
 </script>
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
+
+@media (prefers-reduced-motion: reduce) {
+  .post-topic-top.wide {
+    transition: none;
+  }
+}
 
 .post-topic-top {
   @include github-styles.github-card;
@@ -676,7 +684,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
 
   &.wide {
     max-width: 600px;
-    transition: max-width 0.5s ease-in-out;
+    transition: max-width var(--motion-duration-normal) var(--motion-ease-standard);
   }
 
   &.thin {
@@ -720,6 +728,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 18px;
+  font-weight: normal;
   line-height: 20px;
 }
 
@@ -819,6 +828,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   background: var(--tgc-btn-1);
   color: var(--btn-text);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .post-publish-menu {
@@ -850,6 +860,7 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
   display: grid;
   width: 100%;
   font-family: var(--font-title);
+  font-weight: normal;
   gap: 12px;
   grid-auto-rows: auto;
   grid-template-columns: repeat(auto-fill, minmax(640px, 1fr));
@@ -887,12 +898,14 @@ function showCoverPreview(cover: TGApp.BBS.Post.CoverImage): void {
     height: 24px;
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
   }
 
   &.sub {
     padding: 8px;
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
 
     &:hover {
       background: var(--common-shadow-2);

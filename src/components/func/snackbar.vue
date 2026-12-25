@@ -1,6 +1,6 @@
 <!-- Snackbar 组件 -->
 <template>
-  <transition name="func-snackbar">
+  <Transition name="func-snackbar">
     <div v-show="show" class="func-snackbar-container">
       <div class="func-snackbar">
         <slot name="text">
@@ -8,22 +8,19 @@
         </slot>
       </div>
     </div>
-  </transition>
+  </Transition>
 </template>
 <script lang="ts" setup>
-import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
+import { computed, onUnmounted, ref, shallowRef } from "vue";
 
-import { SnackbarParams } from "./snackbar.js";
+import type { SnackbarParams } from "./snackbar.js";
 
-const props = defineProps<SnackbarParams>();
-const data = shallowRef<SnackbarParams>(props);
+const data = shallowRef<SnackbarParams>({ text: "", color: "success", timeout: 1500 });
 const show = ref<boolean>(false);
 const bgColor = computed<string>(() => data.value.color);
 
 // eslint-disable-next-line no-undef
 let timer: NodeJS.Timeout | undefined = undefined;
-
-onMounted(() => displayBox(props));
 
 // 根据输入的颜色转换为 hex 格式
 function transColor(color: string): string {
@@ -72,15 +69,22 @@ onUnmounted(() => {
 defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-snackbar-enter-active,
+.func-snackbar-enter-active {
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
 .func-snackbar-leave-active {
-  transition: all 0.3s;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
 }
 
 .func-snackbar-enter-from,
 .func-snackbar-leave-to {
   opacity: 0;
-  transform: translateY(20px);
+  transform: translateY(16px);
 }
 
 .func-snackbar-enter-to,
@@ -110,17 +114,30 @@ defineExpose({ displayBox });
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  padding: 10px 20px;
-  border-radius: 5px;
+  padding: 8px 16px;
+  border-radius: 8px;
   background-color: v-bind(bgColor); /* stylelint-disable-line value-keyword-case */
-  box-shadow: 0 0 10px #00000033;
+  box-shadow: 0 4px 16px #0000003d;
   pointer-events: auto;
   word-break: break-all;
 }
 
 .func-snackbar-text {
   color: #ffffffff;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .func-snackbar-enter-active,
+  .func-snackbar-leave-active {
+    transition: none;
+  }
+
+  .func-snackbar-enter-from,
+  .func-snackbar-leave-to {
+    transform: none;
+  }
 }
 </style>

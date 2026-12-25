@@ -357,6 +357,14 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
 </script>
 
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .ucc-slider-field,
+  .ucc-ascension-state,
+  .ucc-talent {
+    transition: none;
+  }
+}
+
 .ucc-panel {
   display: flex;
   height: 100%;
@@ -379,6 +387,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
   padding: 8px 12px;
   font-family: var(--font-title);
   font-size: 16px;
+  font-weight: normal;
   gap: 8px;
 }
 
@@ -456,6 +465,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 14px;
+  font-weight: normal;
 }
 
 .ucc-picker-actions {
@@ -499,7 +509,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
 
 .ucc-picker-empty {
   padding: 24px 8px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   text-align: center;
 }
@@ -534,7 +544,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
   &.empty {
     flex-direction: column;
     justify-content: center;
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
     opacity: 0.5;
   }
@@ -551,7 +561,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
 .ucc-talent-name {
   overflow: hidden;
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -564,7 +574,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
   gap: 4px 8px;
 
   &.secondary {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
   }
 }
 
@@ -581,7 +591,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
   padding: 0 8px;
   border: 1px solid var(--common-shadow-1);
   border-radius: 4px;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 
   &.is-unavailable {
     opacity: 0.38;
@@ -599,7 +609,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
   flex-direction: column;
   padding: 0 4px;
   border-left: 4px solid var(--tgc-od-blue);
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 
   :deep(.v-selection-control) {
     min-height: 28px;
@@ -626,7 +636,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
 
 .ucc-ascension-hint {
   padding-left: 4px;
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 10px;
 }
 
@@ -639,7 +649,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
 .ucc-section-title {
   color: var(--common-text-title);
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: normal;
 }
 
 .ucc-talent-list {
@@ -658,7 +668,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
   border-radius: 8px;
   background: var(--common-shadow-t-2);
   gap: 4px;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 
   &.is-unavailable {
     opacity: 0.45;
@@ -690,7 +700,7 @@ function getSkillTargetMaxLevel(skill: TGApp.App.UserCalc.SkillOption): number {
   flex-direction: column;
 
   span:last-child {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
   }
 }

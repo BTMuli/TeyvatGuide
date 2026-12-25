@@ -2,13 +2,13 @@
 <template>
   <transition
     appear
-    enter-from-class="tolo-enter-from"
-    name="tolo"
+    :enter-from-class="outerEnterFromClass"
+    :name="outerTransitionName"
     @after-enter="emits('afterEnter')"
     @after-leave="handleAfterLeave"
   >
     <div v-if="showTolo" class="tolo-box" @click.self.prevent="toClick()">
-      <transition appear enter-from-class="toli-enter-from" name="toli">
+      <transition appear :enter-from-class="innerEnterFromClass" :name="innerTransitionName">
         <slot v-if="showToli" />
       </transition>
     </div>
@@ -24,11 +24,13 @@ import { computed, onWatcherCleanup, ref, watch } from "vue";
 
 /**
  * 基础悬浮窗属性
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 type TolProps = {
   /** 背景 blur */
   blurVal?: string;
+  /** 动效风格：legacy 保留角色详情缩放效果，fluent 为 Fluent 2 柔顺过渡 */
+  motion?: "legacy" | "fluent";
   /** 点击外部关闭 */
   outerClose?: boolean;
   /**
@@ -52,6 +54,7 @@ type TolEmits = {
 const props = withDefaults(defineProps<TolProps>(), {
   blurVal: "20px",
   leftOffset: "0px",
+  motion: "legacy",
   outerClose: true,
   topOffset: "0px",
   zIndex: 100,
@@ -82,6 +85,19 @@ const overlayMounted = ref<boolean>(false);
 // 让页面级动效在遮罩显示期间暂停，避免背景持续重绘拖慢遮罩合成
 useOverlayVisibility(() => overlayMounted.value);
 
+const outerTransitionName = computed<string>(() =>
+  props.motion === "fluent" ? "tolo-fluent" : "tolo",
+);
+const innerTransitionName = computed<string>(() =>
+  props.motion === "fluent" ? "toli-fluent" : "toli",
+);
+const outerEnterFromClass = computed<string>(() =>
+  props.motion === "fluent" ? "tolo-fluent-enter-from" : "tolo-enter-from",
+);
+const innerEnterFromClass = computed<string>(() =>
+  props.motion === "fluent" ? "toli-fluent-enter-from" : "toli-enter-from",
+);
+
 watch(
   () => model.value,
   async () => {
@@ -101,6 +117,12 @@ watch(
     }
     // 初始即为关闭时无需走离场动画，避免无谓延迟
     if (!showTolo.value && !showToli.value) return;
+    if (props.motion === "fluent") {
+      showToli.value = false;
+      await delay(160);
+      showTolo.value = false;
+      return;
+    }
     await delay(100);
     showToli.value = false;
     await delay(300);
@@ -172,6 +194,55 @@ function handleAfterLeave(): void {
 .toli-leave-to {
   opacity: 0;
   transform: scale(0);
+}
+
+.tolo-fluent-enter-active {
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.tolo-fluent-leave-active {
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
+.tolo-fluent-enter-from,
+.tolo-fluent-leave-to {
+  opacity: 0;
+}
+
+.toli-fluent-enter-active {
+  transition:
+    opacity var(--motion-duration-normal) var(--motion-ease-decelerate),
+    transform var(--motion-duration-normal) var(--motion-ease-decelerate);
+}
+
+.toli-fluent-leave-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
+.toli-fluent-enter-from {
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+}
+
+.toli-fluent-leave-to {
+  opacity: 0;
+  transform: translateY(4px) scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tolo-fluent-enter-active,
+  .tolo-fluent-leave-active,
+  .toli-fluent-enter-active,
+  .toli-fluent-leave-active {
+    transition: none;
+  }
+
+  .toli-fluent-enter-from,
+  .toli-fluent-leave-to {
+    transform: none;
+  }
 }
 
 .tolo-box {

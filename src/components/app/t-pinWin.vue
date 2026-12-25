@@ -1,16 +1,20 @@
 <template>
-  <div
-    class="tpw-box"
-    :class="isPined ? 'active' : ''"
+  <button
+    :aria-label="isPined ? '取消窗口置顶' : '窗口置顶'"
+    :aria-pressed="isPined"
+    :class="{ active: isPined }"
     :title="isPined ? '取消置顶' : '窗口置顶'"
+    class="tpw-box"
     data-html2canvas-ignore
+    type="button"
+    @click="switchPin()"
   >
-    <div class="tpw-btn" @click="switchPin()">
-      <v-icon size="20">
+    <span class="tpw-btn">
+      <v-icon aria-hidden="true" size="20">
         {{ isPined ? "mdi-pin-off" : "mdi-pin" }}
       </v-icon>
-    </div>
-  </div>
+    </span>
+  </button>
 </template>
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
@@ -30,6 +34,16 @@ async function switchPin(): Promise<void> {
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
 
+@media (prefers-reduced-motion: reduce) {
+  .tpw-box {
+    transition: none;
+
+    &.active {
+      animation: none;
+    }
+  }
+}
+
 .tpw-box {
   @include github-styles.github-card;
 
@@ -46,22 +60,28 @@ async function switchPin(): Promise<void> {
   border-radius: 50%;
   cursor: pointer;
   transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:active {
     transform: scale(0.92);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
+
   &.active {
-    animation: pin-pulse 0.3s ease;
+    animation: pin-pulse 0.24s var(--motion-ease-decelerate);
     background: var(--tgc-btn-1);
     box-shadow: 1px 3px 6px var(--common-shadow-2);
     color: var(--btn-text);
   }
 
   &:hover:not(.active) {
-    background: var(--common-shadow-1);
+    background: var(--box-bg-4);
     transform: scale(1.05);
   }
 }
@@ -76,7 +96,7 @@ async function switchPin(): Promise<void> {
     @include github-styles.github-card("dark");
 
     &:hover {
-      background: var(--common-shadow-6);
+      background: var(--box-bg-4);
     }
   }
 }
@@ -100,7 +120,7 @@ async function switchPin(): Promise<void> {
   }
 
   50% {
-    transform: scale(1.15);
+    transform: scale(1.12);
   }
 
   100% {

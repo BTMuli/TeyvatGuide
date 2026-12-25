@@ -16,21 +16,26 @@
     <v-progress-circular :indeterminate="true" color="blue" size="small" />
     <span>加载中...</span>
   </div>
-  <VpOverlayImage
-    v-model="showOverlay"
-    v-model:bgColor="bgColor"
-    v-model:format="imgExt"
-    v-model:link="localUrl"
-    v-model:ori="showOri"
-    :image="props.data"
-  />
+  <Teleport :disabled="!inReply" to="body">
+    <VpOverlayImage
+      v-model="showOverlay"
+      v-model:bgColor="bgColor"
+      v-model:format="imgExt"
+      v-model:ori="showOri"
+      :image="props.data"
+      :link="showOri ? originalUrl : localUrl"
+      :style="inReply ? 'z-index: calc(var(--tgi-loading) - 1)' : undefined"
+      :thumbnail="showOri ? thumbnailUrl : undefined"
+    />
+  </Teleport>
 </template>
 <script lang="ts" setup>
 import showLoading from "@comp/func/loading.js";
+import { replyInteractionKey } from "@hooks/useReplyInteraction.js";
 import useAppStore from "@store/app.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import { storeToRefs } from "pinia";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, inject, onMounted, ref, watch } from "vue";
 
 import VpOverlayImage from "./vp-overlay-image.vue";
 
@@ -51,10 +56,14 @@ type TpImageProps = { data: TpImage };
 const appStore = useAppStore();
 const { imageQualityPercent } = storeToRefs(appStore);
 const props = defineProps<TpImageProps>();
+const inReply = inject(replyInteractionKey, undefined) !== undefined;
 const showOverlay = ref<boolean>(false);
 
-const imageUrl = useImageObjectUrl();
-const localUrl = imageUrl.url;
+const thumbnail = useImageObjectUrl();
+const original = useImageObjectUrl();
+const thumbnailUrl = thumbnail.url;
+const originalUrl = original.url;
+const localUrl = computed<string | undefined>(() => originalUrl.value ?? thumbnailUrl.value);
 const bgColor = ref<string>("transparent");
 
 const oriUrl = ref<string>(miniImgUrl());
@@ -71,21 +80,26 @@ console.log("tp-image", props.data.insert.image, props.data.attributes);
 
 onMounted(async () => {
   oriUrl.value = miniImgUrl();
-  await imageUrl.load(getLinkUrl());
+  await (showOri.value ? original : thumbnail).load(getLinkUrl());
+});
+
+watch([showOverlay, originalUrl], ([open, url]) => {
+  if (!open && url) thumbnail.clear();
 });
 
 watch(
   () => showOri.value,
   async () => {
     if (!showOri.value) return;
-    await showLoading.start("正在加载原图", oriUrl.value);
+    const showProgress = !showOverlay.value;
+    if (showProgress) await showLoading.start("正在加载原图", oriUrl.value);
     try {
       const ext = getImageExt();
       if (!["png", "jpg", "jpeg", "gif", "webp"].includes(ext.toLowerCase())) {
-        await imageUrl.load(`${oriUrl.value}?format=jpg`);
-      } else await imageUrl.load(oriUrl.value);
+        await original.load(`${oriUrl.value}?format=jpg`);
+      } else await original.load(oriUrl.value);
     } finally {
-      await showLoading.end();
+      if (showProgress) await showLoading.end();
     }
   },
 );

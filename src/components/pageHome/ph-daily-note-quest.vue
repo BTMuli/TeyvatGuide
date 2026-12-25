@@ -62,7 +62,6 @@ function getQuestClass(stat: TGApp.Game.DailyNote.ArchonStatusEnum): string {
   border-radius: 4px;
   background: var(--box-bg-2);
   gap: 4px;
-  transition: all 0.3s ease;
 
   &.phdnq-highlight {
     background: linear-gradient(135deg, var(--tgc-od-orange) -60%, var(--box-bg-2) 60%);
@@ -99,6 +98,7 @@ function getQuestClass(stat: TGApp.Game.DailyNote.ArchonStatusEnum): string {
   justify-content: space-between;
   font-family: var(--font-title);
   font-size: 13px;
+  font-weight: normal;
   white-space: nowrap;
 }
 
@@ -113,7 +113,7 @@ function getQuestClass(stat: TGApp.Game.DailyNote.ArchonStatusEnum): string {
   display: inline-flex;
   align-items: center;
   padding: 1px 4px;
-  border-radius: 10px;
+  border-radius: 4px;
   font-size: 10px;
   line-height: 1.2;
   white-space: nowrap;

@@ -15,12 +15,13 @@
 
     <section v-else class="community-profile-layout">
       <CpProfileSidebar
-        v-model:followRelation="followRelation"
+        :followRelation
+        :followLoading
         :loading
         :unreadCounts
         :notificationSettings
         @refresh="loadProfile"
-        @follow-change="adjustFollowedCount"
+        @toggle-follow="toggleFollow"
       />
 
       <section
@@ -50,6 +51,7 @@
 <script lang="ts" setup>
 import CpProfileHeader from "@comp/comiProf/cp-profile-header.vue";
 import CpProfileSidebar from "@comp/comiProf/cp-profile-sidebar.vue";
+import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import { provideCommunityProfile } from "@hooks/useCommunityProfile.js";
 import bbsReq from "@req/bbsReq.js";
@@ -138,6 +140,7 @@ const profile = shallowRef<TGApp.BBS.User.Info>();
 const profileAudit = shallowRef<TGApp.BBS.User.InfoRes["audit_info"]>();
 const loading = ref<boolean>(false);
 const loadError = ref<string>("");
+const followLoading = ref<boolean>(false);
 const followRelation = shallowRef<TGApp.BBS.User.FollowRelation>();
 const canViewProfile = computed<boolean>(() => {
   const currentUid = uid.value;
@@ -219,6 +222,7 @@ function resetProfileData(): void {
   profile.value = undefined;
   profileAudit.value = undefined;
   followRelation.value = undefined;
+  followLoading.value = false;
   loadError.value = "";
   loading.value = false;
   unreadVersion += 1;
@@ -344,6 +348,67 @@ async function selectGame(gid: number): Promise<void> {
   if (!gameOptions.value.some((game) => game.id === gid)) return;
   if (useBrowsingPreference.value) recentGid.value = gid;
   await router.replace({ query: { ...route.query, gid: String(gid) } });
+}
+
+function resolveFollowAction(): { snapshot: AccountSnapshot; follow: boolean } | undefined {
+  const initialRelation = followRelation.value;
+  if (initialRelation === undefined || followLoading.value) return undefined;
+  const snapshot = getAccountSnapshot();
+  if (snapshot === undefined) {
+    showSnackbar.warn("当前账号凭据不可用，请重新登录米游社账号。");
+    return undefined;
+  }
+  return { snapshot, follow: !initialRelation.is_following };
+}
+
+async function confirmProfileUnfollow(
+  version: number,
+  snapshot: AccountSnapshot,
+): Promise<boolean> {
+  const nickname = profile.value?.nickname.trim() || `用户 ${snapshot.profileUid}`;
+  const confirmed = await showDialog.checkF({
+    cancelLabel: "继续关注",
+    confirmLabel: "取消关注",
+    text: `确定要取消关注“${nickname}”吗？`,
+    title: "取消关注",
+  });
+  return Boolean(confirmed) && isCurrentRequest(version, snapshot) && !followLoading.value;
+}
+
+function applyProfileFollowSuccess(relation: TGApp.BBS.User.FollowRelation, follow: boolean): void {
+  followRelation.value = { ...relation, is_following: follow };
+  adjustFollowedCount(follow ? 1 : -1);
+  showSnackbar.success(follow ? "关注成功" : "已取消关注");
+}
+
+async function submitProfileFollow(
+  version: number,
+  snapshot: AccountSnapshot,
+  relation: TGApp.BBS.User.FollowRelation,
+  follow: boolean,
+): Promise<void> {
+  followLoading.value = true;
+  try {
+    const response = await communityReq.setFollow(snapshot.cookie, snapshot.profileUid, follow);
+    if (!isCurrentRequest(version, snapshot)) return;
+    if (response.retcode !== 0) throw new Error(`[${response.retcode}] ${response.message}`);
+    applyProfileFollowSuccess(relation, follow);
+  } catch (cause) {
+    if (!isCurrentRequest(version, snapshot)) return;
+    showSnackbar.error(`${follow ? "关注" : "取消关注"}失败：${TGHttps.getErrMsg(cause)}`);
+  } finally {
+    if (isCurrentRequest(version, snapshot)) followLoading.value = false;
+  }
+}
+
+async function toggleFollow(): Promise<void> {
+  const action = resolveFollowAction();
+  if (action === undefined) return;
+  const version = requestVersion;
+  if (!action.follow && !(await confirmProfileUnfollow(version, action.snapshot))) return;
+  const relation = followRelation.value;
+  if (relation === undefined || relation.is_following === action.follow) return;
+  await submitProfileFollow(version, action.snapshot, relation, action.follow);
 }
 
 function adjustFollowedCount(delta: number): void {

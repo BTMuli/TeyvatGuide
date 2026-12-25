@@ -2,9 +2,15 @@
 <template>
   <div ref="signItemRef" :class="{ 'ph-si-current': props.cur }" class="ph-si-box">
     <div class="ph-si-top">
-      <div :title="gameInfo.title" class="ph-sit-icon" @click="shareItem()">
+      <button
+        :aria-label="`分享 ${gameInfo.title} 签到卡片`"
+        :title="gameInfo.title"
+        class="ph-sit-icon"
+        type="button"
+        @click="shareItem()"
+      >
         <img :alt="gameInfo.title" :src="gameInfo.icon" />
-      </div>
+      </button>
       <div class="ph-sit-info">
         <div class="ph-sit-title">
           <span class="hint">{{ signInfo?.month }}</span>
@@ -20,6 +26,7 @@
       </div>
       <v-btn
         v-if="props.account.gameBiz !== 'hk4e_cn'"
+        aria-label="删除游戏账户"
         class="ph-sit-delete"
         data-html2canvas-ignore
         icon="mdi-delete"
@@ -530,15 +537,16 @@ async function shareItem(): Promise<void> {
   display: flex;
   flex-direction: column;
   padding: 8px;
-  border: 1px solid var(--common-shadow-2);
+  border: 1px solid var(--common-shadow-1);
   border-radius: 4px;
   background: var(--box-bg-1);
   row-gap: 8px;
-  transition: border-color 0.3s ease;
+  transition:
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.ph-si-current {
-    border-width: 2px;
-    border-color: var(--common-shadow-2);
+    border: 1px solid #d19a6680;
   }
 }
 
@@ -569,7 +577,16 @@ async function shareItem(): Promise<void> {
   width: 40px;
   height: 40px;
   flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
   cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 
   img {
     width: 100%;
@@ -591,7 +608,7 @@ async function shareItem(): Promise<void> {
   column-gap: 4px;
   font-family: var(--font-title);
   font-size: 16px;
-  font-weight: 500;
+  font-weight: normal;
 
   .hint {
     color: var(--tgc-od-red);
@@ -686,6 +703,12 @@ async function shareItem(): Promise<void> {
   &:not(:disabled) {
     background: var(--tgc-od-orange);
     color: var(--tgc-white-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-si-box {
+    transition: none;
   }
 }
 </style>

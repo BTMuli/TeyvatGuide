@@ -1,19 +1,26 @@
 <template>
   <div class="tua-dcc-box">
-    <div v-for="constellation in props.modelValue" :key="constellation.pos" class="tua-dcc-item">
+    <div
+      v-for="constellation in props.modelValue"
+      :key="constellation.pos"
+      :class="{ 'tua-dcc-item--active': props.highlighted === `T${constellation.id}` }"
+      class="tua-dcc-item"
+    >
       <TMiImg :ori="true" :src="constellation.icon" alt="constellation" class="tua-dcc-icon" />
       <div v-if="!constellation.is_actived" class="tua-dcc-lock">
         <v-icon size="10px" color="var(--tgc-od-white)">mdi-lock</v-icon>
       </div>
       <v-menu
+        :model-value="selected === `T${constellation.id}`"
         :close-on-content-click="false"
         :z-index="2400"
         activator="parent"
         location="top"
         offset="8"
         open-on-click
+        @update:model-value="setMenuOpen(constellation.id, $event)"
       >
-        <div class="tua-dcc-menu">
+        <div class="tua-dcc-menu" @character-link="emits('characterLink', $event)">
           <div class="tua-dcc-menu-title">
             <div class="tua-dcc-item">
               <TMiImg
@@ -45,9 +52,20 @@
 import TMiImg from "@comp/app/t-mi-img.vue";
 import { parseHtmlText } from "@utils/common/toolFunc.js";
 
-type TuaDcConstellationsProps = { modelValue: Array<TGApp.Game.Avatar.Constellation> };
+type TuaDcConstellationsProps = {
+  modelValue: Array<TGApp.Game.Avatar.Constellation>;
+  highlighted: string;
+};
 
 const props = defineProps<TuaDcConstellationsProps>();
+const emits = defineEmits<{ characterLink: [event: CustomEvent<string>] }>();
+const selected = defineModel<string>("selected", { required: true });
+
+function setMenuOpen(id: number, open: boolean): void {
+  const key = `T${id}`;
+  if (open) selected.value = key;
+  else if (selected.value === key) selected.value = "";
+}
 
 function toHtml(desc: string): string {
   if (desc.trim() === "") return "暂无说明";
@@ -78,6 +96,10 @@ function toHtml(desc: string): string {
   backdrop-filter: blur(8px);
   background: #00000033;
   cursor: pointer;
+}
+
+.tua-dcc-item--active {
+  border-color: var(--box-text-8);
 }
 
 .tua-dcc-icon {

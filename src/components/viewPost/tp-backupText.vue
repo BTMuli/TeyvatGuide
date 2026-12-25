@@ -80,6 +80,7 @@ console.log("tpBackupText", props.data.insert.backup_text, toRaw(props.data));
   background: var(--box-bg-1);
   cursor: pointer;
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .tp-backup-marker {

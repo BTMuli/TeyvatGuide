@@ -149,6 +149,12 @@ function switchHiddenFilter(): void {
 <style lang="scss" scoped>
 @use "@styles/github.styles.scss" as github-styles;
 
+@media (prefers-reduced-motion: reduce) {
+  .tuas-reward img {
+    transition: none;
+  }
+}
+
 .tuas-reward {
   position: absolute;
   z-index: 0;
@@ -161,7 +167,7 @@ function switchHiddenFilter(): void {
     filter: grayscale(1);
     object-fit: contain;
     opacity: 0.3;
-    transition: filter 0.5s ease-in-out;
+    transition: filter var(--motion-duration-normal) var(--motion-ease-standard);
 
     &.finish {
       filter: unset;
@@ -280,6 +286,7 @@ function switchHiddenFilter(): void {
   border-top-left-radius: 20px;
   font-family: var(--font-title);
   font-size: 10px;
+  font-weight: normal;
   text-align: center;
 }
 

@@ -1,69 +1,70 @@
 <template>
   <Teleport to="body">
-    <TOverlay v-model="visible">
-      <div class="vp-ou-box">
+    <TopOverlay
+      v-model="visible"
+      :showShare="false"
+      :titleId
+      closeAriaLabel="关闭用户动态浮窗"
+      contentMaxHeight="none"
+      panelWidth="min(760px, calc(100vw - 120px))"
+    >
+      <template #header>
         <div v-if="userInfo" class="vp-ou-user" @click="toCurrentUserProfile()">
-          <div class="vp-ouu-info">
-            <div class="left">
-              <div class="avatar">
-                <img v-if="avatarUrl.endsWith('.gif')" :src="avatarUrl" alt="avatar" />
-                <TMiImg v-else :ori="true" :src="avatarUrl" alt="avatar" />
-              </div>
-              <div v-if="userInfo.pendant !== ''" class="pendant">
-                <TMiImg :ori="true" :src="userInfo.pendant" alt="pendant" />
-              </div>
+          <div class="vp-ouu-avatar-wrap">
+            <div class="vp-ouu-avatar">
+              <img v-if="avatarUrl.endsWith('.gif')" :src="avatarUrl" alt="avatar" />
+              <TMiImg v-else :ori="true" :src="avatarUrl" alt="avatar" />
             </div>
-            <div class="right">
-              <div class="title">
-                <div class="nickname">{{ userInfo.nickname }}</div>
-                <div class="level">Lv.{{ userInfo.level_exp.level }}</div>
-              </div>
-              <div v-if="userDesc" :title="userDesc" class="desc">{{ userDesc }}</div>
+            <div v-if="userInfo.pendant !== ''" class="vp-ouu-pendant">
+              <TMiImg :ori="true" :src="userInfo.pendant" alt="pendant" />
             </div>
           </div>
-        </div>
-        <div class="vp-ou-mid">
-          <div v-if="userInfo" class="vp-ouu-extra">
-            <span>ID:{{ userInfo.uid }}</span>
-            <span>IP:{{ userInfo.ip_region }}</span>
+          <div class="vp-ouu-right">
+            <div class="vp-ouu-title-row">
+              <TUserFollow
+                v-if="canFollow && followRelation"
+                :following="followRelation.is_following"
+                :followed="followRelation.is_followed"
+                :loading="followLoading"
+                @toggle="toggleFollow"
+              />
+              <h2 :id="titleId" class="vp-ouu-nickname">{{ userInfo.nickname }}</h2>
+              <span class="vp-ouu-level">Lv.{{ userInfo.level_exp.level }}</span>
+            </div>
+            <div v-if="userDesc" :title="userDesc" class="vp-ouu-desc">{{ userDesc }}</div>
           </div>
-          <button
-            v-if="canFollow && followState"
-            :aria-label="followState.label"
-            :disabled="followLoading"
-            :title="followState.label"
-            class="vp-ou-follow"
-            type="button"
-            @click="toggleFollow()"
-          >
-            <v-progress-circular
-              v-if="followLoading"
-              indeterminate
-              size="14"
-              tag="span"
-              width="2"
-            />
-            <v-icon v-else aria-hidden="true" size="16">{{ followState.icon }}</v-icon>
-          </button>
         </div>
-        <div class="vp-ou-divider" />
-        <div ref="listRef" class="vp-ou-list">
-          <TPostCard
-            v-for="post in results"
-            :key="post.post.post_id"
-            :post
-            class="vp-ou-item"
-            @user-click="toUserProfile"
-          />
+        <h2 v-else :id="titleId" class="vp-ou-fallback-title">用户动态</h2>
+      </template>
+      <template #share>
+        <div v-if="userInfo" class="vp-ou-info">
+          <span>UID·{{ userInfo.uid }}</span>
+          <span>IP·{{ userInfo.ip_region }}</span>
         </div>
+      </template>
+      <div ref="listRef" class="vp-ou-list">
+        <div v-if="load && results.length === 0" class="vp-ou-state">
+          <v-progress-circular color="var(--tgc-od-blue)" indeterminate size="24" />
+          <span>正在加载用户帖子…</span>
+        </div>
+        <div v-else-if="results.length === 0" class="vp-ou-state">暂无已发布帖子</div>
+        <TPostCard
+          v-for="post in results"
+          :key="post.post.post_id"
+          :listMode="true"
+          :post
+          class="vp-ou-item"
+          @user-click="toUserProfile"
+        />
       </div>
-    </TOverlay>
+    </TopOverlay>
   </Teleport>
 </template>
 <script lang="ts" setup>
 import TMiImg from "@comp/app/t-mi-img.vue";
-import TOverlay from "@comp/app/t-overlay.vue";
 import TPostCard from "@comp/app/t-postcard.vue";
+import TUserFollow from "@comp/app/t-user-follow.vue";
+import TopOverlay from "@comp/app/top-overlay.vue";
 import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import { useBoxReachBottom } from "@hooks/reachBottom.js";
@@ -77,10 +78,9 @@ import { openCommunityProfile } from "@utils/community/profile.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
-import { computed, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
 
 type ToPostUserProps = { gid: number; uid: string; postId?: string };
-type FollowState = { icon: string; label: string };
 type AccountSnapshot = {
   uid: string;
   targetUid: string;
@@ -92,6 +92,7 @@ const { isReachBottom } = useBoxReachBottom(listEl);
 
 const props = defineProps<ToPostUserProps>();
 const visible = defineModel<boolean>();
+const titleId = useId();
 const { isLogin } = storeToRefs(useAppStore());
 const { uid: accountUid, cookie } = storeToRefs(useUserStore());
 const offset = ref<string>();
@@ -101,17 +102,10 @@ const userInfo = shallowRef<TGApp.BBS.User.Info>();
 const followRelation = shallowRef<TGApp.BBS.User.FollowRelation>();
 const followLoading = ref<boolean>(false);
 const results = shallowRef<Array<TGApp.BBS.Post.FullData>>([]);
+let activeSessionId = 0;
+let activeTargetUid = "";
+
 const canFollow = computed<boolean>(() => getAccountSnapshot() !== undefined);
-const followState = computed<FollowState | undefined>(() => {
-  const relation = followRelation.value;
-  if (relation === undefined) return undefined;
-  if (relation.is_following && relation.is_followed)
-    return { icon: "mdi-account-multiple-check-outline", label: "互关，点击取关" };
-  if (relation.is_following)
-    return { icon: "mdi-account-check-outline", label: "已关注，点击取关" };
-  if (relation.is_followed) return { icon: "mdi-account-heart-outline", label: "粉丝，点击回关" };
-  return { icon: "mdi-account-plus-outline", label: "未关注，点击关注" };
-});
 const avatarUrl = computed<string>(() => {
   if (!userInfo.value) return "";
   return getUserAvatar(userInfo.value);
@@ -131,39 +125,80 @@ const levelColor = computed<string>(() => {
   return "var(--tgc-od-white)";
 });
 
+function clearUserSessionData(): void {
+  offset.value = "";
+  isLast.value = false;
+  results.value = [];
+  userInfo.value = undefined;
+  followRelation.value = undefined;
+}
+
+function resetUserSession(nextUid: string): number {
+  const sessionId = ++activeSessionId;
+  activeTargetUid = nextUid;
+  load.value = false;
+  followLoading.value = false;
+  clearUserSessionData();
+  return sessionId;
+}
+
+function handleOverlayClosed(uidChanged: boolean): void {
+  activeSessionId += 1;
+  load.value = false;
+  followLoading.value = false;
+  if (!uidChanged) return;
+  activeTargetUid = "";
+  clearUserSessionData();
+}
+
+function syncOpenUserSession(nextUid: string, nextGid: number, uidChanged: boolean): void {
+  const needReset = uidChanged || activeTargetUid !== nextUid;
+  const sessionId = needReset ? resetUserSession(nextUid) : ++activeSessionId;
+  activeTargetUid = nextUid;
+  load.value = false;
+  if (userInfo.value?.uid !== nextUid) void loadUser(sessionId, nextUid, nextGid);
+  if (results.value.length === 0 && !isLast.value) void loadPosts(sessionId, nextUid);
+}
+
+function isActiveRequest(sessionId: number, targetUid: string): boolean {
+  return (
+    Boolean(visible.value) &&
+    sessionId === activeSessionId &&
+    props.uid === targetUid &&
+    activeTargetUid === targetUid
+  );
+}
+
 watch(
   () => isReachBottom.value,
   async () => {
-    if (!isReachBottom.value) return;
-    await loadPosts();
-  },
-);
-watch(
-  () => visible.value,
-  async () => {
-    if (visible.value && results.value.length === 0) await loadPosts();
+    if (!isReachBottom.value || !visible.value || !props.uid) return;
+    await loadPosts(activeSessionId, props.uid);
   },
 );
 
 watch(
-  () => props.uid,
-  async () => {
-    if (visible.value) {
-      offset.value = "";
-      isLast.value = false;
-      results.value = [];
-      await loadUser();
-      await loadPosts();
+  () => <const>[Boolean(visible.value), props.uid, props.gid],
+  ([isOpen, nextUid, nextGid], prev) => {
+    const uidChanged = nextUid !== prev?.[1] || nextGid !== prev?.[2];
+    if (!isOpen) {
+      handleOverlayClosed(uidChanged);
+      return;
     }
+    if (!nextUid) return;
+    syncOpenUserSession(nextUid, nextGid, uidChanged);
   },
+  { immediate: true },
 );
 
-async function loadUser(): Promise<void> {
+async function loadUser(sessionId: number, targetUid: string, targetGid: number): Promise<void> {
+  if (!isActiveRequest(sessionId, targetUid)) return;
   followLoading.value = false;
   followRelation.value = undefined;
   let resp: TGApp.BBS.User.InfoResp | undefined;
   try {
-    resp = await bbsReq.otherUserInfo(props.gid.toString(), props.uid, cookie.value);
+    resp = await bbsReq.otherUserInfo(targetGid.toString(), targetUid, cookie.value);
+    if (!isActiveRequest(sessionId, targetUid)) return;
     if (resp.retcode !== 0) {
       showSnackbar.warn(`[${resp.retcode}] ${resp.message}`);
       await TGLogger.Warn(`[vp-overlay-user] 获取用户信息失败：[${resp.retcode}] ${resp.message}`);
@@ -171,10 +206,12 @@ async function loadUser(): Promise<void> {
     }
   } catch (e) {
     const errMsg = TGHttps.getErrMsg(e);
+    if (!isActiveRequest(sessionId, targetUid)) return;
     showSnackbar.error(`获取用户信息失败：${errMsg}`);
     await TGLogger.Error(`[vp-overlay-user] 获取用户信息异常：${errMsg}`);
     return;
   }
+  if (resp.data.user_info.uid !== targetUid) return;
   userInfo.value = resp.data.user_info;
   followRelation.value = resp.data.follow_relation;
 }
@@ -219,283 +256,251 @@ function isCurrentAccount(snapshot: AccountSnapshot): boolean {
   );
 }
 
+function isFollowSessionValid(sessionId: number, snapshot: AccountSnapshot): boolean {
+  return isActiveRequest(sessionId, snapshot.targetUid) && isCurrentAccount(snapshot);
+}
+
+async function confirmOverlayUnfollow(
+  sessionId: number,
+  snapshot: AccountSnapshot,
+): Promise<boolean> {
+  const nickname = userInfo.value?.nickname.trim() || `用户 ${snapshot.targetUid}`;
+  const confirmed = await showDialog.checkF({
+    cancelLabel: "继续关注",
+    confirmLabel: "取消关注",
+    text: `确定要取消关注“${nickname}”吗？`,
+    title: "取消关注",
+  });
+  return Boolean(confirmed) && isFollowSessionValid(sessionId, snapshot);
+}
+
+function applyOverlayFollowSuccess(relation: TGApp.BBS.User.FollowRelation, follow: boolean): void {
+  followRelation.value = { ...relation, is_following: follow };
+  showSnackbar.success(follow ? "关注成功" : "已取消关注");
+}
+
+async function submitOverlayFollow(
+  sessionId: number,
+  snapshot: AccountSnapshot,
+  relation: TGApp.BBS.User.FollowRelation,
+  follow: boolean,
+): Promise<void> {
+  followLoading.value = true;
+  try {
+    const response = await communityReq.setFollow(snapshot.cookie, snapshot.targetUid, follow);
+    if (!isFollowSessionValid(sessionId, snapshot)) return;
+    if (response.retcode !== 0) throw new Error(`[${response.retcode}] ${response.message}`);
+    applyOverlayFollowSuccess(relation, follow);
+  } catch (cause) {
+    if (!isFollowSessionValid(sessionId, snapshot)) return;
+    showSnackbar.error(`${follow ? "关注" : "取消关注"}失败：${TGHttps.getErrMsg(cause)}`);
+  } finally {
+    if (sessionId === activeSessionId) followLoading.value = false;
+  }
+}
+
 /**
  * 切换对目标用户的关注状态
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @returns 无返回值
  */
 async function toggleFollow(): Promise<void> {
   const relation = followRelation.value;
   const snapshot = getAccountSnapshot();
   if (relation === undefined || snapshot === undefined || followLoading.value) return;
+  const sessionId = activeSessionId;
   const follow = !relation.is_following;
-  if (!follow) {
-    const nickname = userInfo.value?.nickname.trim() || `用户 ${snapshot.targetUid}`;
-    const confirmed = await showDialog.checkF({
-      cancelLabel: "继续关注",
-      confirmLabel: "取消关注",
-      text: `确定要取消关注“${nickname}”吗？`,
-      title: "取消关注",
-    });
-    if (!confirmed || !isCurrentAccount(snapshot)) return;
-  }
-  followLoading.value = true;
-  try {
-    const response = await communityReq.setFollow(snapshot.cookie, snapshot.targetUid, follow);
-    if (!isCurrentAccount(snapshot)) return;
-    if (response.retcode !== 0) throw new Error(`[${response.retcode}] ${response.message}`);
-    followRelation.value = { ...relation, is_following: follow };
-    showSnackbar.success(follow ? "关注成功" : "已取消关注");
-  } catch (cause) {
-    if (!isCurrentAccount(snapshot)) return;
-    showSnackbar.error(`${follow ? "关注" : "取消关注"}失败：${TGHttps.getErrMsg(cause)}`);
-  } finally {
-    followLoading.value = false;
-  }
+  if (!follow && !(await confirmOverlayUnfollow(sessionId, snapshot))) return;
+  await submitOverlayFollow(sessionId, snapshot, relation, follow);
 }
 
-async function loadPosts(): Promise<void> {
-  if (load.value) return;
-  load.value = true;
+async function fetchUserPosts(
+  sessionId: number,
+  targetUid: string,
+): Promise<TGApp.BBS.Post.UserPostResp["data"] | undefined> {
+  try {
+    const resp = await postReq.user.post(targetUid, 0, offset.value);
+    if (!isActiveRequest(sessionId, targetUid)) return undefined;
+    if (resp.retcode === 0) return resp.data;
+    showSnackbar.warn(`[${resp.retcode}] ${resp.message}`);
+  } catch (e) {
+    if (!isActiveRequest(sessionId, targetUid)) return undefined;
+    showSnackbar.error(`获取用户帖子失败：${TGHttps.getErrMsg(e)}`);
+    await TGLogger.Error("[VpOverlayUser] 获取用户帖子异常");
+    await TGLogger.Error(`[VpOverlayUser] ${e}`);
+  }
+  load.value = false;
+  visible.value = false;
+  return undefined;
+}
+
+async function loadPosts(sessionId: number, targetUid: string): Promise<void> {
+  if (!isActiveRequest(sessionId, targetUid) || load.value) return;
   if (isLast.value) {
     showSnackbar.warn("没有更多了");
-    load.value = false;
     return;
   }
-  let resp: TGApp.BBS.Post.UserPostResp | undefined;
-  try {
-    resp = await postReq.user.post(props.uid, 0, offset.value);
-    if (resp.retcode !== 0) {
-      showSnackbar.warn(`[${resp.retcode}] ${resp.message}`);
-      load.value = false;
-      visible.value = false;
-      return;
-    }
-  } catch (e) {
-    const errMsg = TGHttps.getErrMsg(e);
-    showSnackbar.error(`获取用户帖子失败：${errMsg}`);
-    await TGLogger.Error(`[VpOverlayUser] 获取用户帖子异常`);
-    await TGLogger.Error(`[VpOverlayUser] ${e}`);
-    load.value = false;
-    visible.value = false;
-    return;
-  }
-  offset.value = resp.data.next_offset;
-  isLast.value = resp.data.is_last;
-  results.value = results.value.concat(resp.data.list);
+  load.value = true;
+  const data = await fetchUserPosts(sessionId, targetUid);
+  if (data === undefined) return;
+  offset.value = data.next_offset;
+  isLast.value = data.is_last;
+  results.value = results.value.concat(data.list);
   load.value = false;
-  showSnackbar.success(`成功加载${resp.data.list.length}条数据`);
+  showSnackbar.success(`成功加载 ${data.list.length} 条数据`);
 }
 </script>
 <style lang="scss" scoped>
-.vp-ou-box {
-  position: relative;
-  display: flex;
-  width: 400px;
-  height: 500px;
-  box-sizing: border-box;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: 10px;
-  border-radius: 5px;
-  background-color: var(--box-bg-1);
-  row-gap: 8px;
+.vp-ou-fallback-title {
+  margin: 0;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 24px;
 }
 
 .vp-ou-user {
   position: relative;
   display: flex;
-  max-width: 100%;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
+  width: fit-content;
+  align-items: center;
+  border-radius: 4px;
   cursor: pointer;
-  row-gap: 4px;
-}
-
-.vp-ouu-info {
-  position: relative;
-  display: flex;
-  max-width: 100%;
-  align-items: center;
-  justify-content: center;
-
-  .left {
-    position: relative;
-    display: flex;
-    width: 50px;
-    height: 50px;
-    box-sizing: border-box;
-    align-items: center;
-    justify-content: center;
-    padding: 5px;
-
-    .avatar {
-      position: relative;
-      display: flex;
-      width: 40px;
-      height: 40px;
-      align-items: center;
-      justify-content: center;
-      border-radius: 50%;
-      background: var(--common-shadow-1);
-
-      img {
-        width: 100%;
-        height: 100%;
-        border-radius: 50%;
-        object-fit: contain;
-      }
-    }
-
-    .pendant {
-      position: absolute;
-      top: 0;
-      left: 0;
-      display: flex;
-      width: 50px;
-      height: 50px;
-      align-items: center;
-      justify-content: center;
-
-      img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-      }
-    }
-  }
-
-  .right {
-    position: relative;
-    display: flex;
-    max-width: calc(100% - 50px);
-    height: 50px;
-    flex-direction: column;
-    align-items: flex-start;
-    color: var(--box-text-4);
-
-    .title {
-      position: relative;
-      display: flex;
-      overflow: hidden;
-      align-items: center;
-      justify-content: center;
-      column-gap: 4px;
-      font-family: var(--font-title);
-      font-size: 16px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-
-      .title {
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .level {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0 2px;
-        border-radius: 2px;
-        background: v-bind(levelColor); /* stylelint-disable-line value-keyword-case */
-        color: var(--tgc-white-1);
-        font-size: 12px;
-      }
-    }
-
-    .desc {
-      overflow: hidden;
-      width: 100%;
-      max-width: 100%;
-      height: 26px;
-      border-top: 2px solid var(--common-shadow-2);
-      font-size: 14px;
-      opacity: 0.7;
-      text-align: left;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      word-break: break-all;
-    }
-  }
-}
-
-.vp-ou-mid {
-  position: relative;
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 
-.vp-ouu-extra {
+.vp-ouu-avatar-wrap {
   position: relative;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--box-text-4);
-  column-gap: 8px;
-  font-size: 12px;
-  opacity: 0.6;
-}
-
-.vp-ou-follow {
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
+  width: 48px;
+  height: 48px;
   box-sizing: border-box;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 4px;
-  background: var(--box-bg-2);
-  color: var(--box-text-2);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+  padding: 4px;
+}
 
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
+.vp-ouu-avatar {
+  display: flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--common-shadow-1);
 
-  &:focus-visible {
-    outline: 1px solid var(--tgc-od-orange);
-    outline-offset: 1px;
-  }
-
-  &:hover:not(:disabled) {
-    border-color: var(--common-shadow-2);
-    background: var(--box-bg-3);
+  img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: contain;
   }
 }
 
-.vp-ou-divider {
+.vp-ouu-pendant {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 48px;
+  height: 48px;
+  align-items: center;
+  justify-content: center;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
+
+.vp-ouu-right {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vp-ouu-title-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.vp-ouu-nickname {
+  overflow: hidden;
+  margin: 0;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vp-ouu-level {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: v-bind(levelColor); /* stylelint-disable-line value-keyword-case */
+  color: var(--tgc-white-1);
+  font-family: var(--font-title);
+  font-size: 11px;
+  font-weight: normal;
+  line-height: 16px;
+}
+
+.vp-ouu-desc {
+  overflow: hidden;
+  color: var(--box-text-4);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vp-ou-info {
   position: relative;
-  width: 100%;
-  height: 1px;
-  background-color: var(--common-shadow-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  column-gap: 12px;
 }
 
 .vp-ou-list {
   position: relative;
   display: flex;
   width: 100%;
-  height: 100%;
+  max-height: 520px;
   box-sizing: border-box;
   flex-direction: column;
-  padding-bottom: 8px;
+  padding-right: 4px;
   overflow-y: auto;
-  row-gap: 10px;
+  row-gap: 8px;
+}
+
+.vp-ou-state {
+  display: flex;
+  min-height: 140px;
+  align-items: center;
+  justify-content: center;
+  color: var(--box-text-4);
+  font-size: 13px;
+  gap: 8px;
 }
 
 .vp-ou-item {
-  height: fit-content;
+  height: 162px;
+  box-sizing: border-box;
   flex-shrink: 0;
 }
 </style>

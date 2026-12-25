@@ -460,6 +460,10 @@ function openDrafts(): void {
 }
 
 .community-profile-publish-type {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
   min-width: 0;
   min-height: 44px;
@@ -476,8 +480,8 @@ function openDrafts(): void {
   gap: 4px;
   line-height: 20px;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
   white-space: nowrap;
 
   &:focus-visible {

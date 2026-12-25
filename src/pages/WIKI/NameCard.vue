@@ -192,6 +192,7 @@ function searchNameCard(): void {
     column-gap: 4px;
     font-family: var(--font-title);
     font-size: 20px;
+    font-weight: normal;
   }
 }
 

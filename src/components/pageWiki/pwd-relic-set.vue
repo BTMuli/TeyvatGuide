@@ -130,6 +130,7 @@ function loadPosInfo(): void {
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 }
 
 .pwd-rss-pos.v-btn-toggle,
@@ -148,6 +149,7 @@ function loadPosInfo(): void {
   :nth-child(1),
   :nth-child(2) {
     font-family: var(--font-title);
+    font-weight: normal;
   }
 
   :nth-child(1) {
@@ -178,6 +180,7 @@ function loadPosInfo(): void {
   span {
     font-family: var(--font-title);
     font-size: 18px;
+    font-weight: normal;
   }
 
   img {

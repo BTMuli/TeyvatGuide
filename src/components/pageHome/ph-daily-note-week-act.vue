@@ -78,7 +78,6 @@ function getDayIcon(day: number): string {
   border-radius: 4px;
   background: var(--box-bg-2);
   gap: 4px;
-  transition: all 0.3s ease;
 
   &.pdnwa-incomplete {
     background: linear-gradient(135deg, var(--tgc-od-orange) 0%, var(--box-bg-2) 80%);
@@ -115,6 +114,7 @@ function getDayIcon(day: number): string {
   justify-content: space-between;
   font-family: var(--font-title);
   font-size: 13px;
+  font-weight: normal;
   gap: 4px;
 }
 

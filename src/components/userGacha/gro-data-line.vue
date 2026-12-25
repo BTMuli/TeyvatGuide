@@ -176,6 +176,7 @@ const progressWidth = computed<string>(() => {
 .gro-dl-cnt {
   color: var(--common-text-title);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .gro-dl-hint {
@@ -189,6 +190,7 @@ const progressWidth = computed<string>(() => {
   background: var(--box-bg-3);
   color: v-bind(progressColor); /* stylelint-disable-line value-keyword-case */
   font-family: var(--font-title);
+  font-weight: normal;
   transform: rotate(25deg);
 }
 

@@ -1,49 +1,38 @@
 <template>
-  <div :class="['cp-user', { 'cp-user--action': action }]">
-    <button
-      :aria-label="`查看 ${relation.user.nickname || '用户'} 的米游社主页`"
-      class="cp-user-main"
-      type="button"
-      @click="handleOpenProfile"
-    >
-      <CpAvatar :size="48" :user="relation.user" />
-      <span class="cp-user-content">
-        <span class="cp-user-heading">
-          <span :title="relation.user.nickname" class="cp-user-name">
-            {{ relation.user.nickname }}
-          </span>
-          <span class="cp-user-id">ID: {{ relation.user.uid }}</span>
-          <span
-            v-if="relationState"
-            :aria-label="relationState.label"
-            :title="relationState.label"
-            class="cp-user-relation"
-            role="img"
-          >
-            <v-icon aria-hidden="true" size="14">{{ relationState.icon }}</v-icon>
-          </span>
-          <span v-if="relation.is_new" class="cp-user-new">新</span>
-        </span>
-        <span :title="introduction" class="cp-user-introduction">{{ introduction }}</span>
-      </span>
-      <v-icon aria-hidden="true" class="cp-user-arrow" size="20">mdi-chevron-right</v-icon>
-    </button>
-    <v-btn
-      v-if="action"
-      :aria-label="actionLabel"
-      :class="['cp-user-action', { 'cp-user-action--danger': action === 'unfollow' }]"
-      :disabled="actionDisabled"
-      :icon="actionIcon"
-      :loading="actionLoading"
-      :title="actionLabel"
-      size="small"
-      variant="text"
-      @click="handleAction"
-    />
+  <div class="cp-user" @click="handleOpenProfile">
+    <CpAvatar :size="48" :user="relation.user" />
+    <div class="cp-user-content">
+      <div class="cp-user-heading">
+        <TUserFollow
+          v-if="action || following || relation.is_followed"
+          :following
+          :followed="action === 'follow-back' || relation.is_followed"
+          :size="20"
+          :readonly="!action"
+          :disabled="actionDisabled"
+          :loading="actionLoading"
+          @toggle="handleAction"
+        />
+        <button
+          :aria-label="`查看 ${relation.user.nickname || '用户'} 的米游社主页`"
+          :title="relation.user.nickname"
+          class="cp-user-name"
+          type="button"
+          @click.stop="handleOpenProfile"
+        >
+          {{ relation.user.nickname }}
+        </button>
+        <span class="cp-user-id">ID: {{ relation.user.uid }}</span>
+        <span v-if="relation.is_new" class="cp-user-new">新</span>
+      </div>
+      <span :title="introduction" class="cp-user-introduction">{{ introduction }}</span>
+    </div>
+    <v-icon aria-hidden="true" class="cp-user-arrow" size="20">mdi-chevron-right</v-icon>
   </div>
 </template>
 
 <script lang="ts" setup>
+import TUserFollow from "@comp/app/t-user-follow.vue";
 import CpAvatar from "@comp/comiProf/cp-avatar.vue";
 import { computed } from "vue";
 
@@ -58,7 +47,6 @@ type CpUserEmits = {
   followBack: [relation: TGApp.BBS.Community.UserRelation];
   unfollow: [relation: TGApp.BBS.Community.UserRelation];
 };
-type RelationState = { icon: string; label: string };
 
 const {
   relation,
@@ -67,22 +55,13 @@ const {
   actionDisabled = false,
 } = defineProps<CpUserProps>();
 const emit = defineEmits<CpUserEmits>();
-const relationState = computed<RelationState | undefined>(() => {
-  if (relation.is_follow && relation.is_followed)
-    return { icon: "mdi-account-multiple-check-outline", label: "互相关注" };
-  if (relation.is_follow || relation.is_following)
-    return { icon: "mdi-account-check-outline", label: "已关注" };
-  if (relation.is_followed) return { icon: "mdi-account-heart-outline", label: "关注你" };
-  return undefined;
-});
+const following = computed<boolean>(
+  () => action === "unfollow" || relation.is_follow || relation.is_following,
+);
 const introduction = computed<string>(() => {
   const value = relation.user.introduce.trim();
   return value || "这个人还没有填写简介";
 });
-const actionLabel = computed<string>(() => (action === "follow-back" ? "回关" : "取消关注"));
-const actionIcon = computed<string>(() =>
-  action === "follow-back" ? "mdi-account-plus-outline" : "mdi-account-minus-outline",
-);
 
 function handleOpenProfile(): void {
   emit("openProfile", relation.user.uid);
@@ -96,72 +75,26 @@ function handleAction(): void {
 
 <style lang="scss" scoped>
 .cp-user {
-  --cp-user-padding-inline: 16px;
-
-  position: relative;
   display: flex;
   width: 100%;
   min-width: 0;
   align-items: center;
-  padding: 12px var(--cp-user-padding-inline);
+  padding: 12px 16px;
   border: 1px solid var(--common-shadow-1);
   border-radius: 8px;
   background: var(--box-bg-1);
   color: var(--app-page-content);
+  cursor: pointer;
   gap: 8px;
   text-align: left;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover {
     border-color: var(--common-shadow-2);
     background: var(--box-bg-4);
   }
-}
-
-.cp-user-main {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-  gap: 8px;
-  text-align: left;
-
-  &:focus-visible {
-    border-radius: 4px;
-    outline: 2px solid var(--common-text-title);
-    outline-offset: 2px;
-  }
-}
-
-.cp-user-action {
-  position: absolute;
-  top: 50%;
-  right: calc(var(--cp-user-padding-inline) + 28px);
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--common-shadow-1);
-  background: var(--box-bg-2);
-  color: var(--common-text-title);
-  transform: translateY(-50%);
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-
-  &:hover {
-    border-color: var(--common-shadow-2);
-    background: var(--box-bg-3);
-  }
-}
-
-.cp-user-action--danger {
-  color: var(--tgc-od-red);
 }
 
 .cp-user-content {
@@ -170,10 +103,6 @@ function handleAction(): void {
   flex: 1 1 auto;
   flex-direction: column;
   gap: 4px;
-}
-
-.cp-user--action .cp-user-content {
-  padding-right: 40px;
 }
 
 .cp-user-heading {
@@ -187,12 +116,23 @@ function handleAction(): void {
   overflow: hidden;
   min-width: 0;
   flex: 0 1 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
   color: var(--common-text-title);
+  cursor: pointer;
   font-family: var(--font-title);
   font-size: 16px;
   font-weight: normal;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  &:focus-visible {
+    outline: 2px solid var(--common-text-title);
+    outline-offset: 2px;
+  }
 }
 
 .cp-user-id {
@@ -204,13 +144,6 @@ function handleAction(): void {
   font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
-}
-
-.cp-user-relation {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  color: var(--box-text-4);
 }
 
 .cp-user-new {
@@ -242,15 +175,12 @@ function handleAction(): void {
 
 @media (width <= 640px) {
   .cp-user {
-    --cp-user-padding-inline: 12px;
-
     padding: 12px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cp-user,
-  .cp-user-action {
+  .cp-user {
     transition: none;
   }
 }

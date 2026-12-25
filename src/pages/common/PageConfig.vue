@@ -53,15 +53,23 @@ import TcUserBadge from "@comp/pageConfig/tc-userBadge.vue";
 }
 
 .config-right {
+  --badge-gap: 12px;
+  --badge-shadow: var(--common-shadow-2);
+
   position: relative;
   display: flex;
   overflow: hidden auto;
-  width: 256px;
-  height: 100%;
+  width: 272px;
   box-sizing: border-box;
   flex-direction: column;
   flex-shrink: 0;
   justify-content: flex-start;
-  row-gap: 8px;
+  padding: 8px;
+  margin: -8px;
+  row-gap: var(--badge-gap);
+}
+
+.dark .config-right {
+  --badge-shadow: var(--common-shadow-t-4);
 }
 </style>

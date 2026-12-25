@@ -562,16 +562,9 @@ function formatBytes(bytes: number): string {
 }
 
 .task-note {
-  color: var(--box-text-2);
+  margin: 0;
+  color: var(--tgc-od-red);
   font-size: 12px;
   line-height: 16px;
-}
-
-.task-note {
-  margin: 0;
-}
-
-.task-note {
-  color: var(--tgc-red-2);
 }
 </style>

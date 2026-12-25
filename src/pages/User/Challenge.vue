@@ -21,11 +21,11 @@
             <span>{{ maskUidTail(item) }}</span>
           </template>
         </v-select>
-        <v-btn class="ucp-btn" rounded variant="elevated" @click="toAbyss()">
+        <v-btn :rounded="true" class="ucp-btn" variant="elevated" @click="toAbyss()">
           <img alt="abyss" src="/UI/nav/userAbyss.webp" />
           <span>深境螺旋</span>
         </v-btn>
-        <v-btn class="ucp-btn" rounded variant="elevated" @click="toCombat()">
+        <v-btn :rounded="true" class="ucp-btn" variant="elevated" @click="toCombat()">
           <img alt="abyss" src="/UI/nav/userCombat.webp" />
           <span>真境剧诗</span>
         </v-btn>
@@ -96,7 +96,7 @@
         </div>
       </v-tab>
     </v-tabs>
-    <v-window v-model="userTab" class="ucb-window">
+    <v-window v-model="userTab" class="ucb-window" direction="vertical">
       <v-window-item
         v-for="item in localChallenge"
         :key="item.id"
@@ -429,6 +429,7 @@ async function deleteChallenge(): Promise<void> {
   column-gap: 8px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 
   img {
     width: 32px;
@@ -570,6 +571,7 @@ async function deleteChallenge(): Promise<void> {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 1.5rem;
+  font-weight: normal;
   row-gap: 12px;
 }
 

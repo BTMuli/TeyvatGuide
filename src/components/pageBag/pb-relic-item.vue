@@ -129,6 +129,7 @@ $pb-ri-base: v-bind(idColor); /* stylelint-disable-line value-keyword-case */
   color: var(--tgc-white-1);
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
   vertical-align: center;
 }
 
@@ -151,6 +152,7 @@ $pb-ri-base: v-bind(idColor); /* stylelint-disable-line value-keyword-case */
   border-bottom-left-radius: 12px;
   font-family: var(--font-title);
   font-size: 10px;
+  font-weight: normal;
   line-height: 12px;
   text-align: center;
 }

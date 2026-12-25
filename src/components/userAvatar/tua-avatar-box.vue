@@ -61,7 +61,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import TSUserAvatar from "@Sqlm/userAvatar.js";
 import { getRcStar, getZhElement } from "@utils/common/toolFunc.js";
 import wikiUtils from "@utils/game/wikiUtils.js";

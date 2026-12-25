@@ -1,0 +1,45 @@
+/**
+ * 设置页卡片的磨砂背景与彩色光源
+ * @since Beta v0.14.4
+ */
+$app-user-light: radial-gradient(circle 88px at 80% 50%, #a6bdf5bf, transparent);
+$user-hutao-light: radial-gradient(circle 124px at 18% 50%, #68c9f799, transparent);
+
+@mixin surface($base, $top-light, $bottom-light) {
+  $bleed: 32px;
+  $radius: 160px;
+
+  // 将相邻卡片的两半光晕对齐到间隙中心，避免卡片高度影响光源位置。
+  $offset: calc(#{$bleed - $radius} - var(--badge-gap) / 2);
+
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: $base;
+  box-shadow:
+    0 1px 2px var(--badge-shadow),
+    0 3px 6px -1px var(--badge-shadow);
+  isolation: isolate;
+
+  &::before {
+    position: absolute;
+    z-index: -1;
+    background-image: $top-light, $bottom-light;
+    background-position:
+      center top $offset,
+      center bottom $offset;
+    background-repeat: no-repeat;
+    background-size: 100% ($radius * 2);
+    content: "";
+    filter: blur(28px);
+    inset: -$bleed;
+    pointer-events: none;
+  }
+
+  :deep(.v-btn--icon.v-btn--variant-outlined) {
+    border-color: #ffffff52;
+    background-color: #ffffff12;
+  }
+}

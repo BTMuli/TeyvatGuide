@@ -19,7 +19,9 @@
         @click="switchR(set)"
       />
     </template>
-    <PwdRelicSet v-if="curSet" :set="curSet" />
+    <Transition mode="out-in" name="twg-detail">
+      <PwdRelicSet v-if="curSet" :key="curSet.id" :set="curSet" />
+    </Transition>
   </TwgCatalog>
   <TwoSelectR v-model="showSelect" v-model:reset="resetSelect" @select-r="handleSelect" />
 </template>

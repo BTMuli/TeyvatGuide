@@ -1,28 +1,52 @@
 <template>
   <div class="tab-box">
     <img alt="App" class="tab-icon" src="/icon.webp" />
-    <div class="tab-info click" title="点击前往 Github Release" @click="toRelease()">
+    <button
+      aria-label="前往 GitHub Release"
+      class="tab-title"
+      title="前往 GitHub Release"
+      type="button"
+      @click="toRelease()"
+    >
       TeyvatGuide Beta
-    </div>
-    <div class="tab-info">{{ versionApp }}_{{ buildTime }}</div>
+    </button>
+    <div class="tab-version">{{ versionApp }}_{{ buildTime }}</div>
     <div class="tab-links">
-      <div class="tab-link" title="点击加入反馈群" @click="toGroup()">
+      <button
+        aria-label="加入反馈群"
+        class="tab-link"
+        title="加入反馈群"
+        type="button"
+        @click="toGroup()"
+      >
         <img alt="qq" src="/platforms/other/qq.webp" />
-      </div>
-      <div :title="`当前提交:${buildHash}`" class="tab-link" @click="toGithub()">
+      </button>
+      <button
+        :aria-label="`查看当前提交 ${buildHash}`"
+        :title="`当前提交：${buildHash}`"
+        class="tab-link"
+        type="button"
+        @click="toGithub()"
+      >
         <img alt="github" src="/platforms/other/github.webp" />
-      </div>
-      <div class="tab-link" title="点击查看商店页面" @click="toStore()">
+      </button>
+      <button
+        aria-label="查看商店页面"
+        class="tab-link"
+        title="查看商店页面"
+        type="button"
+        @click="toStore()"
+      >
         <img alt="store" src="/platforms/other/microsoft-store.webp" />
-      </div>
+      </button>
       <button
         aria-label="查看更新说明"
         class="tab-link"
-        title="点击查看更新说明"
+        title="查看更新说明"
         type="button"
         @click="toSite()"
       >
-        <v-icon color="white">mdi-update</v-icon>
+        <v-icon color="var(--tgc-white-1)" size="22">mdi-update</v-icon>
       </button>
     </div>
   </div>
@@ -64,56 +88,116 @@ function toSite(): void {
 }
 </script>
 <style lang="scss" scoped>
+@use "./badge";
+
 .tab-box {
-  position: relative;
+  @include badge.surface(
+    linear-gradient(165deg, #f99b99ff, #d47588ff 38%, #914a66ff 70%, #79547fff),
+    radial-gradient(circle 160px at 15% 55%, #ffb392b3, transparent),
+    badge.$app-user-light
+  );
+
   display: flex;
-  width: 100%;
+  box-sizing: border-box;
   flex-direction: column;
-  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 10px;
-  border-radius: 8px;
-  background-image: linear-gradient(to right, #f78ca0 0%, #f9748f 19%, #fd868c 60%, #fe9a8b 100%);
+  padding: 12px;
+  gap: 4px;
 }
 
 .tab-icon {
-  width: 200px;
+  width: 180px;
+  height: 180px;
   aspect-ratio: 1 / 1;
+  filter: drop-shadow(0 4px 8px #00000026);
 }
 
-.tab-info {
+.tab-title {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
+  padding: 2px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tgc-white-1);
+  cursor: pointer;
+  font-family: var(--font-title);
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 22px;
+  text-align: center;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:hover {
+    background: #ffffff24;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--tgc-white-1);
+    outline-offset: 2px;
+  }
+}
+
+.tab-version {
   color: var(--tgc-white-1);
   font-family: var(--font-title);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: normal;
+  line-height: 18px;
   text-align: center;
-  text-shadow: 0 0 2px #13547acc;
   word-break: break-all;
-}
-
-.tab-info.click {
-  color: var(--tgc-yellow-1);
-  cursor: pointer;
 }
 
 .tab-links {
   display: flex;
-  backdrop-filter: blur(20px);
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
   column-gap: 10px;
 }
 
 .tab-link {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   display: flex;
+  width: 36px;
+  height: 36px;
+  box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 2px;
+  border: 1px solid #ffffff40;
+  border-radius: 8px;
+  backdrop-filter: blur(12px);
+  background: #ffffff1f;
   cursor: pointer;
-}
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
 
-.tab-link img {
-  width: 32px;
-  height: 32px;
+  &:hover {
+    border-color: #ffffff80;
+    background: #ffffff38;
+    transform: translateY(-1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--tgc-white-1);
+    outline-offset: 2px;
+  }
+
+  img {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+  }
 }
 </style>

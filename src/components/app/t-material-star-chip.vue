@@ -68,6 +68,23 @@ const isEmpty = computed<boolean>(() => {
 <style lang="scss" scoped>
 @use "@styles/utils.scss" as utils;
 
+.tmsc-owned {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding-right: 4px;
+  padding-left: 12px;
+  border-top: unset;
+  border-right: unset;
+  border-bottom-left-radius: 12px;
+  font-family: var(--font-title);
+  font-size: 10px;
+  font-weight: normal;
+  line-height: 12px;
+  text-align: center;
+}
+
 .tmsc-box {
   position: relative;
   display: flex;

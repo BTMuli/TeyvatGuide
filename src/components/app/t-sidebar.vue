@@ -743,6 +743,7 @@ async function openTravelersTales(): Promise<void> {
   position: relative;
   height: 100%;
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .mid-menu {
@@ -766,7 +767,7 @@ async function openTravelersTales(): Promise<void> {
   width: 24px;
   height: 24px;
   border-radius: 4px;
-  transition: transform 0.2s ease;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.paimon {
     position: relative;
@@ -781,7 +782,7 @@ async function openTravelersTales(): Promise<void> {
   }
 
   &:hover {
-    transform: scale(1.15);
+    transform: scale(1.12);
   }
 }
 
@@ -809,7 +810,7 @@ async function openTravelersTales(): Promise<void> {
   backdrop-filter: blur(4px);
   background: var(--common-shadow-1);
   color: var(--app-side-content);
-  transition: transform 0.2s ease;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 
   &.active {
     transform: rotate(90deg);
@@ -820,6 +821,7 @@ async function openTravelersTales(): Promise<void> {
   background: var(--app-side-bg) !important;
   color: var(--app-side-content) !important;
   font-family: var(--font-title);
+  font-weight: normal;
 
   :deep(.v-list-item__spacer) {
     width: 0 !important;
@@ -855,6 +857,7 @@ async function openTravelersTales(): Promise<void> {
   grid-column: span 2;
   place-items: center;
   text-decoration: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:nth-child(n + 4) {
     grid-column: span 3;
@@ -865,7 +868,7 @@ async function openTravelersTales(): Promise<void> {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--common-text-title);
+    outline: 2px solid var(--common-focus-ring);
     outline-offset: -2px;
   }
 
@@ -894,7 +897,7 @@ async function openTravelersTales(): Promise<void> {
 .side-icon-menu {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: 4px;
   margin-right: 10px;
 
   &[alt="relicIcon"] {
@@ -903,6 +906,18 @@ async function openTravelersTales(): Promise<void> {
 
   &.side-avatar {
     border-radius: 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-icon,
+  .side-expand-icon,
+  .side-menu-icon-item {
+    transition: none;
+  }
+
+  .side-icon:hover {
+    transform: none;
   }
 }
 </style>

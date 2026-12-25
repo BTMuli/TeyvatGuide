@@ -71,7 +71,8 @@ const selectedData = computed<TGApp.Plugins.Hutao.Abyss.TeamCombination | undefi
   align-items: stretch;
   justify-content: flex-start;
   padding: 8px;
-  border-radius: 6px;
+  border: 1px solid var(--common-shadow-1);
+  border-radius: 8px;
   background: var(--box-bg-2);
   row-gap: 8px;
 }

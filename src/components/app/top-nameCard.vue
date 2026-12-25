@@ -1,11 +1,11 @@
 <!-- 名片栏组件 -->
 <template>
   <div
+    :class="props.finish ? '' : 'grey'"
+    :style="{ backgroundImage: `url('/WIKI/nameCard/bg/${props.data.name}.webp')` }"
+    :title="props.data.name"
     class="top-nc-box"
     @click="emit('selected', props.data)"
-    :class="props.finish ? '' : 'grey'"
-    :title.attr="props.data.name"
-    :style="{ backgroundImage: `url('/WIKI/nameCard/bg/${props.data.name}.webp')` }"
   >
     <div class="top-nc-bgc" />
     <div class="top-nc-prepend">
@@ -52,7 +52,15 @@ const emit = defineEmits<TopNameCardEmits>();
   column-gap: 8px;
   cursor: pointer;
   font-family: var(--font-title);
-  transition: filter 0.5s ease-in-out;
+  font-weight: normal;
+  transition:
+    filter var(--motion-duration-slow) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+
+  &:hover {
+    border-color: var(--common-shadow-2);
+  }
 
   &.grey {
     filter: grayscale(1);
@@ -122,5 +130,11 @@ const emit = defineEmits<TopNameCardEmits>();
   text-overflow: ellipsis;
   text-shadow: 0 0 2px var(--box-bg-1);
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-nc-box {
+    transition: none;
+  }
 }
 </style>

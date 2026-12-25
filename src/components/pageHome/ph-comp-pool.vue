@@ -1,14 +1,13 @@
 <!-- 首页限时祈愿组件 -->
 <template>
   <THomeCard :append="isLogin" modernShare title="限时祈愿">
-    <template #title>
-      <span>限时祈愿</span>
+    <template #title-action>
       <button
         aria-label="刷新"
         class="tp-refresh tg-icon-button"
         title="刷新"
         type="button"
-        @click.stop="handleRefresh()"
+        @click="handleRefresh()"
       >
         <v-icon aria-hidden="true" size="small">mdi-refresh</v-icon>
       </button>
@@ -113,10 +112,13 @@ watch(
 );
 
 onMounted(async () => {
-  if (isUserPool.value) await loadUserPool();
-  else await loadObcPool();
-  emits("success");
-  isInit.value = true;
+  try {
+    if (isUserPool.value) await loadUserPool();
+    else await loadObcPool();
+  } finally {
+    emits("success");
+    isInit.value = true;
+  }
 });
 
 async function handleRefresh(): Promise<void> {
@@ -177,7 +179,6 @@ async function loadUserPool(forceReload: boolean = false): Promise<void> {
           }
           if (isRefreshing.value) isRefreshing.value = false;
           await TGLogger.Warn(`[PhCompPool][loadUserPool] ${resp2.retcode}-${resp2.message}`);
-          emits("success");
           return;
         }
         data = resp2.data;
@@ -188,7 +189,6 @@ async function loadUserPool(forceReload: boolean = false): Promise<void> {
         }
         if (isRefreshing.value) isRefreshing.value = false;
         await TGLogger.Warn(`[PhCompPool][loadUserPool] ${resp.retcode}-${resp.message}`);
-        emits("success");
         return;
       } else {
         data = resp.data;
@@ -204,7 +204,6 @@ async function loadUserPool(forceReload: boolean = false): Promise<void> {
     if (isRefreshing.value) isRefreshing.value = false;
     await TGLogger.Error("[PhCompPool][loadUserPool] 获取限时祈愿异常");
     await TGLogger.Error(`[PhCompPool][loadUserPool] ${e}`);
-    emits("success");
     return;
   }
   const pools = filterPools([
@@ -242,7 +241,6 @@ async function loadObcPool(): Promise<void> {
         await showLoading.end();
       }
       await TGLogger.Warn(`[PhCompPool][loadObcPool] ${resp.retcode}-${resp.message}`);
-      emits("success");
       return;
     }
   } catch (e) {
@@ -253,7 +251,6 @@ async function loadObcPool(): Promise<void> {
     }
     await TGLogger.Error("[PhCompPool][loadObcPool] 获取限时祈愿异常");
     await TGLogger.Error(`[PhCompPool][loadObcPool] ${e}`);
-    emits("success");
     return;
   }
   const list = resp.data.list;
@@ -280,7 +277,6 @@ function filterPools(
 </script>
 <style lang="scss" scoped>
 .tp-refresh {
-  margin-left: 8px;
   cursor: pointer;
 
   &:hover {

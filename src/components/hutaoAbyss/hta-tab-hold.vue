@@ -11,7 +11,7 @@
     items-per-page-text="每页"
     page-text="{0}–{1} / {2}"
   >
-    <template v-slot:item="{ item }">
+    <template #item="{ item }">
       <tr class="hta-th-tr">
         <td class="hta-th-icon">
           <TItemBox :model-value="getBoxData(item.AvatarId)" />
@@ -50,7 +50,7 @@
   </v-data-table>
 </template>
 <script lang="ts" setup>
-import TItemBox, { type TItemBoxData } from "@comp/app/t-itemBox.vue";
+import TItemBox, { type TItemBoxData } from "@comp/app/t-item-box.vue";
 import { computed, shallowRef } from "vue";
 import type { DataTableHeader } from "vuetify/lib/components/VDataTable/types.js";
 

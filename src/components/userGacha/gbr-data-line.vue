@@ -121,6 +121,7 @@ const progressWidth = computed<string>(() => {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 14px;
+  font-weight: normal;
   line-height: 18px;
 }
 
@@ -141,6 +142,7 @@ const progressWidth = computed<string>(() => {
 .gbr-dl-cnt {
   color: var(--common-text-title);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .gbr-dl-hint {
@@ -154,6 +156,7 @@ const progressWidth = computed<string>(() => {
   background: var(--box-bg-3);
   color: v-bind(progressColor); /* stylelint-disable-line value-keyword-case */
   font-family: var(--font-title);
+  font-weight: normal;
   transform: rotate(25deg);
 }
 </style>

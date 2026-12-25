@@ -299,6 +299,7 @@ function searchMaterial(): void {
   column-gap: 4px;
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
   white-space: nowrap;
 
   img {
@@ -333,17 +334,18 @@ function searchMaterial(): void {
   padding: 0 16px;
   color: var(--common-text-title);
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .twm-tab-count {
-  @include github-styles.github-tag-dark-gen(#e06c75);
+  @include github-styles.github-tag-dark-gen(#e06c75ff);
 
   display: inline-flex;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
   padding: 0 4px;
-  border-radius: 16px;
+  border-radius: 4px;
   margin-bottom: 8px;
   margin-left: 2px;
   font-family: var(--font-text);
@@ -359,6 +361,7 @@ function searchMaterial(): void {
   color: var(--common-text-title);
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
   gap: 12px;
 }
 
@@ -379,7 +382,7 @@ function searchMaterial(): void {
 }
 
 .twm-load-hint {
-  color: var(--common-text-secondary);
+  color: var(--box-text-4);
 }
 
 .twm-box {

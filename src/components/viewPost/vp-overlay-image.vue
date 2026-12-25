@@ -1,10 +1,16 @@
 <!-- 图片浮窗 -->
 <template>
-  <TOverlay v-model="visible" :outer-close="outerClose" blur-val="10px">
+  <TOverlay
+    v-model="visible"
+    :outerClose="outerClose"
+    blurVal="10px"
+    leftOffset="auto"
+    motion="fluent"
+  >
     <div class="tpoi-box">
       <div
         ref="VpOiTopRef"
-        :style="containerStyle"
+        :class="{ 'is-zoomed': isDragMode }"
         class="tpoi-top"
         @click="onBoxClick"
         @mousedown="onBoxMouseDown"
@@ -13,118 +19,134 @@
         @wheel="onWheel"
       >
         <img
+          v-if="displayLink"
+          :key="displayLink"
           ref="VpOiImgRef"
+          :class="{ 'is-dragging': isDragging, 'is-loading': showThumbnail }"
           :draggable="false"
-          :src="localLink"
+          :src="displayLink"
           :style="imgStyle"
           alt="图片"
           decoding="async"
           @click="onImgClick"
+          @error="onImgError"
           @load="onImgLoad"
           @mousedown="onImgMouseDown"
           @mousemove="onImgMouseMove"
           @mouseup="onImgMouseUp"
         />
-        <div :class="showScaleHint ? 'show' : 'hide'" class="tpoi-scale-hint">
-          {{ Math.round(displayScale * 100) }}%
-        </div>
+        <Transition :css="thumbnailState === 'ready'" name="tpoi-preview">
+          <img
+            v-if="showThumbnail"
+            :key="thumbnail"
+            :class="{ 'is-loading': thumbnailState !== 'ready' }"
+            :draggable="false"
+            :src="thumbnail"
+            :style="thumbnailStyle"
+            alt=""
+            class="tpoi-preview"
+            @click.stop
+            @error="thumbnailState = 'failed'"
+            @load="onThumbnailLoad"
+          />
+        </Transition>
       </div>
-      <div class="tpoi-bottom">
-        <template v-if="typeof props.image.insert.image !== 'string'">
-          <div class="tpoi-info">
-            <span class="tpoi-info-item">
-              <span>大小：</span>
-              <span>{{ fmtUtil.size(Number(props.image.insert.image.size) ?? 0) }}</span>
-            </span>
-            <span class="tpoi-info-item">
-              <span>尺寸：</span>
-              <span>
-                {{ props.image.insert.image.width }}x{{ props.image.insert.image.height }}
-              </span>
-            </span>
-            <span class="tpoi-info-item">
-              <span>格式：</span>
-              <span>{{ format }}</span>
-            </span>
-            <span class="tpoi-info-item">
-              <span>缩放：</span>
-              <span>{{ Math.round(displayScale * 100) }}%</span>
-            </span>
-          </div>
-        </template>
-        <template v-else-if="props.image.attributes">
-          <div class="tpoi-info">
-            <span v-if="props.image.attributes.size" class="tpoi-info-item">
-              <span>大小：</span>
-              <span>{{ fmtUtil.size(props.image.attributes.size ?? 0) }}</span>
+      <div :class="showScaleHint ? 'show' : 'hide'" class="tpoi-scale-hint">
+        {{ Math.round(displayScale * 100) }}%
+      </div>
+      <div class="tpoi-tools">
+        <span class="tpoi-zoom" role="group" title="缩放">
+          <v-progress-circular
+            v-if="imageLoading"
+            aria-label="图片加载中"
+            indeterminate
+            size="16"
+            tag="span"
+            width="2"
+          />
+          <v-icon v-else aria-hidden="true" icon="mdi-magnify" size="16" />
+          <span>{{ Math.round(displayScale * 100) }}%</span>
+        </span>
+        <v-menu :closeOnContentClick="false" :offset="12" :transition="false" location="top center">
+          <template #activator="{ props: menuProps }">
+            <button
+              v-bind="menuProps"
+              aria-label="图片信息"
+              class="tpoi-tool-btn tg-icon-button"
+              title="图片信息"
+              type="button"
+            >
+              <v-icon aria-hidden="true">mdi-information-outline</v-icon>
+            </button>
+          </template>
+          <div aria-label="图片信息" class="tpoi-info" role="group">
+            <span v-if="imageInfo.size" class="tpoi-info-item" role="group" title="大小">
+              <v-icon aria-hidden="true" icon="mdi-database-outline" size="16" />
+              <span>{{ fmtUtil.size(Number(imageInfo.size)) }}</span>
             </span>
             <span
-              v-if="props.image.attributes?.width && props.image.attributes?.height"
+              v-if="imageInfo.width && imageInfo.height"
               class="tpoi-info-item"
+              role="group"
+              title="尺寸"
             >
-              <span>尺寸：</span>
-              <span>{{ props.image.attributes.width }}x{{ props.image.attributes.height }}</span>
+              <v-icon aria-hidden="true" icon="mdi-aspect-ratio" size="16" />
+              <span>{{ imageInfo.width }}x{{ imageInfo.height }}</span>
             </span>
-            <span class="tpoi-info-item">
-              <span>格式：</span>
+            <span class="tpoi-info-item" role="group" title="格式">
+              <v-icon aria-hidden="true" icon="mdi-file-image-outline" size="16" />
               <span>{{ format }}</span>
             </span>
-            <span class="tpoi-info-item">
-              <span>缩放：</span>
-              <span>{{ Math.round(displayScale * 100) }}%</span>
-            </span>
           </div>
-        </template>
-        <div class="tpoi-tools">
-          <button
-            v-if="!showOri"
-            aria-label="查看原图"
-            class="tg-icon-button"
-            title="查看原图"
-            type="button"
-            @click="showOri = true"
-          >
-            <v-icon aria-hidden="true">mdi-magnify</v-icon>
-          </button>
-          <button
-            v-else
-            aria-label="切换背景色"
-            class="tg-icon-button"
-            title="切换背景色"
-            type="button"
-            @click="setBlackBg"
-          >
-            <v-icon aria-hidden="true">mdi-format-color-fill</v-icon>
-          </button>
-          <button
-            v-if="showCopy"
-            aria-label="复制到剪贴板"
-            class="tg-icon-button"
-            title="复制到剪贴板"
-            type="button"
-            @click="onCopy"
-          >
-            <v-icon aria-hidden="true">mdi-content-copy</v-icon>
-          </button>
-          <button
-            aria-label="下载到本地"
-            class="tg-icon-button"
-            title="下载到本地"
-            type="button"
-            @click="onDownload"
-          >
-            <v-icon aria-hidden="true">mdi-download</v-icon>
-          </button>
-          <button
-            aria-label="关闭浮窗"
-            class="tg-icon-button"
-            title="关闭浮窗"
-            type="button"
-            @click="visible = false"
-          >
-            <v-icon aria-hidden="true">mdi-close</v-icon>
-          </button>
-        </div>
+        </v-menu>
+        <button
+          v-if="!showOri"
+          aria-label="查看原图"
+          class="tpoi-tool-btn tg-icon-button"
+          title="查看原图"
+          type="button"
+          @click="showOri = true"
+        >
+          <v-icon aria-hidden="true">mdi-magnify</v-icon>
+        </button>
+        <button
+          v-else
+          aria-label="切换背景色"
+          class="tpoi-tool-btn tg-icon-button"
+          title="切换背景色"
+          type="button"
+          @click="setBlackBg"
+        >
+          <v-icon aria-hidden="true">mdi-format-color-fill</v-icon>
+        </button>
+        <button
+          v-if="showCopy"
+          aria-label="复制到剪贴板"
+          class="tpoi-tool-btn tg-icon-button"
+          title="复制到剪贴板"
+          type="button"
+          @click="onCopy"
+        >
+          <v-icon aria-hidden="true">mdi-content-copy</v-icon>
+        </button>
+        <button
+          aria-label="下载到本地"
+          class="tpoi-tool-btn tg-icon-button"
+          title="下载到本地"
+          type="button"
+          @click="onDownload"
+        >
+          <v-icon aria-hidden="true">mdi-download</v-icon>
+        </button>
+        <button
+          aria-label="关闭浮窗"
+          class="tpoi-tool-btn tg-icon-button"
+          title="关闭浮窗"
+          type="button"
+          @click="visible = false"
+        >
+          <v-icon aria-hidden="true">mdi-close</v-icon>
+        </button>
       </div>
     </div>
   </TOverlay>
@@ -152,13 +174,16 @@ import {
 
 import type { TpImage } from "./tp-image.vue";
 
-type TpoImageProps = { image: TpImage };
+/** 图片浮窗属性。 @since Beta v0.14.4 */
+type TpoImageProps = { image: TpImage; thumbnail?: string };
 type VpoiSize = { width: number; height: number };
 type VpoiPos = { x: number; y: number };
 
 const BG_LABELS: ReadonlyArray<string> = ["透明", "黑色", "白色"];
 const FMT_ARR: ReadonlyArray<string> = ["png", "jpg", "jpeg", "webp"];
 const DRAG_THRESHOLD: Readonly<number> = 5;
+const FIT_GAP: Readonly<number> = 16;
+const FIT_LIMIT = `calc(100% - ${FIT_GAP * 2}px)`;
 const MIN_SCALE: Readonly<number> = 0.1;
 const MAX_SCALE: Readonly<number> = 10;
 const ZOOM_STEP: Readonly<number> = 0.1;
@@ -185,8 +210,19 @@ const showScaleHint = ref<boolean>(false);
 const outerClose = ref<boolean>(true);
 const isResetting = ref<boolean>(false);
 const fitScale = ref<number>(1);
-const containerHeight = ref<string>("");
-const containerWidth = ref<string>("");
+const imageLoading = ref<boolean>(true);
+const imageFailed = ref<boolean>(false);
+const thumbnailState = ref<"loading" | "ready" | "failed">("loading");
+const displayLink = computed<string | undefined>(() =>
+  imageFailed.value ? props.thumbnail : localLink.value,
+);
+const showThumbnail = computed<boolean>(
+  () =>
+    !!props.thumbnail &&
+    props.thumbnail !== displayLink.value &&
+    thumbnailState.value !== "failed" &&
+    imageLoading.value,
+);
 
 const buffer = shallowRef<ArrayBuffer | null>(null);
 const imgPos = shallowRef<VpoiPos>({ x: 0, y: 0 });
@@ -196,46 +232,40 @@ const imgOriSize = shallowRef<VpoiSize>({ width: 0, height: 0 });
 const containerEl = useTemplateRef<HTMLDivElement>("VpOiTopRef");
 const imgEl = useTemplateRef<HTMLImageElement>("VpOiImgRef");
 
+const imageInfo = computed<TGApp.BBS.Post.Image | NonNullable<TpImage["attributes"]>>(() =>
+  typeof props.image.insert.image === "string"
+    ? (props.image.attributes ?? imgOriSize.value)
+    : props.image.insert.image,
+);
 const oriLink = computed<string>(() => miniImgUrl());
 const showCopy = computed<boolean>(() => FMT_ARR.includes(format.value.toLowerCase()));
-const containerStyle = computed<StyleValue>(() => {
-  const style: Record<string, string> = {
-    overflow: isDragMode.value ? "hidden" : "auto",
-  };
-  if (containerWidth.value) {
-    style.width = containerWidth.value;
-  }
-  if (containerHeight.value) {
-    style.height = containerHeight.value;
-  }
-  return style;
-});
 
 const displayScale = computed<number>(() => (isDragMode.value ? scale.value : fitScale.value));
 const imgStyle = computed<StyleValue>(() => {
-  if (!isDragMode.value) {
-    return {
-      display: "block",
-      width: "100%",
-      height: "auto",
-      borderRadius: "4px",
-      userSelect: "none",
-      cursor: "zoom-in",
-    };
-  }
-  return [
-    `transform: translate(${imgPos.value.x}px, ${imgPos.value.y}px) scale(${scale.value});`,
-    "transformOrigin: 0 0;",
-    `transition: ${isDragging.value ? "none" : "transform 0.3s ease"};`,
-    `cursor: ${isDragging.value ? "grabbing" : "grab"};`,
-    `width: ${imgOriSize.value.width}px;`,
-    `height: ${imgOriSize.value.height}px;`,
-    "position: absolute;",
-    "left: 0;",
-    "top: 0;",
-    "border-radius: 4px;",
-    "user-select: none;",
-  ];
+  if (!isDragMode.value) return { maxWidth: FIT_LIMIT, maxHeight: FIT_LIMIT };
+  return {
+    transform: `translate(${imgPos.value.x}px, ${imgPos.value.y}px) scale(${scale.value})`,
+    width: `${imgOriSize.value.width}px`,
+    height: `${imgOriSize.value.height}px`,
+  };
+});
+const thumbnailStyle = computed<StyleValue>(() => {
+  if (isDragMode.value) return imgStyle.value;
+  const { width, height } = imageInfo.value;
+  return {
+    width: width ? `min(${width}px, ${FIT_LIMIT})` : FIT_LIMIT,
+    height: height ? `min(${height}px, ${FIT_LIMIT})` : FIT_LIMIT,
+  };
+});
+
+watch([visible, () => props.thumbnail], () => {
+  if (visible.value) thumbnailState.value = "loading";
+});
+
+watch([visible, localLink], () => {
+  if (!visible.value) return;
+  imageLoading.value = true;
+  imageFailed.value = false;
 });
 
 watch(
@@ -254,13 +284,11 @@ watch(
     hasDragged.value = false;
     showScaleHint.value = false;
     outerClose.value = true;
-    containerWidth.value = "";
-    containerHeight.value = "";
   },
 );
 
 watch(
-  imgEl,
+  containerEl,
   (element, _, onCleanup) => {
     if (!element) return;
     const observer = new ResizeObserver(syncFitScale);
@@ -301,22 +329,44 @@ function getImgOriSize(): VpoiSize {
   return { width: 0, height: 0 };
 }
 
-function onImgLoad(): void {
-  const size = getImgOriSize();
-  imgOriSize.value = size;
-  if (size.width > 0 && containerEl.value) {
-    syncFitScale();
-    scale.value = isDragMode.value ? containerEl.value.clientWidth / size.width : fitScale.value;
-    imgPos.value = { x: 0, y: 0 };
+function onThumbnailLoad(): void {
+  if (!imgEl.value?.complete) thumbnailState.value = "ready";
+}
+
+async function onImgLoad(event: Event): Promise<void> {
+  const img = imgEl.value;
+  if (!img || img !== event.currentTarget) return;
+  if (thumbnailState.value === "ready") {
+    // 部分格式即使能显示也可能拒绝 decode，仍以 load 成功为准。
+    await img.decode().catch(() => undefined);
+    if (img !== imgEl.value) return;
+  }
+  imgOriSize.value = getImgOriSize();
+  syncFitScale();
+  imageLoading.value = false;
+}
+
+function onImgError(event: Event): void {
+  if (event.currentTarget !== imgEl.value || !visible.value) return;
+  if (showThumbnail.value) {
+    imageFailed.value = true;
+    showSnackbar.warn("原图加载失败，已显示缩略图");
+  } else {
+    imageLoading.value = false;
+    showSnackbar.error("图片加载失败");
   }
 }
 
 function syncFitScale(): void {
-  const width = imgEl.value?.clientWidth ?? 0;
-  const originalWidth = imgOriSize.value.width;
-  if (!isDragMode.value && width > 0 && originalWidth > 0) {
-    fitScale.value = width / originalWidth;
-  }
+  const container = containerEl.value;
+  const img = imgEl.value;
+  const { width, height } = imgOriSize.value;
+  if (!container || !img?.naturalWidth || !width || !height) return;
+  fitScale.value = Math.min(
+    (container.clientWidth - FIT_GAP * 2) / width,
+    (container.clientHeight - FIT_GAP * 2) / height,
+    img.naturalWidth / width,
+  );
 }
 
 function miniImgUrl(): string {
@@ -353,23 +403,27 @@ async function resetTransform(): Promise<void> {
     return;
   }
   isResetting.value = true;
+  syncFitScale();
   const fitS = fitScale.value;
+  const targetX = (containerEl.value.clientWidth - imgOriSize.value.width * fitS) / 2;
+  const targetY = (containerEl.value.clientHeight - imgOriSize.value.height * fitS) / 2;
   hasDragged.value = false;
   triggerScaleHint();
   const startScale = scale.value;
-  const visibleTopImgCoord = -imgPos.value.y / startScale;
-  const duration = 300;
+  const startPos = imgPos.value;
+  const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 300;
   const startTime = performance.now();
   isDragging.value = true;
   await new Promise<void>((resolve) => {
     const animate = (currentTime: number): void => {
       const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1);
+      const progress = duration ? Math.min(elapsed / duration, 1) : 1;
       const eased = easeOutCubic(progress);
       const currentScale = startScale + (fitS - startScale) * eased;
-      const currentY = -visibleTopImgCoord * currentScale;
+      const currentX = startPos.x + (targetX - startPos.x) * eased;
+      const currentY = startPos.y + (targetY - startPos.y) * eased;
       if (imgEl.value) {
-        imgEl.value.style.transform = `translate(0px, ${currentY}px) scale(${currentScale})`;
+        imgEl.value.style.transform = `translate(${currentX}px, ${currentY}px) scale(${currentScale})`;
       }
       if (progress < 1) {
         requestAnimationFrame(animate);
@@ -382,71 +436,40 @@ async function resetTransform(): Promise<void> {
   isDragging.value = false;
   isDragMode.value = false;
   isResetting.value = false;
-  containerWidth.value = "";
-  containerHeight.value = "";
   scale.value = fitScale.value;
   imgPos.value = { x: 0, y: 0 };
-  await nextTick();
-  syncFitScale();
-  if (containerEl.value) {
-    containerEl.value.scrollTop = visibleTopImgCoord * fitScale.value;
-  }
 }
 
-function enterDragMode(event?: MouseEvent): void {
-  if (!containerEl.value || !imgEl.value || imgOriSize.value.width === 0 || isResetting.value)
-    return;
-  const iRectBefore = imgEl.value.getBoundingClientRect();
-  const cRect = containerEl.value.getBoundingClientRect();
-  const { offsetWidth, offsetHeight, scrollTop } = containerEl.value;
+function enterDragMode(event: MouseEvent): void {
+  const container = containerEl.value;
+  const img = imgEl.value;
+  if (!container || !img || !imgOriSize.value.width || isResetting.value) return;
+  const rect = container.getBoundingClientRect();
+  const mouseX = ((event.clientX - rect.left) * container.offsetWidth) / rect.width;
+  const mouseY = ((event.clientY - rect.top) * container.offsetHeight) / rect.height;
   syncFitScale();
-  const currentScale = fitScale.value;
-  containerWidth.value = `${offsetWidth}px`;
-  containerHeight.value = `${offsetHeight}px`;
+  imgPos.value = { x: img.offsetLeft, y: img.offsetTop };
+  const imgRect = img.getBoundingClientRect();
+  const imgX = ((event.clientX - imgRect.left) / imgRect.width) * imgOriSize.value.width;
+  const imgY = ((event.clientY - imgRect.top) / imgRect.height) * imgOriSize.value.height;
+  scale.value = fitScale.value;
   isDragMode.value = true;
-  scale.value = currentScale;
-  nextTick(() => {
-    if (!imgEl.value || !containerEl.value) return;
-    containerEl.value.scrollTop = 0;
-    imgPos.value = { x: 0, y: -scrollTop };
-    if (event && iRectBefore.width > 0 && iRectBefore.height > 0) {
-      const imgX =
-        ((event.clientX - iRectBefore.left) / iRectBefore.width) * imgOriSize.value.width;
-      const imgY =
-        ((event.clientY - iRectBefore.top) / iRectBefore.height) * imgOriSize.value.height;
-      const cMouseX =
-        ((event.clientX - cRect.left) * offsetWidth) / cRect.width - containerEl.value.clientLeft;
-      const cMouseY =
-        ((event.clientY - cRect.top) * offsetHeight) / cRect.height - containerEl.value.clientTop;
-      isDragging.value = true;
-      imgPos.value = {
-        x: cMouseX - imgX,
-        y: cMouseY - imgY,
-      };
-      requestAnimationFrame(() => {
-        isDragging.value = false;
-        scale.value = 1;
-        triggerScaleHint();
-      });
-    } else {
-      scale.value = 1;
-      triggerScaleHint();
-    }
+  isDragging.value = true;
+  requestAnimationFrame(() => {
+    isDragging.value = false;
+    imgPos.value = { x: mouseX - imgX, y: mouseY - imgY };
+    scale.value = 1;
+    triggerScaleHint();
   });
 }
 
-function handleClick(event?: MouseEvent): void {
-  if (hasDragged.value) return;
-  if (!isDragMode.value) {
-    enterDragMode(event);
-  } else {
-    resetTransform();
-  }
-}
-
 function onBoxClick(event: MouseEvent): void {
-  if (event.button !== 0) return;
-  handleClick(event);
+  if (event.button !== 0 || hasDragged.value) return;
+  if (isDragMode.value) {
+    resetTransform();
+  } else {
+    visible.value = false;
+  }
 }
 
 function onBoxMouseDown(event: MouseEvent): void {
@@ -639,67 +662,140 @@ async function onDownload(): Promise<void> {
 .tpoi-box {
   position: relative;
   display: flex;
-  max-width: min(800px, 50vw);
-  max-height: 90%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  row-gap: 12px;
-  transition: all 0.8s ease;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
 }
 
 .tpoi-top {
-  position: relative;
-  overflow: hidden;
-  width: 100%;
-  max-width: 100%;
-  max-height: 70%;
-  box-sizing: border-box;
-  border: 1px solid var(--tgc-od-white);
-  border-radius: 4px;
+  position: absolute;
+  display: flex;
+  overflow: clip;
+  flex-direction: column;
   background: v-bind(bgColor); /* stylelint-disable-line value-keyword-case */
+  inset: 0;
   user-select: none;
+
+  img {
+    flex: none;
+    margin: auto;
+    cursor: zoom-in;
+
+    &.is-loading {
+      visibility: hidden;
+    }
+  }
+
+  .tpoi-preview {
+    position: absolute;
+    cursor: progress;
+    inset: 0;
+    object-fit: contain;
+  }
+
+  .tpoi-preview-leave-active {
+    pointer-events: none;
+    transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
+  }
+
+  .tpoi-preview-leave-to {
+    opacity: 0;
+  }
+
+  &.is-zoomed img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: none;
+    margin: 0;
+    cursor: grab;
+    transform-origin: 0 0;
+
+    &:not(.tpoi-preview) {
+      transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
+    }
+
+    &.is-dragging {
+      cursor: grabbing;
+      transition: none;
+    }
+  }
 }
 
-.tpoi-top img {
-  border-radius: 4px;
-  user-select: none;
-}
-
-.tpoi-bottom {
-  display: flex;
-  width: 100%;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-
+.tpoi-tools,
 .tpoi-info {
-  padding: 8px;
-  border: 1px solid var(--tgc-od-white);
-  border-radius: 4px;
-  background-color: var(--common-shadow-2);
-  color: #ffffffff;
-}
-
-.tpoi-info-item {
-  position: relative;
   display: flex;
-  flex-wrap: wrap;
+  padding: 4px;
+  border: 1px solid #ffffff33;
+  border-radius: 8px;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px #00000033;
+  color: var(--tgc-white-1);
 }
 
 .tpoi-tools {
-  display: flex;
-  padding: 8px;
-  border: 1px solid var(--tgc-od-white);
-  border-radius: 4px;
-  background-color: var(--common-shadow-2);
-  color: #ffffffff;
+  position: absolute;
+  z-index: 1;
+  bottom: 16px;
+  align-items: center;
+  background-color: #3e4046bf;
   gap: 4px;
 }
 
-.tpoi-tools v-icon {
-  cursor: pointer;
+.tpoi-zoom {
+  display: flex;
+  min-width: 88px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-right: 1px solid var(--tgc-od-white);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.tpoi-info {
+  flex-direction: column;
+  padding: 8px;
+  background-color: #202020e0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tpoi-info-item {
+  display: flex;
+  align-items: center;
+  padding: 2px 4px;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.tpoi-tool-btn {
+  width: 36px;
+  height: 36px;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    background-color: #ffffff29;
+  }
+
+  &:active {
+    background-color: #ffffff3d;
+  }
+
+  &:focus-visible {
+    outline: 2px solid currentcolor;
+    outline-offset: -2px;
+  }
+}
+
+.tpoi-zoom :deep(.v-icon),
+.tpoi-tool-btn :deep(.v-icon),
+.tpoi-info-item :deep(.v-icon) {
+  pointer-events: none;
 }
 
 .tpoi-scale-hint {
@@ -709,13 +805,13 @@ async function onDownload(): Promise<void> {
   left: 50%;
   padding: 8px 16px;
   border-radius: 4px;
-  background: rgb(0 0 0 / 70%);
+  background: #000000b3;
   color: #ffffffff;
   font-size: 18px;
   font-weight: bold;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  transition: opacity 0.3s ease-in-out;
+  transition: opacity var(--motion-duration-normal) var(--motion-ease-standard);
 
   &.hide {
     opacity: 0;
@@ -723,6 +819,19 @@ async function onDownload(): Promise<void> {
 
   &.show {
     opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tpoi-zoom :deep(.v-progress-circular > svg),
+  .tpoi-zoom :deep(.v-progress-circular__overlay) {
+    animation: none;
+  }
+
+  .tpoi-top .tpoi-preview-leave-active,
+  .tpoi-top.is-zoomed img:not(.tpoi-preview),
+  .tpoi-scale-hint {
+    transition: none;
   }
 }
 </style>

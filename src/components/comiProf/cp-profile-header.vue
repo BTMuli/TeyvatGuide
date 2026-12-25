@@ -64,9 +64,6 @@
                 </div>
               </div>
             </v-menu>
-            <span :title="`米游社 ID：${profileUidText}`" class="community-profile-uid">
-              ID: {{ profileUidText }}
-            </span>
             <button
               v-if="profile"
               :disabled="loading || !canViewProfile"
@@ -91,6 +88,10 @@
           <span>{{ stat.label }}</span>
         </div>
       </div>
+    </div>
+    <div v-if="profile" class="community-profile-meta">
+      <span>UID·{{ profileUidText }}</span>
+      <span v-if="profile.ip_region?.trim()">IP·{{ profile.ip_region }}</span>
     </div>
     <CpGameRecords v-model="gameRecordsVisible" />
   </header>
@@ -336,12 +337,13 @@ function selectGame(gid: number): void {
 
 <style lang="scss" scoped>
 .community-profile-header {
+  position: relative;
   display: flex;
   min-width: 0;
   flex-direction: column;
   flex-shrink: 0;
   align-items: stretch;
-  padding: 24px;
+  padding: 16px 16px 24px;
   border: 1px solid var(--common-shadow-1);
   border-radius: 8px;
   background: var(--box-bg-1);
@@ -455,14 +457,16 @@ function selectGame(gid: number): void {
   color: var(--tgc-white-1);
 }
 
-.community-profile-uid {
-  flex-shrink: 0;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--box-bg-2);
-  color: var(--box-text-4);
-  font-size: 12px;
+.community-profile-meta {
+  position: absolute;
+  right: 8px;
+  bottom: 2px;
+  display: flex;
+  color: var(--app-page-content);
+  font-size: 10px;
+  gap: 8px;
   line-height: 16px;
+  opacity: 0.65;
   white-space: nowrap;
 }
 
@@ -623,12 +627,6 @@ function selectGame(gid: number): void {
 
   .community-profile-stats {
     width: 100%;
-  }
-}
-
-@media (width <= 640px) {
-  .community-profile-header {
-    padding: 16px;
   }
 }
 </style>

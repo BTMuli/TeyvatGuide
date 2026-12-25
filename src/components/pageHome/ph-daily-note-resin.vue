@@ -10,24 +10,31 @@
         <span>{{ current }}/{{ max }}</span>
       </div>
       <div class="pdb-resin-desc">
-        <button
-          v-if="!showCountdown && fullTimeText"
-          class="pdb-resin-fulltime clickable tg-text-button"
-          :title="'点击查看倒计时'"
-          type="button"
-          @click="showCountdown = true"
-        >
-          {{ fullTimeText }}回满
-        </button>
-        <button
-          v-if="showCountdown"
-          :title="fullTimeText ? `${fullTimeText}回满` : ''"
-          class="pdb-resin-countdown clickable tg-text-button"
-          type="button"
-          @click="showCountdown = false"
-        >
-          {{ formattedTime }}
-        </button>
+        <Transition mode="out-in" name="dn-flip">
+          <button
+            v-if="!showCountdown && fullTimeText"
+            key="fulltime"
+            :title="'点击查看倒计时'"
+            aria-label="切换为倒计时显示"
+            class="pdb-resin-fulltime clickable tg-text-button"
+            type="button"
+            @click="showCountdown = true"
+          >
+            {{ fullTimeText }}回满
+          </button>
+          <button
+            v-else
+            key="countdown"
+            :aria-label="fullTimeText ? '切换为回满时间显示' : undefined"
+            :disabled="!fullTimeText"
+            :title="fullTimeText ? `${fullTimeText}回满` : ''"
+            class="pdb-resin-countdown clickable tg-text-button"
+            type="button"
+            @click="showCountdown = false"
+          >
+            {{ formattedTime }}
+          </button>
+        </Transition>
       </div>
     </div>
   </div>
@@ -119,7 +126,6 @@ function stopTimer(): void {
   border-radius: 4px;
   background: var(--box-bg-2);
   gap: 4px;
-  transition: all 0.3s ease;
 
   &.ph-dnr-max {
     background: linear-gradient(135deg, var(--tgc-od-red) 0%, var(--box-bg-2) 80%);
@@ -144,6 +150,7 @@ function stopTimer(): void {
 .pdb-resin-info {
   position: relative;
   display: flex;
+  min-width: 0;
   flex: 1;
   flex-direction: column;
 }
@@ -154,50 +161,81 @@ function stopTimer(): void {
   justify-content: space-between;
   font-family: var(--font-title);
   font-size: 13px;
+  font-weight: normal;
   white-space: nowrap;
 }
 
 .pdb-resin-desc {
   display: flex;
-  overflow: hidden;
   align-items: center;
   justify-content: space-between;
   color: var(--box-text-2);
   font-size: 10px;
   line-height: 1.2;
-  text-overflow: ellipsis;
   white-space: nowrap;
 
-  .pdb-resin-fulltime {
-    flex-shrink: 0;
-    color: var(--tgc-od-orange);
-    font-size: 10px;
-    font-weight: 600;
+  .clickable {
+    overflow: hidden;
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    line-height: 1.2;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 
-    &.clickable {
-      cursor: pointer;
+    &:disabled {
+      cursor: default;
+    }
 
-      &:hover {
-        font-style: italic;
-      }
+    &:focus-visible {
+      outline: 2px solid var(--common-focus-ring);
+      outline-offset: 1px;
+    }
+
+    &:hover:not(:disabled) {
+      text-decoration: underline;
     }
   }
 
-  .pdb-resin-countdown {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .pdb-resin-fulltime {
+    color: var(--tgc-od-orange);
+    font-weight: 600;
+  }
+}
 
-    /* stylelint-disable no-descending-specificity */
+.dn-flip-enter-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-decelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-decelerate);
+}
 
-    &.clickable {
-      cursor: pointer;
+.dn-flip-leave-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
 
-      &:hover {
-        font-style: italic;
-      }
-    }
+.dn-flip-enter-from,
+.dn-flip-leave-to {
+  opacity: 0;
+  transform: translateY(2px);
+}
 
-    /* stylelint-enable no-descending-specificity */
+@media (prefers-reduced-motion: reduce) {
+  .dn-flip-enter-active,
+  .dn-flip-leave-active {
+    transition: none;
+  }
+
+  .dn-flip-enter-from,
+  .dn-flip-leave-to {
+    transform: none;
   }
 }
 </style>

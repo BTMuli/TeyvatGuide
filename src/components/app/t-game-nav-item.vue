@@ -33,18 +33,25 @@ const width = computed<string>(() => {
   color: var(--tgc-white-1);
   column-gap: 4px;
   cursor: pointer;
-  transition: width ease-in-out 0.5s;
+  transition: width var(--motion-duration-normal) var(--motion-ease-standard);
 
   span {
     color: var(--common-text-title);
     font-family: var(--font-title);
     font-size: 16px;
+    font-weight: normal;
     white-space: nowrap;
   }
 
   &:hover {
     width: v-bind(width);
-    transition: width ease-in-out 0.5s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tgni-box,
+  .tgni-box:hover {
+    transition: none;
   }
 }
 </style>

@@ -275,6 +275,7 @@ async function notifyUpdated(): Promise<void> {
   border-top-left-radius: 4px;
   font-family: var(--font-title);
   font-size: 10px;
+  font-weight: normal;
   text-align: center;
 }
 
@@ -382,6 +383,7 @@ async function notifyUpdated(): Promise<void> {
     column-gap: 4px;
     font-family: var(--font-title);
     font-size: 14px;
+    font-weight: normal;
   }
 
   &__desc {

@@ -70,19 +70,41 @@ async function logout(): Promise<void> {
   if (await showDialog.check("退出胡桃云账号？")) hutao.logout();
 }
 </script>
-<style lang="css" scoped>
-.tch-box {
-  position: relative;
-  width: 100%;
-  flex-shrink: 0;
-  border-radius: 8px;
-  background-image: linear-gradient(to right, #f78ca0 0%, #f9748f 19%, #fd868c 60%, #fe9a8b 100%);
-  color: var(--tgc-white-1);
-}
+<style lang="scss" scoped>
+@use "./badge";
 
-.tch-box :deep(.v-card-title) {
-  font-family: var(--font-title);
-  font-size: 18px;
-  line-height: 24px;
+.tch-box {
+  @include badge.surface(
+    linear-gradient(#242544ff, #383d74ff 72%, #292e55ff),
+    badge.$user-hutao-light,
+    radial-gradient(ellipse 42% 60px at 50% 43%, #f596b5cf, transparent)
+  );
+
+  color: #f2f1ffff;
+
+  &::before {
+    mask-image: linear-gradient(#0000001a 40%, #000000ff 66%);
+  }
+
+  :deep(.v-card-title) {
+    font-family: var(--font-title);
+    font-size: 18px;
+    font-weight: normal;
+    line-height: 24px;
+  }
+
+  :deep(.v-card-subtitle) {
+    color: #e4e6faff;
+    font-size: 12px;
+    opacity: 1;
+  }
+
+  :deep(.v-card-text) {
+    padding-top: 4px;
+    padding-bottom: 8px;
+    color: inherit;
+    font-size: 13px;
+    line-height: 18px;
+  }
 }
 </style>

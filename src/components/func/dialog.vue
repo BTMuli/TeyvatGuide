@@ -1,243 +1,111 @@
 <!-- Dialog 组件 -->
 <template>
-  <transition name="func-dialog-outer">
-    <div v-show="show || showOuter" class="dialog-overlay" @click.self.prevent="handleOuter">
-      <transition name="func-dialog-inner">
-        <div v-show="showInner" class="dialog-box">
-          <div class="dialog-title">{{ data.title }}</div>
-          <div
-            v-show="data?.text !== '' && data.mode === 'check'"
-            :title="data.text"
-            class="dialog-subtitle"
-          >
-            {{ data.text }}
-          </div>
-          <div v-show="data.mode === 'input'" class="dialog-input">
-            <div v-show="data?.text !== ''" class="dialog-input-label">{{ data.text }}</div>
-            <input
-              ref="inputRef"
-              v-model="inputDefault"
-              :type="inputType"
-              class="dialog-input-box"
-              @keydown.enter="handleConfirm"
-            />
-          </div>
-          <div class="dialog-btn-box">
-            <button class="dialog-btn no-btn" type="button" @click="handleCancel">
-              <span>></span>
-              <span>{{ data.cancelLabel }}</span>
-            </button>
-            <button class="dialog-btn ok-btn" type="button" @click="handleConfirm">
-              <span>></span>
-              <span>{{ data.confirmLabel }}</span>
-            </button>
-          </div>
-          <button
-            v-if="!!data.otcancel"
-            aria-label="关闭"
-            class="dialog-close-btn"
-            title="关闭"
-            type="button"
-            @click="handleOuter"
-          >
-            x
+  <Transition name="func-dialog" @enter="focusInput" @after-leave="handleAfterLeave">
+    <div v-show="show" class="dialog-overlay" @click.self.prevent="handleOuter">
+      <div class="dialog-box">
+        <div class="dialog-title">{{ data.title }}</div>
+        <div v-show="data.text && data.mode === 'check'" :title="data.text" class="dialog-subtitle">
+          {{ data.text }}
+        </div>
+        <div v-show="data.mode === 'input'" class="dialog-input">
+          <div v-show="data.text" class="dialog-input-label">{{ data.text }}</div>
+          <input
+            ref="inputRef"
+            v-model="inputDefault"
+            :type="inputType"
+            class="dialog-input-box"
+            @keydown.enter="closeDialog(true)"
+          />
+        </div>
+        <div class="dialog-btn-box">
+          <button class="dialog-btn no-btn" type="button" @click="closeDialog(false)">
+            <span aria-hidden="true">></span>
+            <span>{{ data.cancelLabel }}</span>
+          </button>
+          <button class="dialog-btn ok-btn" type="button" @click="closeDialog(true)">
+            <span aria-hidden="true">></span>
+            <span>{{ data.confirmLabel }}</span>
           </button>
         </div>
-      </transition>
+        <button
+          v-if="data.otcancel"
+          aria-label="关闭弹窗"
+          class="dialog-close-btn"
+          title="关闭"
+          type="button"
+          @click="handleOuter"
+        >
+          <span aria-hidden="true" class="mdi mdi-close"></span>
+        </button>
+      </div>
     </div>
-  </transition>
+  </Transition>
 </template>
 <script lang="ts" setup>
-import { computed, onMounted, onWatcherCleanup, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { ref, shallowRef, useTemplateRef } from "vue";
 
-import type { DialogCheckParams, DialogInputParams, DialogParams } from "./dialog.js";
+import type { DialogParams } from "./dialog.js";
 
-const defaultProp: DialogParams = {
-  title: "",
-  text: "",
-  mode: "check",
-  otcancel: false,
-  cancelLabel: "取消",
-  confirmLabel: "确认",
-};
-const props = defineProps<DialogParams>();
+/**
+ * 关闭时记录操作和输入值，退场结束后再交给调用方。
+ * @since Beta v0.14.4
+ */
+type DialogResult = { confirmed: boolean | undefined; input: string };
 
-// 组件参数
-const data = shallowRef<DialogParams>(defaultProp);
+const data = shallowRef<DialogParams>({ mode: "check", title: "" });
 const show = ref<boolean>(false);
-const showOuter = ref<boolean>(false);
-const showInner = ref<boolean>(false);
-const dialogVal = ref<boolean | string | undefined>();
-
-const inputDefault = ref<string>("");
+const inputDefault = ref<string | number>("");
 const inputEl = useTemplateRef<HTMLInputElement>("inputRef");
 const inputType = ref<string>("text");
 
-const checkVal = computed<boolean | undefined>(() => {
-  if (typeof dialogVal.value === "string") return dialogVal.value !== "";
-  return dialogVal.value;
-});
-const inputVal = computed<string | false | undefined>(() => {
-  if (typeof dialogVal.value === "string") return dialogVal.value;
-  if (dialogVal.value === undefined) return undefined;
-  return false;
-});
+let resolveDialog: ((value: DialogResult) => void) | undefined;
+let result: DialogResult | undefined;
 
-watch(
-  () => show.value,
-  async () => {
-    let timer: ReturnType<typeof setTimeout> | undefined = undefined;
-    onWatcherCleanup(() => {
-      if (timer !== undefined) clearTimeout(timer);
-    });
-    const delay = (ms: number): Promise<void> =>
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      });
-    if (show.value) {
-      showOuter.value = true;
-      await delay(100);
-      showInner.value = true;
-      return;
-    }
-    await delay(100);
-    showInner.value = false;
-    await delay(300);
-    showOuter.value = false;
-  },
-);
-
-onMounted(async () => {
-  if (props.mode === "input") {
-    const param: DialogInputParams = {
-      mode: "input",
-      title: props.title,
-      text: props.text,
-      input: props.input,
-      otcancel: props.otcancel,
-      type: props.type,
-    };
-    await displayInputBox(param);
-  } else {
-    const param: DialogCheckParams = {
-      mode: "check",
-      title: props.title,
-      text: props.text,
-      otcancel: props.otcancel,
-    };
-    await displayCheckBox(param);
+function displayBox(params: DialogParams): Promise<DialogResult> {
+  data.value = {
+    mode: params.mode,
+    title: params.title,
+    text: params.text,
+    otcancel: params.otcancel ?? true,
+    confirmLabel: params.confirmLabel ?? "确认",
+    cancelLabel: params.cancelLabel ?? "取消",
+  };
+  if (params.mode === "input") {
+    inputDefault.value = params.input ?? "";
+    inputType.value = params.type ?? "text";
   }
-});
-
-async function displayCheckBox(params: DialogCheckParams): Promise<boolean | undefined> {
-  data.value = {
-    title: params.title,
-    text: params.text ?? "",
-    mode: "check",
-    otcancel: params.otcancel ?? true,
-    confirmLabel: params.confirmLabel ?? defaultProp.confirmLabel,
-    cancelLabel: params.cancelLabel ?? defaultProp.cancelLabel,
-  };
-  show.value = true;
-  return await new Promise<boolean | undefined>((resolve) => {
-    const stop = watch(
-      () => show.value,
-      async () => {
-        await new Promise<void>((res) => setTimeout(res, 500));
-        stop();
-        resolve(checkVal.value);
-      },
-    );
+  return new Promise<DialogResult>((resolve) => {
+    resolveDialog = resolve;
+    show.value = true;
   });
 }
 
-async function displayInputBox(params: DialogInputParams): Promise<string | false | undefined> {
-  data.value = {
-    title: params.title,
-    text: params.text ?? "",
-    mode: "input",
-    otcancel: params.otcancel ?? true,
-    confirmLabel: params.confirmLabel ?? defaultProp.confirmLabel,
-    cancelLabel: params.cancelLabel ?? defaultProp.cancelLabel,
-  };
-  inputDefault.value = params.input ?? "";
-  inputType.value = params.type ?? "text";
-  show.value = true;
-  return await new Promise<string | false | undefined>((resolve) => {
-    setTimeout(() => inputEl.value?.focus(), 100);
-    const stop = watch(
-      () => show.value,
-      async () => {
-        await new Promise<void>((res) => setTimeout(res, 500));
-        stop();
-        resolve(inputVal.value);
-      },
-    );
-  });
+function focusInput(): void {
+  if (data.value.mode === "input") inputEl.value?.focus();
 }
 
-// 确认
-function handleConfirm(): void {
-  if (data.value.mode === "input") {
-    dialogVal.value = inputDefault.value;
-    inputDefault.value = "";
-    inputType.value = "text";
-  } else dialogVal.value = true;
-  show.value = false;
-}
-
-// 取消
-function handleCancel(): void {
-  dialogVal.value = false;
-  show.value = false;
-}
-
-// 点击外部事件
 function handleOuter(): void {
-  if (data.value.otcancel) {
-    dialogVal.value = undefined;
-    show.value = false;
-  }
+  if (data.value.otcancel) closeDialog(undefined);
 }
 
-defineExpose({ displayInputBox, displayCheckBox });
+function closeDialog(confirmed: boolean | undefined): void {
+  if (!show.value) return;
+  result = { confirmed, input: String(inputDefault.value) };
+  show.value = false;
+}
+
+function handleAfterLeave(): void {
+  if (result) resolveDialog?.(result);
+  resolveDialog = undefined;
+  result = undefined;
+  inputDefault.value = "";
+  inputType.value = "text";
+}
+
+defineExpose({ displayBox });
 </script>
 <style lang="scss" scoped>
-.func-dialog-outer-enter-active,
-.func-dialog-outer-leave-active,
-.func-dialog-inner-enter-active {
-  transition: all 0.3s;
-}
-
-.func-dialog-inner-leave-active {
-  transition: all 0.5s ease-in-out;
-}
-
-.func-dialog-inner-enter-from {
-  opacity: 0;
-  transform: scale(1.5);
-}
-
-.func-dialog-inner-enter-to,
-.func-dialog-inner-leave-from {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.func-dialog-outer-enter-to,
-.func-dialog-outer-leave-from {
-  opacity: 1;
-}
-
-.func-dialog-outer-enter-from,
-.func-dialog-outer-leave-to {
-  opacity: 0;
-}
-
-.func-dialog-inner-leave-to {
-  opacity: 0;
-  transform: scale(0);
-}
+@use "./overlay-motion.scss" as motion;
 
 .dialog-overlay {
   /* 颜色变量 */
@@ -274,21 +142,23 @@ defineExpose({ displayInputBox, displayCheckBox });
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 8px;
-  border: 1px solid var(--common-shadow-1);
-  border-radius: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--common-shadow-2);
+  border-radius: 12px;
   background: var(--dialog-bg);
-  box-shadow: 0 0 10px var(--common-shadow-t-2);
+  box-shadow: 0 8px 24px var(--common-shadow-t-4);
   color: var(--tgc-yellow-3);
+  gap: 8px;
 }
 
 .dialog-title {
   width: 100%;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--dialog-title);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--common-shadow-1);
   color: var(--dialog-title);
   font-family: var(--font-title);
-  font-size: 24px;
+  font-size: 20px;
+  font-weight: normal;
   text-align: center;
 }
 
@@ -343,16 +213,22 @@ defineExpose({ displayInputBox, displayCheckBox });
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 8px;
+  padding: 4px 12px;
   border: unset;
   border-radius: 4px;
   background: unset;
   column-gap: 8px;
   cursor: pointer;
   font-size: 14px;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
 
   span:first-child {
     font-weight: bold;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -361,21 +237,33 @@ defineExpose({ displayInputBox, displayCheckBox });
   right: 50%;
   bottom: -40px;
   display: flex;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   align-items: center;
   justify-content: center;
-  padding: 0 0 3px 1px;
-  border: 1px solid var(--common-shadow-1);
+  padding: 0;
+  border: 1px solid var(--common-shadow-2);
   border-radius: 50%;
   background: var(--dialog-bg);
   color: var(--tgc-yellow-3);
   cursor: pointer;
-  font-family: var(--font-title);
   font-size: 16px;
-  line-height: 24px;
+  line-height: 1;
   transform: translateX(50%);
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
   user-select: none;
+
+  &:hover {
+    background: var(--box-bg-4);
+    transform: translateX(50%) scale(1.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--common-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .no-btn {
@@ -391,6 +279,15 @@ defineExpose({ displayInputBox, displayCheckBox });
 
   &:hover {
     background: var(--common-shadow-2);
+  }
+}
+
+@include motion.overlay("func-dialog", ".dialog-box");
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-btn,
+  .dialog-close-btn {
+    transition: none;
   }
 }
 </style>

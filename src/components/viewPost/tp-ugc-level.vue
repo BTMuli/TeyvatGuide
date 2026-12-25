@@ -2,10 +2,11 @@
 <template>
   <div class="tul-card-box">
     <TMiImg
-      @click="toLevel()"
-      class="tul-cover"
       :src="props.data.insert.level.cover.url"
       alt="cover"
+      class="tul-cover"
+      title="点击查看关卡详情"
+      @click="toLevel()"
     />
     <div class="tul-content">
       <div class="tul-top">
@@ -56,6 +57,16 @@ async function toLevel(): Promise<void> {
 }
 </script>
 <style lang="scss" scoped>
+@media (prefers-reduced-motion: reduce) {
+  .tul-cover {
+    transition: none;
+
+    &:hover {
+      transform: none;
+    }
+  }
+}
+
 .tul-card-box {
   display: flex;
   width: 100%;
@@ -71,12 +82,13 @@ async function toLevel(): Promise<void> {
 .tul-cover {
   max-width: 50%;
   max-height: 180px;
+  flex-shrink: 0;
   border-radius: 4px;
   cursor: pointer;
-  transition: all 0.5s;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 
   &:hover {
-    scale: 0.9;
+    transform: scale(0.98);
   }
 }
 
@@ -87,6 +99,7 @@ async function toLevel(): Promise<void> {
   align-items: center;
   justify-content: space-between;
   font-family: var(--font-title);
+  font-weight: normal;
 }
 
 .tul-top {
@@ -101,6 +114,7 @@ async function toLevel(): Promise<void> {
   color: var(--tgc-od-red);
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 }
 
 .tul-sub {
@@ -115,7 +129,7 @@ async function toLevel(): Promise<void> {
 
 .tul-attach {
   margin-top: 8px;
-  color: var(--common-text-secondary);
+  color: var(--box-text-4);
   font-size: 16px;
 
   span {

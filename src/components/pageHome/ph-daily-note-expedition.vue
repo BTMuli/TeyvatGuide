@@ -10,24 +10,30 @@
       </div>
       <div v-else-if="expedition.status === dnEnum.expedition.ONGOING" class="dni-exp-info-content">
         <div class="dni-exp-status">派遣中</div>
-        <button
-          v-if="!showCountdown && fullTimeText"
-          :title="'点击查看倒计时'"
-          class="dni-exp-time clickable tg-text-button"
-          type="button"
-          @click="showCountdown = true"
-        >
-          {{ fullTimeText }}完成
-        </button>
-        <button
-          v-else-if="showCountdown"
-          :title="fullTimeText ? `${fullTimeText}完成` : ''"
-          class="dni-exp-time clickable tg-text-button"
-          type="button"
-          @click="showCountdown = false"
-        >
-          {{ formattedTime }}
-        </button>
+        <Transition mode="out-in" name="dn-flip">
+          <button
+            v-if="!showCountdown && fullTimeText"
+            key="fulltime"
+            :title="'点击查看倒计时'"
+            aria-label="切换为倒计时显示"
+            class="dni-exp-time clickable tg-text-button"
+            type="button"
+            @click="showCountdown = true"
+          >
+            {{ fullTimeText }}完成
+          </button>
+          <button
+            v-else-if="showCountdown"
+            key="countdown"
+            :title="fullTimeText ? `${fullTimeText}完成` : ''"
+            aria-label="切换为完成时间显示"
+            class="dni-exp-time clickable tg-text-button"
+            type="button"
+            @click="showCountdown = false"
+          >
+            {{ formattedTime }}
+          </button>
+        </Transition>
       </div>
       <div v-else class="dni-exp-status empty">未派遣</div>
     </div>
@@ -180,15 +186,56 @@ function updateFormattedTime(): void {
   overflow: hidden;
   color: var(--box-text-1);
   font-size: 10px;
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 
   &.clickable {
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background: transparent;
     cursor: pointer;
+    text-align: left;
+
+    &:focus-visible {
+      outline: 2px solid var(--common-focus-ring);
+      outline-offset: 1px;
+    }
 
     &:hover {
-      font-style: italic;
+      text-decoration: underline;
     }
+  }
+}
+
+.dn-flip-enter-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-decelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-decelerate);
+}
+
+.dn-flip-leave-active {
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-accelerate),
+    transform var(--motion-duration-fast) var(--motion-ease-accelerate);
+}
+
+.dn-flip-enter-from,
+.dn-flip-leave-to {
+  opacity: 0;
+  transform: translateY(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dn-flip-enter-active,
+  .dn-flip-leave-active {
+    transition: none;
+  }
+
+  .dn-flip-enter-from,
+  .dn-flip-leave-to {
+    transform: none;
   }
 }
 </style>

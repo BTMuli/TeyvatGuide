@@ -1,6 +1,6 @@
 /**
  * 胡桃云桌面授权的主窗口调用边界。
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 import useAppStore from "@store/app.js";
@@ -20,7 +20,7 @@ export type DesktopResource =
   | { action: "upload"; data: TGApp.Plugins.Hutao.DesktopGacha.UploadData };
 
 /**
- * 从原生端读取明确的限流等待时间。其他错误不能复用单次凭据。
+ * 从原生端读取明确的限流等待时间。
  * @since Beta v0.14.2
  * @param error - 令牌端点返回的错误
  * @returns 等待秒数
@@ -33,7 +33,7 @@ export function retrySeconds(error: unknown): number | undefined {
 
 /**
  * 统一转换原生端返回的授权错误。
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  * @param error - 原生端错误
  * @returns 可展示的错误信息
  */
@@ -42,7 +42,9 @@ export function desktopError(error: unknown): Error {
   const seconds = retrySeconds(error);
   if (seconds !== undefined) return new Error(`胡桃云请求过于频繁，请在 ${seconds} 秒后重试`);
   return new Error(
-    typeof error === "string" ? error.replace(/^HUTAO_REAUTH:/, "") : "胡桃云请求失败",
+    typeof error === "string"
+      ? error.replace(/^HUTAO_(?:REAUTH|REFRESH_RETRY):/, "")
+      : "胡桃云请求失败",
   );
 }
 

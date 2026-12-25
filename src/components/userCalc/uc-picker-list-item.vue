@@ -49,6 +49,10 @@ const emit = defineEmits<{
 
 <style lang="scss" scoped>
 .ucpli-item {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: flex;
   width: 100%;
@@ -65,9 +69,9 @@ const emit = defineEmits<{
   gap: 10px;
   text-align: left;
   transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
 
   &:hover {
     border-color: var(--tgc-od-blue);
@@ -106,6 +110,7 @@ const emit = defineEmits<{
   overflow: hidden;
   font-family: var(--font-title);
   font-size: 15px;
+  font-weight: normal;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -137,12 +142,12 @@ const emit = defineEmits<{
 
   > span:not(:last-child)::after {
     margin: 0 6px;
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     content: "·";
   }
 
   &.secondary {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 10px;
     line-height: 1.25;
     opacity: 0.72;

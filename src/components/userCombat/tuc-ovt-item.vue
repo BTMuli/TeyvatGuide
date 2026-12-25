@@ -1,6 +1,6 @@
 <!-- 月谕圣牌项 -->
 <template>
-  <div class="tuc-ovti-box" @click="console.log(props.item)">
+  <div class="tuc-ovti-box">
     <div class="tuc-ovti-icon">
       <img v-if="!props.item.is_unlock" alt="lock" src="/UI/combat/tarotDefault.webp" />
       <img v-else :alt="props.item.name" :src="props.item.icon" />

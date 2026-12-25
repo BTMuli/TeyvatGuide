@@ -13,8 +13,8 @@
             @click="handleShare"
           >
             <v-icon
-              aria-hidden="true"
               :size="16"
+              aria-hidden="true"
               color="var(--tgc-od-orange)"
               icon="mdi-share-variant"
             />
@@ -26,7 +26,7 @@
             type="button"
             @click="handleRefresh"
           >
-            <v-icon aria-hidden="true" :size="16" color="var(--tgc-od-orange)" icon="mdi-refresh" />
+            <v-icon :size="16" aria-hidden="true" color="var(--tgc-od-orange)" icon="mdi-refresh" />
           </button>
         </span>
       </div>
@@ -129,6 +129,10 @@ async function handleShare(): Promise<void> {
 </script>
 <style lang="scss" scoped>
 .dni-container {
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
   position: relative;
   display: flex;
   width: 100%;
@@ -138,10 +142,10 @@ async function handleShare(): Promise<void> {
   background: var(--box-bg-1);
   color: var(--box-text-1);
   gap: 4px;
-  transition: border-color 0.3s ease;
+  transition: border-color var(--motion-duration-normal) var(--motion-ease-standard);
 
   &.dni-current {
-    border: 1px solid var(--common-shadow-2);
+    border: 1px solid #d19a6680;
   }
 }
 

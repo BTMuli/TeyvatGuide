@@ -178,9 +178,10 @@ type VpPostCardProps = {
   post: TGApp.BBS.Post.FullData;
 };
 
+/** 帖子卡片事件。 @since Beta v0.14.4 */
 type VpPostCardEmits = {
   userClick: [user: TGApp.BBS.Post.User, gid: number];
-  imageClick: [cover: TGApp.BBS.Post.CoverImage];
+  imageClick: [cover: TGApp.BBS.Post.CoverPreview];
 };
 
 type PostCardForum = { gid: number; id: number; name: string; icon: string };
@@ -314,6 +315,7 @@ function previewCover(): void {
   if (!coverSource.value) return;
   emits("imageClick", {
     url: getPostImageOriginalUrl(coverSource.value)?.href ?? coverSource.value,
+    thumbnail: imageFailed.value ? undefined : coverUrl.value,
     width: cover.value?.width ?? 0,
     height: cover.value?.height ?? 0,
   });
@@ -383,6 +385,7 @@ async function shareCard(): Promise<void> {
   display: grid;
   overflow: hidden;
   width: 100%;
+  min-height: 120px;
   max-height: 480px;
   padding: 0;
   border: 0;
@@ -403,10 +406,10 @@ async function shareCard(): Promise<void> {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 260ms ease-out;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 
   .post-card-cover:hover & {
-    transform: scale(1.08);
+    transform: scale(1.06);
   }
 }
 

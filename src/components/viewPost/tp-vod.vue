@@ -289,6 +289,7 @@ onUnmounted(() => {
   color: var(--tgc-white-4);
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
   gap: 4px;
 }
 
@@ -304,6 +305,7 @@ onUnmounted(() => {
   color: var(--tgc-white-4);
   font-family: var(--font-title);
   font-size: 12px;
+  font-weight: normal;
   gap: 4px;
 }
 

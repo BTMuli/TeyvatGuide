@@ -83,7 +83,7 @@ defineSlots<{
   }
 
   > span {
-    color: var(--common-text-sub);
+    color: var(--box-text-4);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     line-height: 16px;
@@ -97,7 +97,7 @@ defineSlots<{
 }
 
 .ucccl-empty {
-  color: var(--common-text-sub);
+  color: var(--box-text-4);
   font-size: 12px;
   line-height: 16px;
 }

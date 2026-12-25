@@ -149,6 +149,7 @@ function getWidth(item: TpVoteData): string {
 .tp-vote-title {
   font-family: var(--font-title);
   font-size: 20px;
+  font-weight: normal;
 }
 
 .tp-vote-overview {

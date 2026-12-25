@@ -148,9 +148,10 @@ type VpRankPostCardProps = {
   rank: number;
 };
 
+/** 榜单卡片事件。 @since Beta v0.14.4 */
 type VpRankPostCardEmits = {
   userClick: [uid: string];
-  imageClick: [cover: TGApp.BBS.Forum.ImageRankCover];
+  imageClick: [cover: TGApp.BBS.Post.CoverPreview];
 };
 
 const { coverWidth, gameId, period, post, rank } = defineProps<VpRankPostCardProps>();
@@ -235,6 +236,7 @@ function previewCover(): void {
   if (!coverSource.value) return;
   emits("imageClick", {
     url: getPostImageOriginalUrl(coverSource.value)?.href ?? coverSource.value,
+    thumbnail: imageFailed.value ? undefined : coverUrl.value,
     width: cover.value?.width ?? 0,
     height: cover.value?.height ?? 0,
   });
@@ -311,10 +313,10 @@ async function shareCard(): Promise<void> {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 260ms ease-out;
+  transition: transform var(--motion-duration-normal) var(--motion-ease-standard);
 
   .rank-post-cover:hover & {
-    transform: scale(1.08);
+    transform: scale(1.06);
   }
 }
 
@@ -458,16 +460,7 @@ async function shareCard(): Promise<void> {
 }
 
 .rank-post-author {
-  cursor: default;
-
-  &[role="button"] {
-    cursor: pointer;
-
-    &:focus-visible {
-      outline: 2px solid var(--common-text-title);
-      outline-offset: 2px;
-    }
-  }
+  cursor: pointer;
 }
 
 .rank-post-footer {

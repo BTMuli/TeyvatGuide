@@ -1,0 +1,43 @@
+/**
+ * 函数式浮层共用遮罩的透明度，面板同步缩放和位移。
+ * @since Beta v0.14.4
+ */
+
+@mixin overlay($name, $panel) {
+  $enter: var(--motion-duration-normal) var(--motion-ease-decelerate);
+  $leave: var(--motion-duration-fast) var(--motion-ease-accelerate);
+
+  @each $phase, $timing in (enter: $enter, leave: $leave) {
+    .#{$name}-#{$phase}-active {
+      transition: opacity $timing;
+
+      #{$panel} {
+        transition: transform $timing;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .#{$name}-enter-from,
+    .#{$name}-leave-to {
+      opacity: 0;
+    }
+
+    .#{$name}-enter-from #{$panel} {
+      transform: translateY(8px) scale(0.96);
+    }
+
+    .#{$name}-leave-to #{$panel} {
+      transform: translateY(4px) scale(0.97);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .#{$name}-enter-active,
+    .#{$name}-leave-active,
+    .#{$name}-enter-active #{$panel},
+    .#{$name}-leave-active #{$panel} {
+      transition: none;
+    }
+  }
+}
