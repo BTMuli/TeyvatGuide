@@ -4,7 +4,6 @@
 		"rust-lang.rust-analyzer",
 		"stylelint.vscode-stylelint",
 		"tauri-apps.tauri-vscode",
-		"Vue.vscode-typescript-vue-plugin",
-		"Vue.vue-official"
+		"Vue.volar"
 	]
 }
