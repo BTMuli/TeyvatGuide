@@ -14,7 +14,9 @@
             <div class="loading-text">{{ loadingText }}</div>
           </div>
         </div>
-        <div v-else-if="gameAccounts.length === 0" class="tns-not-login">暂无游戏账户</div>
+        <div v-else-if="!hasGameAccount || gameAccounts.length === 0" class="tns-not-login">
+          暂无原神游戏账户
+        </div>
         <div v-else class="tns-dn-container">
           <PhDailyNoteItem
             v-for="item in sortedDailyNoteAccounts"
@@ -56,7 +58,6 @@ import lunaReq from "@req/lunaReq.js";
 import miscReq from "@req/miscReq.js";
 import recordReq from "@req/recordReq.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
-import useAppStore from "@store/app.js";
 import useHomeStore from "@store/home.js";
 import useUserStore from "@store/user.js";
 import { maskUidTail } from "@utils/display/TGUid.js";
@@ -90,8 +91,7 @@ type TNoteSignEmits = {
 };
 
 const emits = defineEmits<TNoteSignEmits>();
-const { cookie, uid, account } = storeToRefs(useUserStore());
-const { isLogin } = storeToRefs(useAppStore());
+const { cookie, uid, account, isLogin, hasGameAccount } = storeToRefs(useUserStore());
 const { isDailyNote } = storeToRefs(useHomeStore());
 const dailyNoteLoaded = ref<boolean>(false);
 const signLoaded = ref<boolean>(false);
@@ -120,7 +120,7 @@ function buildSignCookie(): TGApp.App.Account.SignCookie {
 
 /**
  * 获取实时便笺数据（含 1034 验证处理）
- * @since Beta v0.12.3
+ * @since Beta v0.14.4
  * @param acc - 游戏账号
  * @param shouldVerifyCaptcha - 是否允许当前账号触发验证
  * @returns 便笺数据及验证成功状态，验证失败或错误时返回 undefined
@@ -129,7 +129,10 @@ async function fetchDailyNoteWithCaptcha(
   acc: TGApp.Sqlite.Account.Game,
   shouldVerifyCaptcha: boolean,
 ): Promise<DailyNoteResult | undefined> {
-  const dataResp = await recordReq.daily(cookie.value!, acc);
+  const ck = cookie.value;
+  if (!ck || uid.value !== acc.uid) return;
+  const dataResp = await recordReq.daily(ck, acc);
+  if (cookie.value !== ck) return;
   if (dataResp.retcode === 0) return { data: dataResp.data, verified: false };
   if (dataResp.retcode !== 1034) {
     await TGLogger.Warn(
@@ -143,6 +146,7 @@ async function fetchDailyNoteWithCaptcha(
     return;
   }
   await TGLogger.Info("[Game Status Card] Captcha required for daily note");
+  if (cookie.value !== ck) return;
   const challengeGet = await miscReq.challenge(buildSignCookie());
   if (challengeGet === false) {
     showSnackbar.error("验证码验证失败");
@@ -150,7 +154,8 @@ async function fetchDailyNoteWithCaptcha(
     return;
   }
   try {
-    const retryResp = await recordReq.daily(cookie.value!, acc, challengeGet);
+    if (cookie.value !== ck) return;
+    const retryResp = await recordReq.daily(ck, acc, challengeGet);
     if (retryResp.retcode === 0) return { data: retryResp.data, verified: true };
     await TGLogger.Warn(
       `[Game Status Card] ${acc.gameBiz}: [${retryResp.retcode}] ${retryResp.message}`,
@@ -169,9 +174,11 @@ function canVerifyDailyNote(acc: TGApp.Sqlite.Account.Game): boolean {
 }
 
 async function fetchDailyNoteAccounts(shouldVerifyCaptcha: boolean): Promise<boolean> {
+  const source = gameAccounts.value;
   let verified = false;
   const results: Array<DailyNoteAccount> = [];
-  for (const [index, acc] of gameAccounts.value.entries()) {
+  for (const [index, acc] of source.entries()) {
+    if (source !== gameAccounts.value) return false;
     loadingText.value = `正在加载 ${acc.gameBiz} - ${acc.regionName} - ${maskUidTail(acc.gameUid)}...`;
     loadingProgress.value = (index / gameAccounts.value.length) * 100;
     let data: TGApp.Game.DailyNote.DnRes | undefined;
@@ -189,6 +196,7 @@ async function fetchDailyNoteAccounts(shouldVerifyCaptcha: boolean): Promise<boo
     }
     results.push({ account: acc, data });
   }
+  if (source !== gameAccounts.value) return false;
   dailyNoteAccounts.value = results;
   return verified;
 }
@@ -218,15 +226,18 @@ const sortedSignAccounts = computed<Array<SignAccount>>(() => {
   });
 });
 
-watch(
-  () => uid.value,
-  async () => {
-    dailyNoteLoaded.value = false;
-    signLoaded.value = false;
-    await loadDailyNoteData();
-    await loadSignData();
-  },
-);
+watch([uid, hasGameAccount], async ([currentUid, hasRole]) => {
+  gameAccounts.value = [];
+  dailyNoteAccounts.value = [];
+  signAccounts.value = [];
+  loadingSign.value = false;
+  loadingDailyNote.value = false;
+  dailyNoteLoaded.value = false;
+  signLoaded.value = false;
+  await loadDailyNoteData();
+  if (uid.value !== currentUid || hasGameAccount.value !== hasRole) return;
+  await loadSignData();
+});
 
 watch(
   () => isDailyNote.value,
@@ -249,7 +260,7 @@ onMounted(async () => {
 });
 
 async function loadDailyNoteData(): Promise<void> {
-  if (!isLogin.value || uid.value === undefined || !cookie.value) {
+  if (!isLogin.value || !hasGameAccount.value || uid.value === undefined || !cookie.value) {
     gameAccounts.value = [];
     dailyNoteAccounts.value = [];
     return;
@@ -257,7 +268,9 @@ async function loadDailyNoteData(): Promise<void> {
   if (dailyNoteLoaded.value && dailyNoteAccounts.value.length > 0) return;
   dailyNoteAccounts.value = [];
   try {
-    const accounts = await TSUserAccount.game.getAccount(uid.value);
+    const sourceUid = uid.value;
+    const accounts = await TSUserAccount.game.getAccount(sourceUid);
+    if (uid.value !== sourceUid || !hasGameAccount.value) return;
     const genshinAccounts = accounts.filter((ac) => ac.gameBiz === "hk4e_cn");
     gameAccounts.value = genshinAccounts;
     if (genshinAccounts.length === 0) {
@@ -290,7 +303,9 @@ async function loadSignData(): Promise<void> {
   }
   if (signLoaded.value && signAccounts.value.length > 0) return;
   signAccounts.value = [];
+  const source = signAccounts.value;
   const accounts = await TSUserAccount.game.getAccount(uid.value);
+  if (source !== signAccounts.value) return;
   if (accounts.length === 0) {
     await TGLogger.Warn("[Game Status Card] No game accounts found for sign");
     signLoaded.value = true;
@@ -327,7 +342,8 @@ async function loadSignData(): Promise<void> {
       const errMsg = TGHttps.getErrMsg(error);
       await TGLogger.Error(`[Game Status Card] Error loading stat for ${acc.gameBiz}: ${errMsg}`);
     }
-    signAccounts.value.push({ account: acc, info, stat });
+    if (source !== signAccounts.value) return;
+    source.push({ account: acc, info, stat });
   }
   await endLoadSign();
   signLoaded.value = true;

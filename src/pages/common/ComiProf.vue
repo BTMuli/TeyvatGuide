@@ -56,7 +56,6 @@ import showSnackbar from "@comp/func/snackbar.js";
 import { provideCommunityProfile } from "@hooks/useCommunityProfile.js";
 import bbsReq from "@req/bbsReq.js";
 import communityReq from "@req/communityReq.js";
-import useAppStore from "@store/app.js";
 import useBBSStore from "@store/bbs.js";
 import useCommunityBrowsingStore from "@store/communityBrowsing.js";
 import useUserStore from "@store/user.js";
@@ -91,11 +90,10 @@ const defaultProfileGame: TGApp.BBS.Profile.GameOption = {
 
 const router = useRouter();
 const route = useRoute();
-const { isLogin } = storeToRefs(useAppStore());
 const bbsStore = useBBSStore();
 const { gameList } = storeToRefs(bbsStore);
 const { recentGid } = storeToRefs(useCommunityBrowsingStore());
-const { cookie, uid, briefInfo } = storeToRefs(useUserStore());
+const { isLogin, cookie, uid, briefInfo } = storeToRefs(useUserStore());
 const profileUid = computed<string>(() => {
   const targetUid = route.params.uid;
   return typeof targetUid === "string" ? targetUid.trim() : (uid.value ?? "");

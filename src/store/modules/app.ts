@@ -1,6 +1,6 @@
 /**
  * 应用状态管理
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 import bbsEnum from "@enum/bbs.js";
@@ -25,8 +25,6 @@ const useAppStore = defineStore(
     const devMode = ref<boolean>(false);
     /** 应用主题 */
     const theme = ref<string>("default");
-    /** 是否登录 */
-    const isLogin = ref<boolean>(false);
     /** 用户数据目录 */
     const userDir = ref<string>("");
     /** 数据库路径 */
@@ -120,7 +118,7 @@ const useAppStore = defineStore(
 
     /**
      * 初始化应用状态
-     * @since Beta v0.14.2
+     * @since Beta v0.14.4
      * @remarks 用于首次运行或重置应用状态
      * @returns 无返回值
      */
@@ -128,7 +126,6 @@ const useAppStore = defineStore(
       autoUpdateDatabase.value = false;
       devMode.value = false;
       theme.value = "default";
-      isLogin.value = false;
       sidebar.value.collapse = true;
       server.value = "cn_gf01";
       lang.value = "zh-cn";
@@ -202,7 +199,6 @@ const useAppStore = defineStore(
       sidebar,
       devMode,
       deviceInfo,
-      isLogin,
       userDir,
       dbPath,
       logDir,
@@ -248,7 +244,6 @@ const useAppStore = defineStore(
           "loading",
           "buildTime",
           "autoUpdateDatabase",
-          "isLogin",
           "needResize",
           "shareDefaultFile",
           "imageQualityPercent",

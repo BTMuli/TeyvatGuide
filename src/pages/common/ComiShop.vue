@@ -166,7 +166,6 @@ import CsGoodsItem from "@comp/comiShop/cs-goods-item.vue";
 import showSnackbar from "@comp/func/snackbar.js";
 import shopReq from "@req/shopReq.js";
 import takumiReq from "@req/takumiReq.js";
-import useAppStore from "@store/app.js";
 import useBBSStore from "@store/bbs.js";
 import useCommunityBrowsingStore from "@store/communityBrowsing.js";
 import useUserStore from "@store/user.js";
@@ -220,10 +219,9 @@ type FilterOption<T extends string> = {
   icon: string;
 };
 
-const { isLogin } = storeToRefs(useAppStore());
 const bbsStore = useBBSStore();
 const { gameList } = storeToRefs(bbsStore);
-const { cookie, uid, briefInfo } = storeToRefs(useUserStore());
+const { isLogin, cookie, uid, briefInfo } = storeToRefs(useUserStore());
 const communityBrowsingStore = useCommunityBrowsingStore();
 const canLoad = computed<boolean>(
   () =>

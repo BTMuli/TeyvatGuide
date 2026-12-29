@@ -37,6 +37,7 @@ import showDialog from "@comp/func/dialog.js";
 import showLoading from "@comp/func/loading.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import gameEnum from "@enum/game.js";
+import { useAccountSync } from "@hooks/useAccountSync.js";
 import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import { useWindowResize } from "@hooks/useWindowResize.js";
 import type { FeedbackInternalOptions } from "@sentry/core";
@@ -82,6 +83,9 @@ const keepRouteInstanceNames: ReadonlySet<string> = new Set([
  * @since Beta v0.14.4
  */
 function getRouteViewKey(currentRoute: RouteLocationNormalizedLoaded): string {
+  if (currentRoute.name === "帖子详情" || currentRoute.name === "帖子详情（JSON）") {
+    return `post:${currentRoute.fullPath}:${uid.value ?? "guest"}`;
+  }
   if (isCommunityProfileRoute(currentRoute)) {
     const profileUid = currentRoute.params.uid;
     const suffix = typeof profileUid === "string" && profileUid.trim() !== "" ? profileUid : "self";
@@ -100,7 +104,6 @@ const {
   theme,
   needResize,
   deviceInfo,
-  isLogin,
   userDir,
   gameDir,
   buildTime,
@@ -112,11 +115,12 @@ const {
   lastChangelogVersion,
 } = storeToRefs(appStore);
 const userStore = useUserStore();
-const { uid, account, cookie } = storeToRefs(userStore);
+const { uid, account, cookie, hasGameAccount } = storeToRefs(userStore);
 
 const win = getCurrentWindow();
 const isMain = ref<boolean>(win.label === "TeyvatGuide");
 const accountReady = ref<boolean>(!isMain.value);
+useAccountSync(isMain.value, accountReady);
 const track = useTauriListeners();
 const showAndWatchWindow = useWindowResize(isMain, needResize);
 
@@ -157,11 +161,21 @@ watch([accountReady, uid], ([ready, currentUid]) => {
     .catch(() => TGLogger.Warn("[App] 保存当前米社账号选择失败"));
 });
 
-watch([accountReady, isLogin, cookie], async ([ready, loggedIn, currentCookie]) => {
+// 米游社网页窗口持有打开时注入的 Cookie，切换身份后关闭旧页面。
+watch([accountReady, uid], async ([ready, currentUid], [wasReady, previousUid]) => {
+  if (!isMain.value || !ready || !wasReady || currentUid === previousUid) return;
+  try {
+    await core.invoke("destroy_window", { label: "mhy_client" });
+  } catch (error) {
+    await TGLogger.Warn(`[App] 关闭旧账号的米游社窗口失败：${error}`);
+  }
+});
+
+watch([accountReady, hasGameAccount], async ([ready, hasRole]) => {
   if (!isMain.value || !ready) return;
   try {
     await core.invoke("sync_tray_login", {
-      isLoggedIn: loggedIn && currentCookie !== undefined,
+      isLoggedIn: hasRole,
     });
   } catch (error) {
     await TGLogger.Warn(`[App][tray] 同步登录状态失败：${error}`);
@@ -225,7 +239,7 @@ async function handleTrayLaunch(): Promise<void> {
   }
   const needsSchemeSwitch =
     installation.schemeId === gameEnum.installation.scheme.CN_OFFICIAL &&
-    isLogin.value &&
+    hasGameAccount.value &&
     account.value.isOfficial !== 1;
   if (needsSchemeSwitch) {
     const { default: useGameLauncherStore } = await import("@store/gameLauncher.js");
@@ -235,7 +249,7 @@ async function handleTrayLaunch(): Promise<void> {
     return;
   }
   const { launchInstallation } = await import("@utils/game/TGGame.js");
-  const launched = isLogin.value
+  const launched = hasGameAccount.value
     ? await launchInstallation(installation, account.value, cookie.value)
     : await launchInstallation(installation);
   if (!launched) {
@@ -245,18 +259,18 @@ async function handleTrayLaunch(): Promise<void> {
 
 /**
  * 在实际点击时检查当前登录状态，复用侧边栏的米游社窗口入口。
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  * @param e - 托盘页面操作事件
  */
 async function handleTrayClient(e: Event<TrayClientAction>): Promise<void> {
-  if (!isLogin.value || cookie.value === undefined) {
+  if (!hasGameAccount.value) {
     await revealMainWindow();
-    showSnackbar.warn("请先登录米游社");
+    showSnackbar.warn("请先登录并选择原神角色");
     return;
   }
   try {
     const { default: mhyClient } = await import("@utils/app/TGClient.js");
-    if (!isLogin.value || cookie.value === undefined) return;
+    if (!hasGameAccount.value) return;
     await mhyClient.open(e.payload);
   } catch (error) {
     await TGLogger.Error(`[App][tray] 打开${e.payload}失败：${error}`);
@@ -527,7 +541,7 @@ async function restoreStartupAccount(): Promise<void> {
     const appData = await TGSqlite.getAppData();
     databaseAppVersion = appData.find((item) => item.key === "appVersion")?.value;
     const lastUid = appData.find((item) => item.key === "currentUserUid")?.value;
-    isLogin.value = await userStore.restoreAccount(uid.value ?? lastUid);
+    await userStore.restoreAccount(lastUid ?? uid.value);
     savedUid = lastUid;
   } catch {
     await TGLogger.Error("[App] 读取本地账号失败，保留现有登录状态");

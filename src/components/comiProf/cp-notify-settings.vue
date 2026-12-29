@@ -93,7 +93,6 @@
 
 <script lang="ts" setup>
 import communityReq from "@req/communityReq.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { getLTokenCookie } from "@utils/account/accountCookie.js";
 import { matchesCurrentAccount } from "@utils/bbs/replyAccount.js";
@@ -130,9 +129,8 @@ const scopeOptions: ReadonlyArray<{ value: TGApp.BBS.Notification.SettingScope; 
   { value: "Never", title: "不接收" },
 ];
 
-const { isLogin } = storeToRefs(useAppStore());
 const emit = defineEmits<{ saved: [settings: TGApp.BBS.Notification.Settings] }>();
-const { uid, cookie } = storeToRefs(useUserStore());
+const { isLogin, uid, cookie } = storeToRefs(useUserStore());
 const original = shallowRef<TGApp.BBS.Notification.Settings>();
 const draft = reactive<SettingsDraft>({
   reply: "All",

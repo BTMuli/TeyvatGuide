@@ -167,7 +167,6 @@ import showSnackbar from "@comp/func/snackbar.js";
 import PgCoverSwitcher from "@comp/pageGame/pg-cover-switcher.vue";
 import gameEnum from "@enum/game.js";
 import { usePageCover } from "@hooks/usePageCover.js";
-import useAppStore from "@store/app.js";
 import useGameLauncherStore from "@store/gameLauncher.js";
 import useUserStore from "@store/user.js";
 import { confirmStopRunningGame, launchInstallation, tryLaunchGame } from "@utils/game/TGGame.js";
@@ -192,8 +191,7 @@ const PgoPath = defineAsyncComponent(() => import("@comp/pageGame/pgo-path.vue")
 const PgoTaskHistory = defineAsyncComponent(() => import("@comp/pageGame/pgo-task-history.vue"));
 
 const taskStore = useGameLauncherStore();
-const { isLogin } = storeToRefs(useAppStore());
-const { account, cookie } = storeToRefs(useUserStore());
+const { account, cookie, isLogin, hasGameAccount } = storeToRefs(useUserStore());
 const launching = ref<boolean>(false);
 const clientSourceOverlay = ref<boolean>(false);
 const pathOverlay = ref<boolean>(false);
@@ -326,7 +324,7 @@ function taskBlocksLaunch(state: TGApp.Game.Package.TaskStateEnum): boolean {
 
 /**
  * 计算指定安装的启动阻断原因；页面级与卡片级启动共用。
- * @since Beta v0.12.3
+ * @since Beta v0.14.4
  * @param installation - 游戏安装
  * @returns 阻断原因，可启动时为 null
  */
@@ -334,8 +332,9 @@ function installationLaunchBlockReason(installation: TGApp.Game.Installation.Ite
   if (installation.status !== gameEnum.installation.status.KNOWN) {
     return installation.statusMessage;
   }
-  if (installation.schemeId === gameEnum.installation.scheme.CN_OFFICIAL && !isLogin.value) {
-    return "启动国服官服前请先登录米游社";
+  if (installation.schemeId === gameEnum.installation.scheme.CN_OFFICIAL) {
+    if (!isLogin.value) return "启动国服官服前请先登录米游社";
+    if (!hasGameAccount.value) return "启动国服官服前请先选择原神角色";
   }
   const task = taskStore.tasksByInstallation[installation.id];
   if (task !== undefined && taskBlocksLaunch(task.state)) {
@@ -346,14 +345,14 @@ function installationLaunchBlockReason(installation: TGApp.Game.Installation.Ite
 
 /**
  * 判断启动指定安装前是否需要先把客户端转为国服 B 服。
- * @since Beta v0.12.3
+ * @since Beta v0.14.4
  * @param installation - 游戏安装
  * @returns 是否需要先换服
  */
 function installationNeedsSchemeSwitch(installation: TGApp.Game.Installation.Item): boolean {
   return (
     installation.schemeId === gameEnum.installation.scheme.CN_OFFICIAL &&
-    isLogin.value &&
+    hasGameAccount.value &&
     account.value.isOfficial !== 1
   );
 }
@@ -480,7 +479,7 @@ async function handleLaunchGame(): Promise<void> {
   }
   launching.value = true;
   try {
-    if (isLogin.value) await tryLaunchGame(account.value, cookie.value);
+    if (hasGameAccount.value) await tryLaunchGame(account.value, cookie.value);
     else await tryLaunchGame();
   } finally {
     launching.value = false;
@@ -517,7 +516,7 @@ async function handleInstallationLaunch(installation: TGApp.Game.Installation.It
   }
   launching.value = true;
   try {
-    if (isLogin.value) await launchInstallation(installation, account.value, cookie.value);
+    if (hasGameAccount.value) await launchInstallation(installation, account.value, cookie.value);
     else await launchInstallation(installation);
   } finally {
     launching.value = false;

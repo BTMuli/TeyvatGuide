@@ -73,6 +73,7 @@ import TaoIframe from "@comp/pageAnno/tao-iframe.vue";
 import gameEnum from "@enum/game.js";
 import hk4eReq from "@req/hk4eReq.js";
 import useAppStore from "@store/app.js";
+import useUserStore from "@store/user.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
@@ -85,7 +86,8 @@ const serverList: ReadonlyArray<AnnoSelect<TGApp.Game.Base.ServerTypeEnum>> =
 const langList: ReadonlyArray<AnnoSelect<TGApp.Game.Anno.AnnoLangEnum>> =
   gameEnum.anno.langList.map((i) => ({ text: gameEnum.anno.langDesc(i), value: i }));
 
-const { server, lang, isLogin } = storeToRefs(useAppStore());
+const { server, lang } = storeToRefs(useAppStore());
+const { isLogin } = storeToRefs(useUserStore());
 
 const tab = ref<number>(0);
 const tabList = shallowRef<Array<TGApp.Game.Anno.ListType>>([]);

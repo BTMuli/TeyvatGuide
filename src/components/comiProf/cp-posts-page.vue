@@ -171,7 +171,6 @@ import { createCommunityProfilePostsController } from "@hooks/useCommunityProfil
 import communityReq from "@req/communityReq.js";
 import postEditReq from "@req/postEditReq.js";
 import postReq from "@req/postReq.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { getLTokenCookie } from "@utils/account/accountCookie.js";
 import { createPost } from "@utils/app/TGWindow.js";
@@ -197,8 +196,7 @@ const router = useRouter();
 const profileContext = useCommunityProfile();
 const { profileUid, isOwnProfile, canViewProfile, profile, gameOptions, adjustPostCount } =
   profileContext;
-const { isLogin } = storeToRefs(useAppStore());
-const { cookie, uid } = storeToRefs(useUserStore());
+const { isLogin, cookie, uid } = storeToRefs(useUserStore());
 
 const postsController = createCommunityProfilePostsController<AccountSnapshot>({
   getSnapshot: getAccountSnapshot,

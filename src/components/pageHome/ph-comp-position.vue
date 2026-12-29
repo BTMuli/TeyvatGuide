@@ -1,6 +1,6 @@
 <!-- 首页近期活动组件 -->
 <template>
-  <THomeCard :append="isLogin" modernShare title="近期活动">
+  <THomeCard :append="hasGameAccount" modernShare title="近期活动">
     <template #title-action>
       <button
         aria-label="刷新"
@@ -12,7 +12,7 @@
         <v-icon aria-hidden="true" size="small">mdi-refresh</v-icon>
       </button>
     </template>
-    <template v-if="isLogin" #title-append>
+    <template v-if="hasGameAccount" #title-append>
       <v-switch v-model="isUserPos" class="tp-switch"></v-switch>
       <span>{{ isUserPos ? "用户" : "百科" }}</span>
     </template>
@@ -96,7 +96,6 @@ import miscReq from "@req/miscReq.js";
 import recordReq from "@req/recordReq.js";
 import takumiReq from "@req/takumiReq.js";
 import TSUserBagMaterial from "@Sqlm/userBagMaterial.js";
-import useAppStore from "@store/app.js";
 import useHomeStore from "@store/home.js";
 import useUserStore from "@store/user.js";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -114,8 +113,7 @@ import type { MaterialInfo } from "@/pages/common/PageBagMaterial.vue";
 
 type TPositionEmits = { success: [] };
 
-const { isLogin } = storeToRefs(useAppStore());
-const { cookie, account } = storeToRefs(useUserStore());
+const { cookie, account, hasGameAccount } = storeToRefs(useUserStore());
 const homeStore = useHomeStore();
 const { isUserPos: preferUserPos } = storeToRefs(homeStore);
 
@@ -124,7 +122,7 @@ const emits = defineEmits<TPositionEmits>();
 const isInit = ref<boolean>(false);
 const isRefreshing = ref<boolean>(false);
 const isUserPos = computed<boolean>({
-  get: () => isLogin.value && preferUserPos.value,
+  get: () => hasGameAccount.value && preferUserPos.value,
   set: (value: boolean) => {
     preferUserPos.value = value;
   },
@@ -144,21 +142,15 @@ const canSwitchReward = computed<boolean>(
 );
 
 watch(
-  () => isUserPos.value,
-  async () => {
-    if (isUserPos.value) await loadUserPosition();
-    else await loadWikiPosition();
-  },
-);
-
-watch(
-  () => account.value.gameUid,
-  async () => {
-    if (isUserPos.value) {
+  [isUserPos, () => account.value.uid, () => account.value.gameUid],
+  async ([enabled, uid, gameUid], [wasEnabled, previousUid, previousGameUid]) => {
+    const changed = uid !== previousUid || gameUid !== previousGameUid;
+    if (changed) {
       userPos.value = [];
       homeStore.actCalendarData = undefined;
-      await loadUserPosition(true);
     }
+    if (enabled) await loadUserPosition(changed);
+    else if (wasEnabled) await loadWikiPosition();
   },
 );
 
@@ -190,9 +182,9 @@ async function loadUserPosition(forceReload: boolean = false): Promise<void> {
   const role = account.value;
   if (!ck) {
     showSnackbar.warn("获取近期活动失败：未登录");
-    isLogin.value = false;
     return;
   }
+  if (!hasGameAccount.value) return;
   if (isInit.value) await showLoading.start("正在获取近期活动");
   let data: TGApp.Game.ActCalendar.ActRes | undefined;
   try {
@@ -244,6 +236,11 @@ async function loadUserPosition(forceReload: boolean = false): Promise<void> {
         return;
       } else {
         data = resp.data;
+      }
+      if (role.uid !== account.value.uid || role.gameUid !== account.value.gameUid) {
+        isRefreshing.value = false;
+        if (isInit.value) await showLoading.end();
+        return;
       }
       homeStore.actCalendarData = data;
     }

@@ -57,7 +57,7 @@ import showDialog from "@comp/func/dialog.js";
 import showSnackbar from "@comp/func/snackbar.js";
 import apiHubReq from "@req/apiHubReq.js";
 import OtherApi from "@req/otherReq.js";
-import useAppStore from "@store/app.js";
+import useUserStore from "@store/user.js";
 import { emit } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import TGClient from "@utils/app/TGClient.js";
@@ -80,7 +80,7 @@ const emits = defineEmits<{
   "home-loaded": [gid: number, data: TGApp.BBS.Navigator.HomeData];
 }>();
 
-const { isLogin } = storeToRefs(useAppStore());
+const { isLogin } = storeToRefs(useUserStore());
 
 const actId = ref<string>();
 const showOverlay = ref<boolean>(false);

@@ -173,7 +173,6 @@ import TSUserBagMaterial, {
   getBagTypeOrder,
   isTrackableBagMaterial,
 } from "@Sqlm/userBagMaterial.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { maskUid, maskUidTail, uidItemTitle, uidItemValue } from "@utils/display/TGUid.js";
 import { tryCallYae } from "@utils/game/TGGame.js";
@@ -214,8 +213,7 @@ export type MaterialInfo = {
   info: TGApp.App.Material.WikiItem;
 };
 
-const { isLogin } = storeToRefs(useAppStore());
-const { account } = storeToRefs(useUserStore());
+const { account, hasGameAccount } = storeToRefs(useUserStore());
 
 const sortList: Array<MaterialSort> = [
   { text: "最近更新", value: MaterialSortType.Latest },
@@ -293,13 +291,13 @@ watch(
 
 async function reloadUid(): Promise<void> {
   uidList.value = await TSUserBagMaterial.getAllUid();
-  if (uidList.value.includes(Number(account.value.gameUid))) {
-    curUid.value = Number(account.value.gameUid);
-  } else if (uidList.value.length > 0) curUid.value = uidList.value[0];
-  else if (isLogin.value) {
-    uidList.value = [Number(account.value.gameUid)];
-    curUid.value = Number(account.value.gameUid);
-  } else curUid.value = 0;
+  if (!hasGameAccount.value) {
+    curUid.value = uidList.value[0] ?? 0;
+    return;
+  }
+  const currentUid = Number(account.value.gameUid);
+  if (!uidList.value.includes(currentUid)) uidList.value = [currentUid, ...uidList.value];
+  curUid.value = currentUid;
 }
 
 /**

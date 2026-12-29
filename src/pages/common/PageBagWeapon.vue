@@ -190,7 +190,6 @@ import PbWeaponGroupItem from "@comp/pageBag/pb-weapon-group-item.vue";
 import PbWeaponWorkspace from "@comp/pageBag/pb-weapon-workspace.vue";
 import TSUserBagAvatar from "@Sqlm/userBagAvatar.js";
 import TSUserBagWeapon from "@Sqlm/userBagWeapon.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { maskUid, maskUidTail, uidItemTitle, uidItemValue } from "@utils/display/TGUid.js";
 import { tryCallYae, YAE_AVATAR_AVAILABLE } from "@utils/game/TGGame.js";
@@ -206,8 +205,7 @@ const MergedLayout = <const>{ Grid: "grid", Workspace: "workspace" };
 type MergedLayoutEnum = (typeof MergedLayout)[keyof typeof MergedLayout];
 const WEAPON_VIEW_MODE_KEY = "bagWeaponViewMode";
 
-const { isLogin } = storeToRefs(useAppStore());
-const { account } = storeToRefs(useUserStore());
+const { account, hasGameAccount } = storeToRefs(useUserStore());
 const curUid = ref<number>(0);
 const searchDraft = ref<string>("");
 const searchQuery = ref<string>("");
@@ -286,13 +284,13 @@ function readViewMode(): BagViewModeEnum {
 
 async function reloadUid(): Promise<void> {
   uidList.value = await TSUserBagWeapon.getAllUid();
-  if (uidList.value.includes(Number(account.value.gameUid)))
-    curUid.value = Number(account.value.gameUid);
-  else if (uidList.value.length > 0) curUid.value = uidList.value[0];
-  else if (isLogin.value) {
-    uidList.value = [Number(account.value.gameUid)];
-    curUid.value = Number(account.value.gameUid);
-  } else curUid.value = 0;
+  if (!hasGameAccount.value) {
+    curUid.value = uidList.value[0] ?? 0;
+    return;
+  }
+  const currentUid = Number(account.value.gameUid);
+  if (!uidList.value.includes(currentUid)) uidList.value = [currentUid, ...uidList.value];
+  curUid.value = currentUid;
 }
 
 function applyWeaponFilters(

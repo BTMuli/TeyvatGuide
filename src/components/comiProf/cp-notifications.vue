@@ -72,7 +72,6 @@
 <script lang="ts" setup>
 import showSnackbar from "@comp/func/snackbar.js";
 import communityReq from "@req/communityReq.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseLink, parsePost } from "@utils/app/linkParser.js";
@@ -98,8 +97,7 @@ const { category } = defineProps<{ category: TGApp.BBS.Notification.Category }>(
 const emit = defineEmits<{
   read: [category: TGApp.BBS.Notification.Category];
 }>();
-const { isLogin } = storeToRefs(useAppStore());
-const { uid, cookie } = storeToRefs(useUserStore());
+const { isLogin, uid, cookie } = storeToRefs(useUserStore());
 
 const categoryInfo = computed<CategoryInfo>(
   () =>

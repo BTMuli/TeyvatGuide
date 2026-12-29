@@ -280,7 +280,6 @@ import communitySettingsReq, {
   buildPrivacyUpdate,
   getPrivacyDraft,
 } from "@req/communitySettingsReq.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { getLTokenCookie } from "@utils/account/accountCookie.js";
 import { matchesCurrentAccount } from "@utils/bbs/replyAccount.js";
@@ -337,8 +336,7 @@ type ProfilePreviewUser = Pick<TGApp.BBS.User.Info, "nickname" | "avatar_url" | 
 
 const props = defineProps<SettingsProps>();
 const emit = defineEmits<{ saved: [warning?: string] }>();
-const { isLogin } = storeToRefs(useAppStore());
-const { uid, cookie } = storeToRefs(useUserStore());
+const { isLogin, uid, cookie } = storeToRefs(useUserStore());
 const privacyDraft = reactive({
   showPosts: true,
   showReplies: true,

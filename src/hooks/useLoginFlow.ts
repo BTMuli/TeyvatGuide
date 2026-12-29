@@ -1,6 +1,6 @@
 /**
  * 米游社账号登录流程组合式函数。
- * @since Beta v0.13.2
+ * @since Beta v0.14.4
  */
 
 import showDialog from "@comp/func/dialog.js";
@@ -11,23 +11,19 @@ import bbsReq from "@req/bbsReq.js";
 import passportReq from "@req/passportReq.js";
 import takumiReq from "@req/takumiReq.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { hasSTokenCredentials, parseAccountCookie } from "@utils/account/accountCookie.js";
 import TGHttps from "@utils/network/TGHttps.js";
 import TGLogger from "@utils/system/TGLogger.js";
-import { storeToRefs } from "pinia";
-import { ref } from "vue";
+import { ref, toRaw } from "vue";
 
 /**
  * 创建一组米游社账号登录流程状态。
- * @since Beta v0.13.2
+ * @since Beta v0.14.4
  * @returns 二维码浮层开关、登录中标记与四条登录入口
  */
 export function useLoginFlow() {
-  const { isLogin } = storeToRefs(useAppStore());
   const userStore = useUserStore();
-  const { uid, briefInfo, cookie, account } = storeToRefs(userStore);
   const showLoginQr = ref<boolean>(false);
   const isTryLogin = ref<boolean>(false);
 
@@ -48,7 +44,7 @@ export function useLoginFlow() {
 
   /**
    * 保存登录账号并更新当前登录状态。
-   * @since Beta v0.13.2
+   * @since Beta v0.14.4
    * @param ck - 账号 Cookie
    * @param brief - 用户简略信息
    * @returns 是否保存成功
@@ -69,16 +65,13 @@ export function useLoginFlow() {
       await TGLogger.Error("[用户登录][saveLoginAccount] 保存用户数据失败：" + loginErrorKind(e));
       return false;
     }
-    uid.value = brief.uid;
-    briefInfo.value = brief;
-    cookie.value = ck;
-    isLogin.value = true;
+    userStore.setAccount({ uid: brief.uid, brief, cookie: ck });
     return true;
   }
 
   /**
    * 获取并保存账号绑定的游戏角色，载入默认游戏账号。
-   * @since Beta v0.13.2
+   * @since Beta v0.14.4
    * @param accountUid - 米社账号 UID
    * @param ck - 含 stoken 的账号 Cookie
    * @returns 是否成功载入
@@ -87,6 +80,8 @@ export function useLoginFlow() {
     accountUid: string,
     ck: TGApp.App.Account.Cookie,
   ): Promise<boolean> {
+    const sourceCookie = userStore.cookie;
+    if (userStore.uid !== accountUid || toRaw(sourceCookie) !== toRaw(ck)) return false;
     await TGLogger.Info("[用户登录][loadGameAccounts] 开始获取游戏账号");
     await showLoading.update("正在获取游戏账号");
     let gameRes: TGApp.BBS.Game.AccountResp;
@@ -110,14 +105,16 @@ export function useLoginFlow() {
       "[用户登录][loadGameAccounts] 获取游戏账号成功，数量=" + gameRes.data.list.length,
     );
     try {
+      if (userStore.uid !== accountUid || userStore.cookie !== sourceCookie) return false;
       await TSUserAccount.game.saveAccounts(accountUid, gameRes.data.list);
       const curAccount = await TSUserAccount.game.getCurAccount(accountUid);
       if (!curAccount) {
         await TGLogger.Warn("[用户登录][loadGameAccounts] 用户已登录，但未找到可用的默认游戏账号");
-        showSnackbar.warn("未检测到游戏账号，请重新刷新");
+        showSnackbar.warn("已登录米游社，未找到绑定的原神角色");
         return false;
       }
-      account.value = curAccount;
+      if (userStore.uid !== accountUid || userStore.cookie !== sourceCookie) return false;
+      userStore.account = curAccount;
     } catch (e) {
       await TGLogger.Error("[用户登录][loadGameAccounts] 保存游戏账号失败：" + loginErrorKind(e));
       showSnackbar.error("保存或载入游戏账号失败，请重试");

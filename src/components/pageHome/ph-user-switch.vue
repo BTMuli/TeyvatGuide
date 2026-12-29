@@ -36,7 +36,6 @@ import showSnackbar from "@comp/func/snackbar.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
 import useUserStore from "@store/user.js";
 import { maskUid, maskUidTail } from "@utils/display/TGUid.js";
-import { storeToRefs } from "pinia";
 import { onMounted, shallowRef } from "vue";
 
 type Props = {
@@ -49,7 +48,7 @@ type Emits = { "switch-user": [uid: string] };
 const props = defineProps<Props>();
 const emits = defineEmits<Emits>();
 
-const { uid, briefInfo, cookie, account } = storeToRefs(useUserStore());
+const userStore = useUserStore();
 const users = shallowRef<Array<TGApp.App.Account.User>>([]);
 
 onMounted(async () => {
@@ -66,23 +65,11 @@ async function switchUser(targetUid: string): Promise<void> {
     return;
   }
 
-  const accountGet = await TSUserAccount.account.getAccount(targetUid);
-  if (!accountGet) {
+  if (!(await userStore.selectAccount(targetUid))) {
     showSnackbar.warn(`未找到${maskUid(targetUid)}的账号信息，请重新登录`);
     return;
   }
 
-  uid.value = targetUid;
-  briefInfo.value = accountGet.brief;
-  cookie.value = accountGet.cookie;
-
-  const gameAccount = await TSUserAccount.game.getCurAccount(targetUid);
-  if (!gameAccount) {
-    showSnackbar.warn(`未找到${maskUid(targetUid)}的游戏账号信息，请尝试刷新`);
-    return;
-  }
-
-  account.value = gameAccount;
   showSnackbar.success(`成功切换到用户${maskUid(targetUid)}`);
 
   emits("switch-user", targetUid);

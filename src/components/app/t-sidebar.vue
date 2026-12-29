@@ -381,6 +381,7 @@
               <img alt="" src="/UI/nav/subSign.webp" />
             </button>
             <button
+              v-if="hasGameAccount"
               aria-label="战绩"
               class="side-menu-icon-item"
               title="战绩"
@@ -390,6 +391,7 @@
               <img alt="" src="/UI/nav/subRecord.webp" />
             </button>
             <button
+              v-if="hasGameAccount"
               aria-label="便笺"
               class="side-menu-icon-item"
               title="便笺"
@@ -551,10 +553,10 @@ import { computed, defineAsyncComponent, onMounted, ref, shallowRef, watch } fro
 
 const userStore = useUserStore();
 const appStore = useAppStore();
-const { sidebar, theme, isLogin } = storeToRefs(appStore);
+const { sidebar, theme } = storeToRefs(appStore);
 const { gameList } = storeToRefs(useBBSStore());
 const { recentGid } = storeToRefs(useCommunityBrowsingStore());
-const { uid, briefInfo, account } = storeToRefs(userStore);
+const { uid, briefInfo, account, isLogin, hasGameAccount } = storeToRefs(userStore);
 const newsGid = computed<number>(() => {
   const rememberedGid =
     Number.isSafeInteger(recentGid.value) && recentGid.value > 0 ? recentGid.value : undefined;
@@ -662,7 +664,7 @@ function handleGameAccountToggle(value: boolean): void {
   if (value) void loadAllGameAc();
 }
 const userInfo = computed<TGApp.App.Account.BriefInfo>(() => {
-  if (briefInfo.value && briefInfo.value.nickname) return briefInfo.value;
+  if (isLogin.value && briefInfo.value.nickname) return briefInfo.value;
   return { nickname: "未登录", uid: "-1", desc: "请扫码登录", avatar: "/UI/nav/lumine.webp" };
 });
 const themeTitle = computed<string>(() => (theme.value === "default" ? "深色模式" : "浅色模式"));

@@ -542,9 +542,9 @@ const collectionGid = computed<number>(() =>
   section === "collections" ? (parseCommunityProfileGid(route.query.gid) ?? 2) : 2,
 );
 const favoriteTab = ref<FavoriteTab>("posts");
-const { isLogin, incognito } = storeToRefs(useAppStore());
+const { incognito } = storeToRefs(useAppStore());
 const switchingIncognito = ref<boolean>(false);
-const { uid, cookie } = storeToRefs(useUserStore());
+const { isLogin, uid, cookie } = storeToRefs(useUserStore());
 
 function getTargetUid(loginUid: string): string {
   return profileUid?.trim() || loginUid;

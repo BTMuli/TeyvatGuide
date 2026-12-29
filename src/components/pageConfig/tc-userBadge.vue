@@ -149,7 +149,6 @@ import bbsReq from "@req/bbsReq.js";
 import passportReq from "@req/passportReq.js";
 import takumiReq from "@req/takumiReq.js";
 import TSUserAccount from "@Sqlm/userAccount.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { maskUid, maskUidTail } from "@utils/display/TGUid.js";
 import TGHttps from "@utils/network/TGHttps.js";
@@ -158,7 +157,6 @@ import { storeToRefs } from "pinia";
 import { computed, shallowRef } from "vue";
 
 const userStore = useUserStore();
-const { isLogin } = storeToRefs(useAppStore());
 const { uid, briefInfo, cookie, account } = storeToRefs(userStore);
 const { showLoginQr, tryGetTokens, tryCaptchaLogin, tryCodeLogin, addByCookie } = useLoginFlow();
 
@@ -178,13 +176,13 @@ const userInfo = computed<TGApp.App.Account.BriefInfo>(() => {
   };
 });
 
-async function refreshUser(uid: string, full: boolean) {
-  let account = await TSUserAccount.account.getAccount(uid);
+async function refreshUser(uid: string, full: boolean): Promise<boolean> {
+  const account = await TSUserAccount.account.getAccount(uid);
   if (!account) {
     showSnackbar.warn(`未获取到${maskUid(uid)}账号数据，请重新登录!`);
-    return;
+    return false;
   }
-  let ck = account.cookie;
+  const ck = account.cookie;
   await showLoading.start("正在刷新用户信息", "正在验证 LToken");
   try {
     const verifyLTokenRes = await passportReq.lToken.verify(ck);
@@ -247,7 +245,6 @@ async function refreshUser(uid: string, full: boolean) {
     showSnackbar.error(`获取 CookieToken 失败：${errMsg}`);
     await TGLogger.Error(`[tc-userBadge][refreshUser] 获取 CookieToken 异常：${errMsg}`);
   }
-  account.cookie = ck;
   await showLoading.update("正在获取用户信息");
   try {
     const infoRes = await bbsReq.currentUserInfo(ck);
@@ -272,11 +269,21 @@ async function refreshUser(uid: string, full: boolean) {
     showSnackbar.error(`获取用户信息失败：${errMsg}`);
     await TGLogger.Error(`[tc-userBadge][refreshUserInfo] 获取用户信息异常：${errMsg}`);
   }
+  try {
+    await TSUserAccount.account.saveCookie(uid, ck, full ? account.brief : undefined);
+  } catch {
+    await showLoading.end();
+    showSnackbar.error("保存账号信息失败，请确认账号仍在登录列表中");
+    return false;
+  }
+  if (userStore.uid === uid) {
+    userStore.cookie = ck;
+    if (full) userStore.briefInfo = account.brief;
+  }
   if (!full) {
     await showLoading.end();
-    return;
+    return true;
   }
-  await TSUserAccount.account.saveAccount(account);
   await showLoading.update("正在获取游戏账号信息");
   let accountRes: TGApp.BBS.Game.AccountResp | undefined;
   try {
@@ -292,14 +299,18 @@ async function refreshUser(uid: string, full: boolean) {
       await showLoading.update("获取游戏账号信息成功");
       await TGLogger.Info("[tc-userBadge][refreshUserInfo] 获取账号信息成功");
       await TSUserAccount.game.saveAccounts(account.uid, accountRes.data.list);
+      if (userStore.uid === uid) await userStore.selectAccount(uid);
     }
   } catch (e) {
     const errMsg = TGHttps.getErrMsg(e);
     await showLoading.update("获取游戏账号信息失败");
     showSnackbar.error(`获取游戏账号信息失败：${errMsg}`);
     await TGLogger.Error(`[tc-userBadge][refreshUserInfo] 获取账号信息异常：${errMsg}`);
+    await showLoading.end();
+    return false;
   }
   await showLoading.end();
+  return accountRes.retcode === 0;
 }
 
 async function loadAccount(ac: string): Promise<void> {
@@ -307,22 +318,15 @@ async function loadAccount(ac: string): Promise<void> {
     showSnackbar.warn("该账户已经登录，无需切换");
     return;
   }
-  const accountGet = await TSUserAccount.account.getAccount(ac);
-  if (!accountGet) {
+  if (!(await userStore.selectAccount(ac))) {
     showSnackbar.warn(`未找到${maskUid(ac)}的账号信息，请重新登录`);
     return;
   }
-  uid.value = ac;
-  briefInfo.value = accountGet.brief;
-  cookie.value = accountGet.cookie;
-  const gameAccount = await TSUserAccount.game.getCurAccount(ac);
-  if (!gameAccount) {
-    showSnackbar.warn(`未找到${maskUid(uid.value)}的游戏账号信息，请尝试刷新`);
+  if (!userStore.hasGameAccount) {
+    showSnackbar.warn(`已切换到用户${maskUid(ac)}，未找到绑定的原神角色`);
     return;
   }
-  account.value = gameAccount;
-  isLogin.value = true;
-  showSnackbar.success(`成功切换到用户${maskUid(uid.value)}`);
+  showSnackbar.success(`成功切换到用户${maskUid(ac)}`);
 }
 
 async function confirmRefreshUser(ac: string): Promise<void> {
@@ -335,7 +339,7 @@ async function confirmRefreshUser(ac: string): Promise<void> {
     showSnackbar.cancel("已取消刷新用户信息");
     return;
   }
-  await refreshUser(ac, freshCheck);
+  if (!(await refreshUser(ac, freshCheck))) return;
   if (uid.value === ac) {
     showSnackbar.success("成功刷新用户信息");
     return;
@@ -386,7 +390,6 @@ async function clearUser(user: TGApp.App.Account.User): Promise<void> {
   const hasFallbackAccount = await userStore.removeAccount(user.uid);
   accounts.value = accounts.value.filter((accountItem) => accountItem.uid !== user.uid);
   if (isCurrent) {
-    isLogin.value = hasFallbackAccount;
     gameAccounts.value = hasFallbackAccount
       ? (await TSUserAccount.game.getAccount(uid.value!)).filter(
           (item) => item.gameBiz === "hk4e_cn",

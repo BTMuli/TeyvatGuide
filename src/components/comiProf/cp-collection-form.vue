@@ -105,7 +105,6 @@
 import TopOverlay from "@comp/app/top-overlay.vue";
 import CpCollectionCover from "@comp/comiProf/cp-collection-cover.vue";
 import communityReq from "@req/communityReq.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { getLTokenCookie } from "@utils/account/accountCookie.js";
 import { matchesCurrentAccount } from "@utils/bbs/replyAccount.js";
@@ -155,8 +154,7 @@ type CoverCookie = Pick<TGApp.App.Account.Cookie, "ltoken_v2" | "ltuid_v2" | "mi
 const props = withDefaults(defineProps<CollectionFormProps>(), { collection: undefined });
 const visible = defineModel<boolean>({ required: true });
 const emits = defineEmits<{ saved: [] }>();
-const { isLogin } = storeToRefs(useAppStore());
-const { uid, cookie } = storeToRefs(useUserStore());
+const { isLogin, uid, cookie } = storeToRefs(useUserStore());
 const titleId = useId();
 const formId = useId();
 const draft = reactive<CollectionDraft>({ title: "", desc: "", cover: "" });

@@ -81,6 +81,7 @@ import useBBSStore from "@store/bbs.js";
 import useCommunityBrowsingStore from "@store/communityBrowsing.js";
 import useHomeStore from "@store/home.js";
 import useHutaoStore from "@store/hutao.js";
+import useUserStore from "@store/user.js";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -111,7 +112,9 @@ const homeStore = useHomeStore();
 const bbsStore = useBBSStore();
 const hutaoStore = useHutaoStore();
 
-const { devMode, isLogin, lastUcts } = storeToRefs(useAppStore());
+const { devMode, lastUcts } = storeToRefs(useAppStore());
+const userStore = useUserStore();
+const { isLogin } = storeToRefs(userStore);
 const { gameList } = storeToRefs(bbsStore);
 const { recentGid } = storeToRefs(useCommunityBrowsingStore());
 
@@ -141,7 +144,12 @@ onMounted(async () => {
   if (isProdEnv && devMode.value) devMode.value = false;
   await showLoading.start("正在加载首页小部件");
   if (isLogin.value) {
-    await TSUserAccount.account.updateCk();
+    const sourceCookie = userStore.cookie;
+    await TSUserAccount.account.updateCk((updated) => {
+      if (userStore.uid === updated.uid && userStore.cookie === sourceCookie) {
+        userStore.setAccount(updated, userStore.account);
+      }
+    });
     showItems.value = homeStore.getShowItems();
     showItemsAll.value = ["便笺签到", "素材日历", "限时祈愿", "近期活动"];
   } else {
@@ -170,7 +178,7 @@ async function loadComp(): Promise<void> {
         if (isLogin.value) {
           temp.push(PhCompGameStatus);
         } else {
-          showSnackbar.warn("未登录不可设置便笺签到组件");
+          showSnackbar.warn("未登录米游社账号，无法设置便笺签到组件");
         }
         break;
       case "限时祈愿":

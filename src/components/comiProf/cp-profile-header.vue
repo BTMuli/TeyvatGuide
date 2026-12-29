@@ -102,7 +102,6 @@ import CpAvatar from "@comp/comiProf/cp-avatar.vue";
 import CpGameRecords from "@comp/comiProf/cp-game-records.vue";
 import { useCommunityProfile } from "@hooks/useCommunityProfile.js";
 import bbsReq from "@req/bbsReq.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import {
   getCommunityProfileLevel,
@@ -144,8 +143,7 @@ const { loading } = defineProps<ProfileHeaderProps>();
 const emit = defineEmits<ProfileHeaderEmits>();
 const { profileUid, isOwnProfile, canViewProfile, profile, selectedGid, gameOptions, currentGame } =
   useCommunityProfile();
-const { isLogin } = storeToRefs(useAppStore());
-const { uid, cookie } = storeToRefs(useUserStore());
+const { isLogin, uid, cookie } = storeToRefs(useUserStore());
 
 const profileUidText = computed<string>(() =>
   isOwnProfile.value ? maskUid(profileUid.value) : profileUid.value,

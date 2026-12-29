@@ -1,6 +1,6 @@
 <!-- 首页限时祈愿组件 -->
 <template>
-  <THomeCard :append="isLogin" modernShare title="限时祈愿">
+  <THomeCard :append="hasGameAccount" modernShare title="限时祈愿">
     <template #title-action>
       <button
         aria-label="刷新"
@@ -12,7 +12,7 @@
         <v-icon aria-hidden="true" size="small">mdi-refresh</v-icon>
       </button>
     </template>
-    <template v-if="isLogin" #title-append>
+    <template v-if="hasGameAccount" #title-append>
       <v-switch v-model="isUserPool" class="tp-switch"></v-switch>
       <span>{{ isUserPool ? "用户" : "百科" }}</span>
     </template>
@@ -58,7 +58,6 @@ import gameEnum from "@enum/game.js";
 import miscReq from "@req/miscReq.js";
 import recordReq from "@req/recordReq.js";
 import takumiReq from "@req/takumiReq.js";
-import useAppStore from "@store/app.js";
 import useHomeStore from "@store/home.js";
 import useUserStore from "@store/user.js";
 import { getWebAccountCookies } from "@utils/account/accountCookie.js";
@@ -73,8 +72,7 @@ import THomeCard from "./ph-comp-card.vue";
 
 type TPoolEmits = { success: [] };
 
-const { isLogin } = storeToRefs(useAppStore());
-const { cookie, account } = storeToRefs(useUserStore());
+const { cookie, account, hasGameAccount } = storeToRefs(useUserStore());
 const homeStore = useHomeStore();
 const { isUserPool: preferUserPool } = storeToRefs(homeStore);
 
@@ -83,7 +81,7 @@ const emits = defineEmits<TPoolEmits>();
 const isInit = ref<boolean>(false);
 const isRefreshing = ref<boolean>(false);
 const isUserPool = computed<boolean>({
-  get: () => isLogin.value && preferUserPool.value,
+  get: () => hasGameAccount.value && preferUserPool.value,
   set: (value: boolean) => {
     preferUserPool.value = value;
   },
@@ -93,21 +91,15 @@ const userPools = shallowRef<Array<TGApp.Game.ActCalendar.ActPool>>([]);
 const swiperModules = [Autoplay, A11y];
 
 watch(
-  () => isUserPool.value,
-  async () => {
-    if (isUserPool.value) await loadUserPool();
-    else await loadObcPool();
-  },
-);
-
-watch(
-  () => account.value.gameUid,
-  async () => {
-    if (isUserPool.value) {
+  [isUserPool, () => account.value.uid, () => account.value.gameUid],
+  async ([enabled, uid, gameUid], [wasEnabled, previousUid, previousGameUid]) => {
+    const changed = uid !== previousUid || gameUid !== previousGameUid;
+    if (changed) {
       userPools.value = [];
       homeStore.actCalendarData = undefined;
-      await loadUserPool(true);
     }
+    if (enabled) await loadUserPool(changed);
+    else if (wasEnabled) await loadObcPool();
   },
 );
 
@@ -139,7 +131,10 @@ async function loadUserPool(forceReload: boolean = false): Promise<void> {
   const role = account.value;
   if (!ck) {
     showSnackbar.warn("获取限时祈愿失败：未登录");
-    isLogin.value = false;
+    if (isInit.value) await showLoading.end();
+    return;
+  }
+  if (!hasGameAccount.value) {
     if (isInit.value) await showLoading.end();
     return;
   }
@@ -192,6 +187,11 @@ async function loadUserPool(forceReload: boolean = false): Promise<void> {
         return;
       } else {
         data = resp.data;
+      }
+      if (role.uid !== account.value.uid || role.gameUid !== account.value.gameUid) {
+        isRefreshing.value = false;
+        if (isInit.value) await showLoading.end();
+        return;
       }
       homeStore.actCalendarData = data;
     }

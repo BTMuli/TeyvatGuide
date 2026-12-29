@@ -609,8 +609,8 @@ class Client {
   }
 
   /**
-   * 在当前窗口完成桥接监听后，串行创建米游社客户端窗口。
-   * @since Beta v0.14.2
+   * 在当前窗口完成桥接监听后，复查账号并串行创建米游社客户端窗口。
+   * @since Beta v0.14.4
    * @param func - 功能名
    * @param url - 客户端地址
    * @param session - 与地址一同捕获的账号快照
@@ -620,6 +620,7 @@ class Client {
     await TGLogger.Info(`[TGClient][open][${func}] ${url}`);
     try {
       await this.run();
+      if (session.accountId !== useUserStore().uid) return;
       this.activeSession = session;
       await core.invoke<void>("create_mhy_client", {
         func,

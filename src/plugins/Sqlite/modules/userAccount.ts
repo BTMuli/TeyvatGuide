@@ -57,7 +57,7 @@ async function getAllAccount(): Promise<Array<TGApp.App.Account.User>> {
 }
 
 /**
- * 优先读取上次选中的米社账号，否则取最近更新且绑定原神角色的账号。
+ * 优先恢复上次选中的米社账号，回退时优先选择绑定原神角色的账号。
  * @since Beta v0.14.4
  * @param preferredUid - 上次选中的米社 UID
  * @returns 可恢复的账号，没有匹配项时返回 false
@@ -68,12 +68,11 @@ async function getRestorableAccount(
   const db = await TGSqlite.getDB();
   const rows = await db.select<Array<TGApp.Sqlite.Account.User>>(
     `SELECT u.* FROM UserAccount u
-     WHERE EXISTS (
-       SELECT 1 FROM GameAccount g WHERE g.uid = u.uid AND g.gameBiz = $1
-     )
-     ORDER BY (u.uid = $2) DESC, u.updated DESC, u.uid
+     ORDER BY (u.uid = $1) DESC,
+              EXISTS (SELECT 1 FROM GameAccount g WHERE g.uid = u.uid AND g.gameBiz = $2) DESC,
+              u.updated DESC, u.uid
      LIMIT 1;`,
-    ["hk4e_cn", preferredUid ?? null],
+    [preferredUid ?? null, "hk4e_cn"],
   );
   return rows.length > 0 ? parseUser(rows[0]) : false;
 }
@@ -127,17 +126,22 @@ async function saveAccount(data: TGApp.App.Account.User): Promise<void> {
 }
 
 /**
- * 更新指定用户的 Cookie。
- * @since Beta v0.14.1
+ * 只刷新现有账号，避免在请求结束后重新插入已退出的账号。
+ * @since Beta v0.14.4
  * @param uid - 用户 UID
  * @param cookie - 用户 Cookie
+ * @param brief - 同时刷新的用户资料
  * @returns 无返回值
  */
-async function saveCookie(uid: string, cookie: TGApp.App.Account.Cookie): Promise<void> {
+async function saveCookie(
+  uid: string,
+  cookie: TGApp.App.Account.Cookie,
+  brief?: TGApp.App.Account.BriefInfo,
+): Promise<void> {
   const db = await TGSqlite.getDB();
   const result = await db.execute(
-    "UPDATE UserAccount SET cookie = $1, updated = $2 WHERE uid = $3;",
-    [JSON.stringify(cookie), formatDateTime(Date.now()), uid],
+    "UPDATE UserAccount SET cookie = $1, updated = $2, brief = COALESCE($3, brief) WHERE uid = $4;",
+    [JSON.stringify(cookie), formatDateTime(Date.now()), brief ? JSON.stringify(brief) : null, uid],
   );
   if (result.rowsAffected !== 1) {
     throw new Error("更新账号 Cookie 失败，账号不存在或已变更");
@@ -145,11 +149,14 @@ async function saveCookie(uid: string, cookie: TGApp.App.Account.Cookie): Promis
 }
 
 /**
- * 检测并更新
- * @since Beta v0.13.0
+ * 检测并更新过期凭据，保存成功后通知调用方同步当前账号。
+ * @since Beta v0.14.4
+ * @param onUpdated - 账号刷新完成回调
  * @returns 无返回值
  */
-async function updateAllAccountCk(): Promise<void> {
+async function updateAllAccountCk(
+  onUpdated: (user: TGApp.App.Account.User) => void,
+): Promise<void> {
   const accounts = await getAllAccount();
   const checkTime = 5 * 24 * 3600 * 1000;
   let cnt = 0;
@@ -163,6 +170,7 @@ async function updateAllAccountCk(): Promise<void> {
       await TGLogger.Info(`更新${account.uid}Cookie，上次更新:${account.updated}`);
       const update = await updateAccountCk(account);
       if (update) {
+        onUpdated(update);
         showSnackbar.success(`成功更新${maskUidTail(account.uid)}的Cookie`);
         await new Promise<void>((resolve) => setTimeout(resolve, 1000));
         cnt++;
@@ -173,12 +181,14 @@ async function updateAllAccountCk(): Promise<void> {
 }
 
 /**
- * 更新用户Cookie
- * @since Beta v0.13.2
+ * 更新用户 Cookie
+ * @since Beta v0.14.4
  * @param data - 用户信息
- * @returns 是否更新成功
+ * @returns 刷新后的账号，失败时返回 false
  */
-async function updateAccountCk(data: TGApp.App.Account.User): Promise<boolean> {
+async function updateAccountCk(
+  data: TGApp.App.Account.User,
+): Promise<TGApp.App.Account.User | false> {
   const [{ default: passportReq }, { default: bbsReq }] = await Promise.all([
     import("@req/passportReq.js"),
     import("@req/bbsReq.js"),
@@ -251,13 +261,8 @@ async function updateAccountCk(data: TGApp.App.Account.User): Promise<boolean> {
   const updated = formatDateTime(Date.now());
   await showLoading.update("正在写入数据库");
   try {
-    await TGSqlite.executeTransaction([
-      {
-        query: "UPDATE UserAccount SET cookie = $1, brief = $2, updated = $3 WHERE uid = $4;",
-        values: [JSON.stringify(ck), JSON.stringify(briefInfo), updated, data.uid],
-      },
-    ]);
-    return true;
+    await saveCookie(data.uid, ck, briefInfo);
+    return { uid: data.uid, cookie: ck, brief: briefInfo, updated };
   } catch (innerErr) {
     console.error(innerErr);
     return false;

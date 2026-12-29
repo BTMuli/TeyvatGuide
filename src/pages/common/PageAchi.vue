@@ -145,7 +145,6 @@ import TuaRecentMenu from "@comp/userAchi/tua-recent-menu.vue";
 import TuaSeries from "@comp/userAchi/tua-series.vue";
 import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import TSUserAchi from "@Sqlm/userAchi.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { path } from "@tauri-apps/api";
 import { listen } from "@tauri-apps/api/event";
@@ -185,8 +184,7 @@ const hiddenAchievementCategoryIds = new Set<number>(
 
 const route = useRoute();
 const router = useRouter();
-const { isLogin } = storeToRefs(useAppStore());
-const { account } = storeToRefs(useUserStore());
+const { account, hasGameAccount } = storeToRefs(useUserStore());
 const track = useTauriListeners();
 
 let overviewRequestId = 0;
@@ -269,13 +267,13 @@ watch(
 
 async function reloadUid(): Promise<void> {
   uidList.value = await TSUserAchi.getAllUid();
-  if (uidList.value.includes(Number(account.value.gameUid))) {
-    uidCur.value = Number(account.value.gameUid);
-  } else if (uidList.value.length > 0) uidCur.value = uidList.value[0];
-  else if (isLogin.value) {
-    uidList.value = [Number(account.value.gameUid)];
-    uidCur.value = Number(account.value.gameUid);
-  } else uidCur.value = 0;
+  if (!hasGameAccount.value) {
+    uidCur.value = uidList.value[0] ?? 0;
+    return;
+  }
+  const currentUid = Number(account.value.gameUid);
+  if (!uidList.value.includes(currentUid)) uidList.value = [currentUid, ...uidList.value];
+  uidCur.value = currentUid;
 }
 
 function switchHideFin(): void {

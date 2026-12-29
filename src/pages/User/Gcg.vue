@@ -248,7 +248,6 @@ import GcgBattle from "@comp/userGcg/gcg-battle.vue";
 import GcgCatalog from "@comp/userGcg/gcg-catalog.vue";
 import GcgCollection from "@comp/userGcg/gcg-collection.vue";
 import recordReq from "@req/recordReq.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { maskUid } from "@utils/display/TGUid.js";
 import TGHttps from "@utils/network/TGHttps.js";
@@ -278,8 +277,7 @@ const cardFilterOptions = <const>[
   catalogOptions[1],
 ];
 
-const { isLogin } = storeToRefs(useAppStore());
-const { account, cookie, uid } = storeToRefs(useUserStore());
+const { account, cookie, isLogin, hasGameAccount } = storeToRefs(useUserStore());
 const revision = ref<number>(0);
 const catalogRevision = ref<number>(0);
 const mode = ref<"user" | "wiki">("user");
@@ -339,14 +337,7 @@ const catalogLoading = ref<boolean>(false);
 const error = ref<string>("");
 const credentials = computed<TGApp.App.Account.RfAc | undefined>(() => {
   const role = account.value;
-  if (
-    !isLogin.value ||
-    !cookie.value ||
-    role.uid !== uid.value ||
-    role.gameBiz !== "hk4e_cn" ||
-    !role.gameUid ||
-    !role.region
-  ) {
+  if (!hasGameAccount.value || !cookie.value || !role.region) {
     return undefined;
   }
   return { account: role, cookie: cookie.value };

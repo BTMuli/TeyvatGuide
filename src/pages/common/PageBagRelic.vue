@@ -213,7 +213,6 @@ import PbRelicGroupItem from "@comp/pageBag/pb-relic-group-item.vue";
 import PbRelicWorkspace from "@comp/pageBag/pb-relic-workspace.vue";
 import TSUserBagAvatar from "@Sqlm/userBagAvatar.js";
 import TSUserBagRelic from "@Sqlm/userBagRelic.js";
-import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { maskUid, maskUidTail, uidItemTitle, uidItemValue } from "@utils/display/TGUid.js";
 import { tryCallYae, YAE_AVATAR_AVAILABLE } from "@utils/game/TGGame.js";
@@ -232,8 +231,7 @@ const RELIC_VIEW_MODE_KEY = "bagRelicViewMode";
 const RELIC_RENDER_SIZE: Readonly<number> = 100;
 const relicSetNameMap = new Map<number, string>(wrSet.map((item) => [item.id, item.name]));
 
-const { isLogin } = storeToRefs(useAppStore());
-const { account } = storeToRefs(useUserStore());
+const { account, hasGameAccount } = storeToRefs(useUserStore());
 const curUid = ref<number>(0);
 const uidList = shallowRef<Array<number>>([]);
 const searchDraft = ref<string>("");
@@ -349,13 +347,13 @@ function getPositionName(position: number): string {
 
 async function reloadUid(): Promise<void> {
   uidList.value = await TSUserBagRelic.getAllUid();
-  if (uidList.value.includes(Number(account.value.gameUid)))
-    curUid.value = Number(account.value.gameUid);
-  else if (uidList.value.length > 0) curUid.value = uidList.value[0];
-  else if (isLogin.value) {
-    uidList.value = [Number(account.value.gameUid)];
-    curUid.value = Number(account.value.gameUid);
-  } else curUid.value = 0;
+  if (!hasGameAccount.value) {
+    curUid.value = uidList.value[0] ?? 0;
+    return;
+  }
+  const currentUid = Number(account.value.gameUid);
+  if (!uidList.value.includes(currentUid)) uidList.value = [currentUid, ...uidList.value];
+  curUid.value = currentUid;
 }
 
 function applyRelicFilters(
