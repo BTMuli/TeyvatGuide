@@ -341,14 +341,9 @@ async function shareAbyss(): Promise<void> {
   }
   await showLoading.start("正在生成图片", fileName, 0);
   try {
-    await TGShare.modern(fileName, shareDom, 1.5, false, {
-      ppx: 15,
-      onProgress: showLoading.share(),
-      onCloneNode: (cloned) => {
-        if (!(cloned instanceof HTMLElement)) return;
-        const attribution = cloned.querySelector<HTMLElement>(".uaw-share");
-        if (attribution) attribution.style.zIndex = "0";
-      },
+    await TGShare.canvas(fileName, shareDom, 1.5, false, (cloned) => {
+      const attribution = cloned.querySelector<HTMLElement>(".uaw-share");
+      if (attribution) attribution.style.zIndex = "0";
     });
   } finally {
     await showLoading.end();

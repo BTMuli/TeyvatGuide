@@ -311,10 +311,7 @@ async function shareWorldCard(): Promise<void> {
 
   await showLoading.start("正在生成世界探索分享图", fileName, 0);
   try {
-    await TGShare.modern(fileName, card, 2, false, {
-      bakeBackdrop: true,
-      onProgress: showLoading.share(),
-    });
+    await TGShare.canvas(fileName, card, 2);
     await TGLogger.Info(`[UserRecord][shareWorldCard][${world.name}] 生成分享图片成功`);
   } finally {
     await showLoading.end();

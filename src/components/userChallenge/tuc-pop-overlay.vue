@@ -183,7 +183,7 @@ async function handleShare(): Promise<void> {
   await showLoading.start("正在生成分享图片", shareTitle.value);
   await TGLogger.Info("[UserChallenge][sharePop] 开始生成赋光之人分享图片");
   try {
-    await TGShare.modern(shareTitle.value, panel, 2.0, false, { bakeBackdrop: true, ppx: 16 });
+    await TGShare.canvas(shareTitle.value, panel, 2.0);
     await TGLogger.Info("[UserChallenge][sharePop] 成功生成分享图片");
   } finally {
     await showLoading.end();

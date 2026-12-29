@@ -482,7 +482,7 @@ async function shareCombat(): Promise<void> {
   showShareInfo.value = true;
   await nextTick();
   try {
-    await TGShare.modern(fileName, shareDom, 2.0, false, { ppx: 12 });
+    await TGShare.canvas(fileName, shareDom, 2.0);
   } finally {
     showShareInfo.value = false;
     await showLoading.end();

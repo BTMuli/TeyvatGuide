@@ -94,7 +94,7 @@ async function share(): Promise<void> {
   content.style.maxHeight = "none";
   content.style.overflowY = "visible";
   try {
-    await TGShare.modern(fileName, panel, 1.2, true);
+    await TGShare.canvas(fileName, panel, 1.2, true);
   } finally {
     content.style.maxHeight = contentMaxHeight;
     content.style.overflowY = contentOverflowY;

@@ -60,34 +60,32 @@
     </div>
     <PhCompCard
       id="record-overview"
+      :shareScale="2"
       :shareTitle="`战绩_数据总览_${maskUidName(uidCur)}`"
-      modernShare
       title="数据总览"
     >
       <TurOverviewGrid :model-value="recordData.stats" />
     </PhCompCard>
     <PhCompCard
       id="record-avatars"
+      :shareScale="2"
       :shareTitle="`战绩_角色信息_${maskUidName(uidCur)}`"
-      modernShare
-      shareProgress
       title="角色信息"
     >
       <TurAvatarGrid :model-value="recordData.avatars" />
     </PhCompCard>
     <PhCompCard
       id="record-world"
+      :shareScale="2"
       :shareTitle="`战绩_世界探索_${maskUidName(uidCur)}`"
-      modernShare
-      shareProgress
       title="世界探索"
     >
       <TurWorldGrid :uid="uidCur ?? 0" :version :worlds="recordData.wed" />
     </PhCompCard>
     <PhCompCard
       id="record-home"
+      :shareScale="2"
       :shareTitle="`战绩_尘歌壶_${maskUidName(uidCur)}`"
-      modernShare
       title="尘歌壶"
     >
       <TurHomeOverview :homes="recordData.homes" />
@@ -299,10 +297,7 @@ async function shareRecord(): Promise<void> {
 
   await showLoading.start("正在生成图片", fileName, 0);
   try {
-    await TGShare.modern(fileName, recordBox, 2, false, {
-      bakeBackdrop: true,
-      onProgress: showLoading.share(),
-    });
+    await TGShare.canvas(fileName, recordBox, 2);
     await TGLogger.Info(`[UserRecord][shareRecord][${uidCur.value}] 生成分享图片成功`);
   } finally {
     await showLoading.end();

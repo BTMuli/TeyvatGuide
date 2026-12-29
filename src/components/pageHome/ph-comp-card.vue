@@ -21,7 +21,7 @@ import showLoading from "@comp/func/loading.js";
 import TGShare, { generateShareImg } from "@utils/share/TGShare.js";
 import { useTemplateRef } from "vue";
 
-/** 首页组件参数 */
+/** 首页组件参数。 @since Beta v0.14.4 */
 type PhCompCardProps = {
   /** 标题 */
   title?: string;
@@ -29,8 +29,8 @@ type PhCompCardProps = {
   append?: boolean;
   /** 使用 TGShare.modern 截图 */
   modernShare?: boolean;
-  /** 是否显示 modern 分享进度 */
-  shareProgress?: boolean;
+  /** 分享图缩放比例 */
+  shareScale?: number;
   /** 分享文件名 */
   shareTitle?: string;
 };
@@ -46,11 +46,10 @@ async function share(): Promise<void> {
   await showLoading.start("正在生成分享图片", fileName);
   try {
     if (props.modernShare) {
-      const options = props.shareProgress ? { onProgress: showLoading.share() } : undefined;
-      await TGShare.modern(fileName, thcEl.value, 2, false, options);
+      await TGShare.modern(fileName, thcEl.value, props.shareScale ?? 2);
       return;
     }
-    await generateShareImg(fileName, thcEl.value);
+    await generateShareImg(fileName, thcEl.value, props.shareScale);
   } finally {
     await showLoading.end();
   }

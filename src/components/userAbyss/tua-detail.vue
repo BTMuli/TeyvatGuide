@@ -58,14 +58,9 @@ async function shareFloor(): Promise<void> {
       showSnackbar.warn("未捕获到Floor Dom");
       return;
     }
-    await TGShare.modern(fileName, floor, 1.5, false, {
-      ppx: 15,
-      onProgress: showLoading.share(),
-      onCloneNode: (cloned) => {
-        if (!(cloned instanceof HTMLElement)) return;
-        const info = cloned.querySelector<HTMLElement>(".tuad-share");
-        if (info) info.style.zIndex = "0";
-      },
+    await TGShare.canvas(fileName, floor, 1.5, false, (cloned) => {
+      const info = cloned.querySelector<HTMLElement>(".tuad-share");
+      if (info) info.style.zIndex = "0";
     });
   } finally {
     show.value = false;

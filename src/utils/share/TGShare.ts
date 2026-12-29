@@ -1,6 +1,6 @@
 /**
  * 生成分享截图并保存到本地
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 import type { Options } from "@btmuli/html2canvas";
@@ -2283,11 +2283,12 @@ async function handleShareBuffer(
 
 /**
  * 生成分享截图
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  * @param fileName - 文件名
  * @param element - 元素
  * @param scale - 缩放比例
  * @param scrollable - 是否可滚动，一般为上下滚动
+ * @param onClone - 截图前调整克隆节点
  * @returns 无返回值
  */
 export async function generateShareImg(
@@ -2295,6 +2296,7 @@ export async function generateShareImg(
   element: HTMLElement,
   scale: number = 1.5,
   scrollable: boolean = false,
+  onClone?: (cloned: HTMLElement) => void,
 ): Promise<void> {
   await waitForShareImages(element);
   const maxHeight = element.style?.maxHeight;
@@ -2309,6 +2311,7 @@ export async function generateShareImg(
     x: -padding,
     y: -padding,
     onclone(_document, cloned) {
+      onClone?.(cloned);
       const { height } = cloned.getBoundingClientRect();
       const contentHeight = scrollable ? Math.max(height, cloned.scrollHeight) : height;
       // 忽略节点已被移除，html2canvas 会在回调结束后按此高度创建画布。

@@ -1094,10 +1094,7 @@ async function share(): Promise<void> {
     }
     await waitForCardImages(box);
     await showLoading.update("正在生成图片", { timeout: 0 });
-    await TGShare.modern(fileName, box, 1, false, {
-      bakeBackdrop: true,
-      onProgress: showLoading.share(),
-    });
+    await TGShare.canvas(fileName, box);
     await TGLogger.Info(`[Character][share][${uidCur.value}] 生成分享图片成功`);
   } finally {
     loadShare.value = false;

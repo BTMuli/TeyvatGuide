@@ -63,8 +63,11 @@ async function shareRound(): Promise<void> {
   showInfo.value = true;
   await nextTick();
   const fileName = `真境剧诗_第${props.round.round_id}幕`;
-  await TGShare.modern(fileName, tucrRef.value);
-  showInfo.value = false;
+  try {
+    await TGShare.canvas(fileName, tucrRef.value);
+  } finally {
+    showInfo.value = false;
+  }
 }
 </script>
 <style lang="scss" scoped>

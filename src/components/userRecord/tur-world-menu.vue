@@ -338,7 +338,7 @@ async function shareMenu(): Promise<void> {
   isSharing.value = true;
   try {
     await nextTick();
-    await TGShare.modern(fileName, menu, 1.5, false, { bakeBackdrop: true });
+    await TGShare.canvas(fileName, menu, 1.5);
     await TGLogger.Info(`[UserRecord][shareWorld][${world.name}] 生成分享图片成功`);
   } finally {
     isSharing.value = false;

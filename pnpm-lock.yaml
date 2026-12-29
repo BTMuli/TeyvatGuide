@@ -190,8 +190,8 @@ importers:
   .:
     dependencies:
       '@btmuli/html2canvas':
-        specifier: ^1.0.0
-        version: 1.0.0
+        specifier: ^1.1.0
+        version: 1.1.0
       '@date-fns/tz':
         specifier: ^1.5.0
         version: 1.5.0
@@ -620,8 +620,8 @@ packages:
     resolution: {integrity: sha512-w3mTVpalNxUkJYefGAdlRZv+58cxy/DbyR1/78a98hZosWRkGxWGy4Kj4kuMxB0N25vOrKo26G1TU4N+43Loqw==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
-  '@btmuli/html2canvas@1.0.0':
-    resolution: {integrity: sha512-7Xmrb1eldk376FBDl25WqLK2tJibGx8qfLsEzm3UFLXALLMVmkDPZKwh2fT0vTw88e45pz/5qeNtxsDaIbmWmw==}
+  '@btmuli/html2canvas@1.1.0':
+    resolution: {integrity: sha512-bygptlWe1q9Qwkd6UnBGtvd8GTpcaMHEDzsWUhYIkC7nZVyUgVoPvA9HXC+RvgSicyV3G8RtmHqebqx+6VMfUA==}
     engines: {node: '>=8.0.0'}
 
   '@btmuli/stylelint-plugin-color@0.2.0':
@@ -4382,7 +4382,7 @@ snapshots:
       '@babel/helper-string-parser': 8.1.8
       '@babel/helper-validator-identifier': 8.1.8
 
-  '@btmuli/html2canvas@1.0.0':
+  '@btmuli/html2canvas@1.1.0':
     dependencies:
       css-line-break: 2.1.0
       text-segmentation: 1.0.3

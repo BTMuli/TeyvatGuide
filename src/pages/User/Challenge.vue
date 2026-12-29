@@ -330,8 +330,11 @@ async function shareChallenge(): Promise<void> {
     return;
   }
   await showLoading.start("正在生成分享图片", fileName);
-  await TGShare.modern(fileName, shareDom, 2.0, false, { bakeBackdrop: true, ppx: 16 });
-  await showLoading.end();
+  try {
+    await TGShare.canvas(fileName, shareDom, 2.0);
+  } finally {
+    await showLoading.end();
+  }
   await TGLogger.Info(`[UserChallenge][shareChallenge][${userTab.value}] 成功生成分享图片`);
 }
 

@@ -75,7 +75,7 @@
     "doc": "docs"
   },
   "dependencies": {
-    "@btmuli/html2canvas": "^1.0.0",
+    "@btmuli/html2canvas": "^1.1.0",
     "@date-fns/tz": "^1.5.0",
     "@mdi/font": "7.4.47",
     "@sentry/core": "^11.28.0",
