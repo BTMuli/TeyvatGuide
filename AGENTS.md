@@ -46,8 +46,13 @@
 
 ## 分享截图
 
-- 只有走 `generateShareImg`（html2canvas）的分享图，其样式才不得使用 `color-mix()`，也不得复用
-  内部包含 `color-mix()` 的现有 SCSS 封装。`TGShare.modern` 可以处理 `color-mix()`，不必规避。
+- `TGShare.canvas`（`generateShareImg`）使用项目依赖的 `@btmuli/html2canvas` fork；自 1.1.0 起支持
+  `srgb`、`srgb-linear` 和 `oklab` 的双颜色 `color-mix()`（含嵌套混合及透明度），可以继续复用
+  使用该能力的 SCSS 封装，不需要改写为固定颜色。`TGShare.modern` 也无需规避。
+- 截图样式兼容性以当前实际解析的 fork 版本为准，查阅其
+  [发行记录](https://github.com/BTMuli/html2canvas/blob/v1.1.0/CHANGELOG.md)、
+  [CSS 支持与限制](https://github.com/BTMuli/html2canvas/blob/v1.1.0/docs/features.md)及对应版本源码，
+  不沿用上游旧版限制，也不将开发分支新增能力视为已发布能力。仅为已确认的渲染差异提供局部兼容处理。
 - 获取分享 DOM 时，只使用原生 `querySelector` 或 Vue 的 `useTemplateRef`；不得使用已过时的 `ref`
   绑定模板元素。
 - 使用 `TGShare.modern` / modern-screenshot 时，分享根节点内本应单行的文本必须显式 nowrap；

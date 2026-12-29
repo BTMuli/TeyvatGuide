@@ -138,4 +138,5 @@
 - hover / active / selected / `:focus-visible` 状态均有清晰可辨的背景、描边或焦点环。
 - 切换与动效使用 `--motion-*` token、只动画合成属性并提供 `@media (prefers-reduced-motion: reduce)` 降级。
 - 反馈、浮层、动效与点击区域符合 `ui-components-rules.md`、`ui-motion-rules.md`、`interaction-rules.md` 与 `ui-content-rules.md`。
-- 仅 `generateShareImg` 的分享 DOM 避免 `color-mix()`；`TGShare.modern` 遵循 `modern-screenshot-rules.md`。
+- `TGShare.canvas` 基于 `@btmuli/html2canvas` 1.1.0 或更高版本时，可保留受支持的 `color-mix()` 及原有
+  SCSS 颜色封装；按实际依赖版本核对能力。`TGShare.modern` 遵循 `modern-screenshot-rules.md`。

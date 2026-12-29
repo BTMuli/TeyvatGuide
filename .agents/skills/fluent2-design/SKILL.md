@@ -119,8 +119,17 @@ description: Apply the Fluent 2 UI/UX design language to TeyvatGuide's Vue/Vueti
 
 ## 分享截图约束
 
-- 只有走 `generateShareImg`（html2canvas）的分享图才必须避免 `color-mix()`，也不得复用内部含
-  `color-mix()` 的 SCSS 封装。`TGShare.modern` 可以处理 `color-mix()`，不必规避。
+- `TGShare.canvas`（`generateShareImg`）使用 `@btmuli/html2canvas` fork，不按上游 html2canvas 1.4.1
+  的旧支持列表限制样式。以实际解析版本和对应的
+  [CSS 支持与限制](https://github.com/BTMuli/html2canvas/blob/v1.1.0/docs/features.md)为准。
+- 1.1.0 已支持 `color-mix()` 的 `srgb`、`srgb-linear`、`oklab` 双颜色混合（含嵌套、百分比、
+  预乘 alpha），也支持 CSS Color 4 颜色。保留语义色变量和现有 SCSS 封装，例如
+  `github-tag-dark-gen`；不要为了分享图把已支持的 `color-mix()` 固化为颜色字面量。
+- 1.1.0 还支持有序 `filter` / `backdrop-filter`（含 WebKit 前缀）、`object-fit` / `object-position`、
+  单行省略号、横排多行截断、表格共享边框、轮廓偏移、部分裁剪与单层渐变蒙版等。Canvas 重建并不等同
+  于浏览器原生截图，复杂滤镜和变换组合仍需验证；SVG `url()` 滤镜、混合模式及多层蒙版等需核对实际
+  版本支持，不能把开发分支能力直接当作发行版能力。
+- 优先保留原界面样式；仅针对实际复现的分享渲染差异调整克隆节点或提供局部兼容样式，并检查浅色与深色。
 - 获取分享 DOM 使用原生 `querySelector` 或 `useTemplateRef`。
 - `TGShare.modern` 的文本换行约束见[modern-screenshot 分享换行规则](../../rules/modern-screenshot-rules.md)：
   分享根节点内本应单行的文本需显式 nowrap，依赖 `fit-content` 的换行标题只在克隆节点放宽宽度。
