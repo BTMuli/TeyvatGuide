@@ -1,6 +1,6 @@
 /**
  * 用户账户模块
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 
 import showLoading from "@comp/func/loading.js";
@@ -54,6 +54,28 @@ async function getAllAccount(): Promise<Array<TGApp.App.Account.User>> {
   const db = await TGSqlite.getDB();
   const res = await db.select<Array<TGApp.Sqlite.Account.User>>("SELECT * FROM UserAccount;");
   return res.map(parseUser);
+}
+
+/**
+ * 优先读取上次选中的米社账号，否则取最近更新且绑定原神角色的账号。
+ * @since Beta v0.14.4
+ * @param preferredUid - 上次选中的米社 UID
+ * @returns 可恢复的账号，没有匹配项时返回 false
+ */
+async function getRestorableAccount(
+  preferredUid?: string,
+): Promise<TGApp.App.Account.User | false> {
+  const db = await TGSqlite.getDB();
+  const rows = await db.select<Array<TGApp.Sqlite.Account.User>>(
+    `SELECT u.* FROM UserAccount u
+     WHERE EXISTS (
+       SELECT 1 FROM GameAccount g WHERE g.uid = u.uid AND g.gameBiz = $1
+     )
+     ORDER BY (u.uid = $2) DESC, u.updated DESC, u.uid
+     LIMIT 1;`,
+    ["hk4e_cn", preferredUid ?? null],
+  );
+  return rows.length > 0 ? parseUser(rows[0]) : false;
 }
 
 /**
@@ -468,6 +490,7 @@ const TSUserAccount = {
   account: {
     getAllUid: getAllAccountId,
     getAllAccount,
+    getRestorableAccount,
     getAccount: getUserAccount,
     saveAccount,
     saveCookie,

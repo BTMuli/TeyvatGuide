@@ -1,6 +1,6 @@
 /**
  * 用户信息模块
- * @since Beta v0.14.1
+ * @since Beta v0.14.4
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -94,35 +94,38 @@ const useUserStore = defineStore(
       account.value = getEmptyGameAccount();
     }
 
-    async function loadFallbackAccount(): Promise<boolean> {
-      const savedAccounts = await TSUserAccount.account.getAllAccount();
-      savedAccounts.sort((a, b) => b.updated.localeCompare(a.updated));
-      for (const savedAccount of savedAccounts) {
-        const gameAccount = await TSUserAccount.game.getCurAccount(savedAccount.uid);
-        if (!gameAccount) continue;
-        uid.value = savedAccount.uid;
-        cookie.value = savedAccount.cookie;
-        briefInfo.value = savedAccount.brief;
-        account.value = gameAccount;
-        return true;
+    /**
+     * 从本地恢复账号和选中角色，缺少绑定时只清空当前状态，保留已保存的凭据。
+     * @since Beta v0.14.4
+     * @param preferredUid - 优先恢复的米社 UID
+     * @returns 是否恢复了可用账号
+     */
+    async function restoreAccount(preferredUid?: string): Promise<boolean> {
+      const savedAccount = await TSUserAccount.account.getRestorableAccount(preferredUid);
+      const gameAccount =
+        savedAccount && (await TSUserAccount.game.getCurAccount(savedAccount.uid));
+      if (!savedAccount || !gameAccount) {
+        clearLoginState();
+        return false;
       }
-      clearLoginState();
-      return false;
+      uid.value = savedAccount.uid;
+      cookie.value = savedAccount.cookie;
+      briefInfo.value = savedAccount.brief;
+      account.value = gameAccount;
+      return true;
     }
 
+    /**
+     * 删除指定账号，退出当前账号时尝试切换到其他已保存的账号。
+     * @since Beta v0.14.4
+     * @param accountUid - 待删除的米社 UID
+     * @returns 是否仍有当前账号
+     */
     async function removeAccount(accountUid: string): Promise<boolean> {
       const isCurrent = uid.value === accountUid;
       await TSUserAccount.account.deleteAccount(accountUid);
       if (!isCurrent) return uid.value !== undefined;
-      return await loadFallbackAccount();
-    }
-
-    async function logout(): Promise<boolean> {
-      if (uid.value) {
-        return await removeAccount(uid.value);
-      }
-      clearLoginState();
-      return false;
+      return await restoreAccount();
     }
 
     return {
@@ -130,7 +133,7 @@ const useUserStore = defineStore(
       cookie,
       briefInfo,
       account,
-      logout,
+      restoreAccount,
       removeAccount,
       switchGameAccount,
     };

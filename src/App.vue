@@ -1,13 +1,17 @@
 <!--主界面 -->
 <template>
   <v-app v-model:theme="vuetifyTheme">
-    <TSidebar v-if="isMain" />
+    <TSidebar v-if="isMain && accountReady" />
     <v-main class="app-main">
       <v-container :fluid="true" class="app-container">
         <div class="app-page-content">
           <router-view #default="{ Component, route }">
             <Transition mode="out-in" name="app-route">
-              <div v-if="Component" :key="getRouteViewKey(route)" class="app-route-view">
+              <div
+                v-if="Component && accountReady"
+                :key="getRouteViewKey(route)"
+                class="app-route-view"
+              >
                 <component :is="Component" />
               </div>
               <div v-else key="app-route-loading" class="app-route-loading" role="status">
@@ -37,7 +41,6 @@ import { useTauriListeners } from "@hooks/useTauriListeners.js";
 import { useWindowResize } from "@hooks/useWindowResize.js";
 import type { FeedbackInternalOptions } from "@sentry/core";
 import TGSqlite from "@Sql/index.js";
-import TSUserAccount from "@Sqlm/userAccount.js";
 import useAppStore from "@store/app.js";
 import useUserStore from "@store/user.js";
 import { app, core, event } from "@tauri-apps/api";
@@ -109,9 +112,11 @@ const {
   lastChangelogVersion,
 } = storeToRefs(appStore);
 const userStore = useUserStore();
-const { uid, briefInfo, account, cookie } = storeToRefs(userStore);
+const { uid, account, cookie } = storeToRefs(userStore);
 
-const isMain = ref<boolean>(false);
+const win = getCurrentWindow();
+const isMain = ref<boolean>(win.label === "TeyvatGuide");
+const accountReady = ref<boolean>(!isMain.value);
 const track = useTauriListeners();
 const showAndWatchWindow = useWindowResize(isMain, needResize);
 
@@ -138,8 +143,22 @@ watch(
 
 let yaeFlag: Array<string> = [];
 
-watch([isMain, isLogin, cookie], async ([main, loggedIn, currentCookie]) => {
-  if (!main) return;
+// 子窗口可能持有旧的账号快照，只有主窗口负责记录最后一次选择。
+let savedUid = uid.value;
+let pendingSave = Promise.resolve();
+watch([accountReady, uid], ([ready, currentUid]) => {
+  if (!isMain.value || !ready || currentUid === savedUid) return;
+  savedUid = currentUid;
+  pendingSave = pendingSave
+    .then(async () => {
+      if (currentUid) await TGSqlite.saveAppData("currentUserUid", currentUid);
+      else await TGSqlite.deleteAppData("currentUserUid");
+    })
+    .catch(() => TGLogger.Warn("[App] 保存当前米社账号选择失败"));
+});
+
+watch([accountReady, isLogin, cookie], async ([ready, loggedIn, currentCookie]) => {
+  if (!isMain.value || !ready) return;
   try {
     await core.invoke("sync_tray_login", {
       isLoggedIn: loggedIn && currentCookie !== undefined,
@@ -150,8 +169,7 @@ watch([isMain, isLogin, cookie], async ([main, loggedIn, currentCookie]) => {
 });
 
 onMounted(async () => {
-  const win = getCurrentWindow();
-  isMain.value = win.label === "TeyvatGuide";
+  if (isMain.value) await restoreStartupAccount();
   await track(
     event.listen("readTheme", ({ payload }: Event<string>) => {
       theme.value = payload === "default" ? "default" : "dark";
@@ -472,12 +490,11 @@ async function loadYaeAvatar(uid: string, data: TGApp.Plugins.Yae.AvatarListRes)
 }
 
 /**
- * 收到主窗口初始化事件后检查本地数据、账户和启动参数。
- * @since Beta v0.14.2
+ * 收到主窗口初始化事件后检查本地数据和启动参数。
+ * @since Beta v0.14.4
  */
 async function handleAppInit(): Promise<void> {
   void setSentryUser();
-  await captureDatabaseAppVersion();
   await checkAppLoad();
   const { migrateLegacyGameInstallation } = await import("@utils/game/TGGame.js");
   await migrateLegacyGameInstallation(gameDir.value);
@@ -486,7 +503,7 @@ async function handleAppInit(): Promise<void> {
   });
   await checkDeviceFp();
   try {
-    await checkUserLoad();
+    await checkUserDirectory();
   } catch (error) {
     const message = error instanceof Error ? `${error.name}: ${error.message}` : `${error}`;
     await TGLogger.Error(`[App][listenOnInit] ${message}`);
@@ -501,13 +518,21 @@ async function handleAppInit(): Promise<void> {
   void showChangelogIfNeeded();
 }
 
-async function captureDatabaseAppVersion(): Promise<void> {
-  databaseAppVersion = undefined;
+/**
+ * 在首页读取登录状态前恢复本地账号，不依赖 WebView 缓存或设备指纹请求。
+ * @since Beta v0.14.4
+ */
+async function restoreStartupAccount(): Promise<void> {
   try {
     const appData = await TGSqlite.getAppData();
     databaseAppVersion = appData.find((item) => item.key === "appVersion")?.value;
+    const lastUid = appData.find((item) => item.key === "currentUserUid")?.value;
+    isLogin.value = await userStore.restoreAccount(uid.value ?? lastUid);
+    savedUid = lastUid;
   } catch {
-    // 新安装时 AppData 尚未创建，后续数据库初始化会补齐当前版本。
+    await TGLogger.Error("[App] 读取本地账号失败，保留现有登录状态");
+  } finally {
+    accountReady.value = true;
   }
 }
 
@@ -551,43 +576,13 @@ async function checkDeviceFp(): Promise<void> {
   }
 }
 
-async function checkUserLoad(): Promise<void> {
+async function checkUserDirectory(): Promise<void> {
   // 检测用户数据目录
   const appData = await TGSqlite.getAppData();
   const userDirGet = appData.find((item) => item.key === "userDir")?.value;
   if (typeof userDirGet === "undefined") await TGSqlite.saveAppData("userDir", userDir.value);
   else if (userDirGet !== userDir.value) userDir.value = userDirGet;
   await core.invoke("ensure_user_data_dir", { path: userDir.value });
-  if (!isLogin.value) return;
-  // 检测用户数据
-  const uidDB = await TSUserAccount.account.getAllUid();
-  if (uidDB.length === 0) {
-    showSnackbar.warn("未检测到可用UID，请重新登录！");
-    isLogin.value = false;
-    await userStore.logout();
-    return;
-  }
-  // 然后获取最近的UID
-  if (uid.value === undefined || !uidDB.includes(uid.value)) {
-    uid.value = uidDB[0];
-  }
-  const curAccount = await TSUserAccount.account.getAccount(uid.value);
-  if (curAccount === false) {
-    showSnackbar.error(`未获取到${maskUid(uid.value)}的账号数据！`);
-    await TGLogger.Error(`[App][listenOnInit] 获取${uid.value}账号数据失败`);
-    await new Promise<void>((resolve) => setTimeout(resolve, 1000));
-  } else {
-    briefInfo.value = curAccount.brief;
-    cookie.value = curAccount.cookie;
-  }
-  const curGameAccount = await TSUserAccount.game.getCurAccount(uid.value);
-  if (curGameAccount !== false) {
-    account.value = curGameAccount;
-    return;
-  }
-  showSnackbar.error(`未获取到${maskUid(uid.value)}的游戏数据！`);
-  await TGLogger.Error(`[App][listenOnInit] 获取${uid.value}游戏数据失败`);
-  await new Promise<void>((resolve) => setTimeout(resolve, 1000));
 }
 
 async function parseDeepLink(payload: string | Array<string>): Promise<string | false> {
