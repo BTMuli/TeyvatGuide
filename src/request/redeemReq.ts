@@ -1,6 +1,6 @@
 /**
  * 国服游戏兑换请求
- * @since Beta v0.14.2
+ * @since Beta v0.14.4
  */
 import { getWebAccountCookies } from "@utils/account/accountCookie.js";
 import { isValidRedeemCode } from "@utils/game/redeemCode.js";
@@ -65,31 +65,12 @@ function serializeCookie(cookie: TGApp.App.Account.Cookie): string {
 }
 
 /**
- * 将官方业务码映射为安全的展示消息
- * @since Beta v0.13.0
- * @param retcode - 官方业务码
- * @returns 不含外部响应文本的消息
- */
-function getRedeemMessage(retcode: number): string {
-  if (retcode === 0) return "兑换成功，请到游戏邮件领取奖励";
-  const messages: Record<number, string> = {
-    [-2001]: "兑换码已过期",
-    [-2003]: "无效的兑换码",
-    [-2016]: "兑换冷却中，请稍后重试",
-    [-1071]: "登录已失效，请重新登录",
-    [-1033]: "登录验证失败，请重新登录",
-    [-1035]: "需要完成安全验证，请重新登录",
-  };
-  return `${messages[retcode] ?? "兑换失败"}（业务码 ${retcode}）`;
-}
-
-/**
  * 使用当前角色所属账号的凭据兑换一个国服游戏兑换码，不重试
- * @since Beta v0.13.2
+ * @since Beta v0.14.4
  * @param code - 兑换码
  * @param role - 当前选中的游戏角色
  * @param cookie - 角色所属账号的凭据
- * @returns 不含外部响应文本的兑换结果
+ * @returns 官方业务码与消息
  */
 export default async function redeemCode(
   code: string,
@@ -116,5 +97,11 @@ export default async function redeemCode(
   );
   if (!Number.isInteger(response.data?.retcode)) throw new Error("兑换响应无效");
   const retcode = response.data.retcode;
-  return { retcode, message: getRedeemMessage(retcode) };
+  const message =
+    typeof response.data.message === "string" && response.data.message.trim()
+      ? response.data.message
+      : retcode === 0
+        ? "兑换成功，请到游戏邮件领取奖励"
+        : `兑换失败（业务码 ${retcode}）`;
+  return { retcode, message };
 }

@@ -42,7 +42,11 @@
           </div>
           <p>
             {{
-              item.result?.message ?? (item.state === "running" ? "正在发送兑换请求" : "等待兑换")
+              item.result
+                ? `[${item.result.retcode}] ${item.result.message}`
+                : item.state === "running"
+                  ? "正在发送兑换请求"
+                  : "等待兑换"
             }}
           </p>
         </div>

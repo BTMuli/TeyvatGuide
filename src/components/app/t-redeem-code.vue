@@ -8,14 +8,28 @@
         </slot>
       </div>
       <div class="trc-actions" data-html2canvas-ignore>
-        <slot name="actions" />
+        <slot name="actions" :manual="isManual" />
+        <v-btn
+          v-if="liveCodes !== undefined && config"
+          class="trc-action"
+          type="button"
+          :disabled="busy"
+          :icon="isManual ? 'mdi-format-list-bulleted' : 'mdi-code-braces'"
+          :title="isManual ? '返回直播兑换码' : '手动兑换'"
+          :aria-label="isManual ? '返回直播兑换码' : '手动兑换'"
+          :width="32"
+          :height="32"
+          rounded="lg"
+          :variant="isManual ? 'tonal' : 'text'"
+          @click="manualMode = !manualMode"
+        />
         <v-btn
           class="trc-action"
           :disabled="!canRedeem || busy || !actionCodes.length"
           :loading="busy"
-          :icon="liveCodes === undefined ? 'mdi-check' : 'mdi-gift-open-outline'"
-          :title="liveCodes === undefined ? '确认兑换' : '一键兑换'"
-          :aria-label="liveCodes === undefined ? '确认兑换' : '一键兑换'"
+          :icon="isManual ? 'mdi-check' : 'mdi-gift-open-outline'"
+          :title="busy ? '正在兑换，关闭窗口将停止后续请求' : isManual ? '确认兑换' : '一键兑换'"
+          :aria-label="isManual ? '确认兑换' : '一键兑换'"
           :width="32"
           :height="32"
           rounded="lg"
@@ -85,36 +99,48 @@
       <span class="trc-uid">{{ maskUid(selectedRole.gameUid) }}</span>
     </div>
     <p v-if="!canRedeem" class="trc-note">请先登录并绑定{{ config?.name }}官服角色</p>
-    <div v-if="liveCodes === undefined" class="trc-input">
-      <v-textarea
-        v-model="input"
-        class="trc-textarea"
-        :disabled="busy"
-        label="兑换码"
-        placeholder="输入或粘贴兑换码"
-        density="compact"
-        hideDetails
-        noResize
-        rows="2"
-        variant="outlined"
-      />
-      <p class="trc-note">逗号、空格或换行分隔 · 自动去重 · 最多 20 个</p>
+    <div class="trc-mode-content" :class="{ 'trc-mode-manual': isManual }">
+      <div
+        v-if="liveCodes !== undefined"
+        class="trc-mode-pane trc-live-pane"
+        :aria-hidden="isManual"
+        :inert="isManual"
+      >
+        <slot
+          :submit="submit"
+          :results="results"
+          :busy="busy"
+          :canRedeem="canRedeem"
+          :currentCode="currentCode"
+        />
+      </div>
+      <div
+        v-if="config"
+        class="trc-mode-pane trc-input"
+        :aria-hidden="!isManual"
+        :inert="!isManual"
+        data-html2canvas-ignore
+      >
+        <v-textarea
+          v-model="input"
+          class="trc-textarea"
+          :disabled="busy"
+          label="兑换码"
+          placeholder="输入或粘贴兑换码"
+          density="compact"
+          hideDetails
+          noResize
+          rows="2"
+          variant="outlined"
+        />
+        <p class="trc-note">逗号、空格或换行分隔 · 自动去重 · 最多 20 个</p>
+        <TRedeemProgress :codes :results :currentCode :busy />
+      </div>
     </div>
-    <slot
-      :submit="submit"
-      :results="results"
-      :busy="busy"
-      :canRedeem="canRedeem"
-      :currentCode="currentCode"
-    />
-    <p v-if="busy" class="trc-note" role="status">
-      正在逐个兑换，间隔约 5.5 秒。关闭窗口后停止后续兑换，已发送的请求仍可能成功。
-    </p>
     <p v-if="errorMessage" class="trc-error" role="alert">{{ errorMessage }}</p>
     <p v-if="resultTarget && resultTarget.gameUid !== selectedRole?.gameUid" class="trc-note">
       本次兑换角色：{{ resultTarget.nickname }}（{{ maskUid(resultTarget.gameUid) }}）
     </p>
-    <TRedeemProgress v-if="liveCodes === undefined" :codes :results :currentCode :busy />
   </div>
 </template>
 <script lang="ts" setup>
@@ -137,7 +163,7 @@ const { liveCodes, gid } = defineProps<{
 }>();
 defineSlots<{
   title?(): unknown;
-  actions?(): unknown;
+  actions?(props: { manual: boolean }): unknown;
   default?(props: {
     submit: (selectedCodes: Array<string>) => Promise<void>;
     results: Array<TGApp.Game.Redeem.Result>;
@@ -168,6 +194,8 @@ let active = true;
 onBeforeUnmount(() => {
   active = false;
 });
+const manualMode = ref<boolean>(false);
+const isManual = computed<boolean>(() => liveCodes === undefined || manualMode.value);
 const input = ref<string>("");
 const busy = ref<boolean>(false);
 const currentCode = ref<string>("");
@@ -177,7 +205,7 @@ const results = ref<Array<TGApp.Game.Redeem.Result>>([]);
 const codes = computed<Array<string>>(() => parseRedeemCodes(input.value));
 const availableCodes = computed<Array<string>>(() => parseRedeemCodes((liveCodes ?? []).join(" ")));
 const actionCodes = computed<Array<string>>(() =>
-  liveCodes === undefined ? codes.value : availableCodes.value,
+  isManual.value ? codes.value : availableCodes.value,
 );
 // 列表中的渠道服角色仅供查看，兑换入口始终要求选中官服角色。
 const canRedeem = computed<boolean>(() => {
@@ -240,13 +268,19 @@ async function submit(selectedCodes: Array<string>): Promise<void> {
   const target = selectedRole.value;
   if (!target || !cookie.value) return;
   const credential = { ...cookie.value };
+  const batch = parseRedeemCodes(selectedCodes.join(" "));
   busy.value = true;
   errorMessage.value = "";
+  const previous = resultTarget.value;
+  const sameTarget =
+    previous?.uid === target.uid &&
+    previous.gameBiz === target.gameBiz &&
+    previous.gameUid === target.gameUid;
+  results.value = sameTarget ? results.value.filter((result) => !batch.includes(result.code)) : [];
   resultTarget.value = target;
-  results.value = [];
   try {
     await redeemCodes(
-      selectedCodes,
+      batch,
       async (code) => {
         currentCode.value = code;
         if (!isCurrentTarget(target, credential.account_id_v2)) {
@@ -256,7 +290,8 @@ async function submit(selectedCodes: Array<string>): Promise<void> {
         return await redeemCode(code, target, { ...cookie.value });
       },
       (result) => {
-        results.value.push(result);
+        currentCode.value = "";
+        if (isCurrentTarget(target, credential.account_id_v2)) results.value.push(result);
       },
     );
   } catch (error) {
@@ -448,6 +483,27 @@ html.dark .trc-box {
   :deep(.v-list-item-title) {
     font-size: 12px;
   }
+}
+
+.trc-mode-content {
+  // 两个视图共同决定内容区自然高度，只横向切换可见内容。
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  overflow-x: clip;
+}
+
+.trc-mode-pane {
+  min-width: 0;
+  flex: 0 0 100%;
+
+  &[aria-hidden="true"] {
+    visibility: hidden;
+  }
+}
+
+.trc-mode-manual > .trc-live-pane {
+  margin-left: -100%;
 }
 
 .trc-input {

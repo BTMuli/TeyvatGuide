@@ -6,11 +6,11 @@
         <template #title>
           <span>{{ gameInfo?.name ?? getRedeemConfig(gid)?.name ?? "" }}兑换码</span>
         </template>
-        <template #actions>
+        <template #actions="{ manual }">
           <v-btn
             class="tolc-action"
             type="button"
-            :disabled="loading"
+            :disabled="loading || manual"
             :loading
             icon="mdi-refresh"
             title="刷新兑换码"
@@ -23,6 +23,7 @@
           />
           <v-btn
             class="tolc-share"
+            :disabled="manual"
             icon="mdi-share-variant-outline"
             title="分享兑换码"
             aria-label="分享兑换码"
@@ -36,10 +37,10 @@
         <template #default="{ submit, results, busy, canRedeem, currentCode }">
           <div class="tolc-list">
             <div
-              v-for="(item, index) in props.data"
+              v-for="(item, index) in liveItems"
               :key="index"
               class="tolc-list-box"
-              :class="resultClass(results.find((result) => result.code === item.code))"
+              :class="resultClass(results.find((result) => result.code === item.redeemKey))"
             >
               <div class="tolc-list-icon">
                 <img v-if="item.img === ''" alt="" src="/UI/app/empty.webp" />
@@ -49,6 +50,27 @@
                 <span class="tolc-code" :title="item.code || '暂无兑换码'">
                   {{ item.code || "暂无兑换码" }}
                 </span>
+                <span
+                  v-for="result in results.filter((result) => result.code === item.redeemKey)"
+                  :key="result.code"
+                  class="tolc-result"
+                  :title="`[${result.retcode}] ${result.message}`"
+                  role="status"
+                >
+                  <v-icon
+                    :icon="
+                      result.retcode === 0
+                        ? 'mdi-check-circle-outline'
+                        : result.retcode === -1
+                          ? 'mdi-help-circle-outline'
+                          : result.retcode === -2
+                            ? 'mdi-minus-circle-outline'
+                            : 'mdi-alert-circle-outline'
+                    "
+                    size="14"
+                  />
+                  <span>[{{ result.retcode }}] {{ result.message }}</span>
+                </span>
                 <span class="tolc-reward" v-html="item.title" />
               </div>
               <div class="tolc-list-btn" data-html2canvas-ignore>
@@ -56,7 +78,7 @@
                   v-if="getRedeemConfig(gid)"
                   class="tolc-action"
                   :disabled="!item.code || busy || !canRedeem"
-                  :loading="busy && currentCode === item.code"
+                  :loading="busy && currentCode === item.redeemKey"
                   icon="mdi-gift-outline"
                   title="兑换此码"
                   aria-label="兑换此码"
@@ -79,34 +101,12 @@
                   @click="copy(item.code)"
                 />
               </div>
-              <div class="tolc-meta">
-                <span
-                  v-if="!results.some((result) => result.code === item.code)"
-                  class="tolc-time"
-                  title="开放时间"
-                >
+              <div
+                v-if="!results.some((result) => result.code === item.redeemKey)"
+                class="tolc-meta"
+              >
+                <span class="tolc-time" title="开放时间">
                   {{ fmtUtil.dateTime(Number(item.to_get_time) * 1000) }}
-                </span>
-                <span
-                  v-for="result in results.filter((result) => result.code === item.code)"
-                  :key="result.code"
-                  class="tolc-result"
-                  :title="result.message"
-                  role="status"
-                >
-                  <v-icon
-                    :icon="
-                      result.retcode === 0
-                        ? 'mdi-check-circle-outline'
-                        : result.retcode === -1
-                          ? 'mdi-help-circle-outline'
-                          : result.retcode === -2
-                            ? 'mdi-minus-circle-outline'
-                            : 'mdi-alert-circle-outline'
-                    "
-                    size="14"
-                  />
-                  <span>{{ result.message }}</span>
                 </span>
               </div>
             </div>
@@ -125,6 +125,7 @@
 import showSnackbar from "@comp/func/snackbar.js";
 import useBBSStore from "@store/bbs.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
+import { parseRedeemCodes } from "@utils/game/redeemCode.js";
 import { getRedeemConfig } from "@utils/game/redeemConfig.js";
 import { generateShareImg } from "@utils/share/TGShare.js";
 import { storeToRefs } from "pinia";
@@ -155,6 +156,9 @@ const props = defineProps<ToLiveCodeProps>();
 const emits = defineEmits<{ refresh: [] }>();
 const visible = defineModel<boolean>({ default: false });
 const tolcEl = useTemplateRef<HTMLDivElement>("TolcRef");
+const liveItems = computed(() =>
+  props.data.map((item) => ({ ...item, redeemKey: parseRedeemCodes(item.code)[0] ?? "" })),
+);
 const gameInfo = computed<TGApp.BBS.Game.Item | undefined>(() =>
   gameList.value.find((i) => i.id === props.gid),
 );
@@ -325,19 +329,22 @@ async function shareImg(): Promise<void> {
 }
 
 .tolc-result {
-  display: flex;
-  overflow: hidden;
+  display: inline-flex;
   min-width: 0;
-  height: 18px;
+  max-width: 100%;
+  box-sizing: border-box;
   align-items: center;
+  align-self: flex-start;
+  padding: 2px 4px;
+  border-radius: 2px;
+  background: var(--box-bg-2);
   font-size: 12px;
   gap: 4px;
   line-height: 18px;
 
   > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .v-icon {
@@ -347,20 +354,26 @@ async function shareImg(): Promise<void> {
   }
 }
 
-.tolc-success {
-  .tolc-result .v-icon {
+.tolc-success .tolc-result {
+  background: color-mix(in srgb, var(--redeem-success) 12%, transparent);
+
+  .v-icon {
     color: var(--redeem-success);
   }
 }
 
-.tolc-failure {
-  .tolc-result .v-icon {
+.tolc-failure .tolc-result {
+  background: color-mix(in srgb, var(--redeem-failure) 12%, transparent);
+
+  .v-icon {
     color: var(--redeem-failure);
   }
 }
 
-.tolc-unknown {
-  .tolc-result .v-icon {
+.tolc-unknown .tolc-result {
+  background: color-mix(in srgb, var(--redeem-unknown) 12%, transparent);
+
+  .v-icon {
     color: var(--redeem-unknown);
   }
 }
