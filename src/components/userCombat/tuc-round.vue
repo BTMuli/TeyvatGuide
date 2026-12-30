@@ -1,16 +1,23 @@
 <!-- 剧诗单幕 -->
 <template>
   <div :id="props.anchorId" ref="tucrEl" class="tucr-box">
-    <button aria-label="分享本幕战绩" class="tucr-title" type="button" @click="shareRound()">
-      <img
-        :class="`stat_${props.round.is_get_medal}`"
-        :src="`/icon/combat/${getIcon()}.webp`"
-        alt="combat"
-      />
-      <span v-if="isTarotRound()" class="main">圣牌挑战·{{ props.round.tarot_serial_no }}</span>
-      <span v-else class="main">第{{ props.round.round_id }}幕</span>
-      <span class="sub">{{ fmtUtil.dateTime(Number(props.round.finish_time) * 1000) }}</span>
-    </button>
+    <div class="tucr-top">
+      <button aria-label="分享本幕战绩" class="tucr-title" type="button" @click="shareRound()">
+        <img
+          :class="`stat_${props.round.is_get_medal}`"
+          :src="`/icon/combat/${getIcon()}.webp`"
+          alt="combat"
+        />
+        <span class="tucr-label">
+          {{
+            isTarotRound()
+              ? `圣牌挑战·${props.round.tarot_serial_no}`
+              : `第${props.round.round_id}幕`
+          }}
+        </span>
+      </button>
+      <span class="tucr-time">{{ fmtUtil.dateTime(Number(props.round.finish_time) * 1000) }}</span>
+    </div>
     <span v-if="showInfo" class="tucr-info">UID {{ maskUid(props.uid) }} | 第{{ props.id }}期</span>
     <TucAeBox :avatars="props.round.avatars" :enemies="props.round.enemies" />
     <div class="tucr-content">
@@ -86,30 +93,33 @@ async function shareRound(): Promise<void> {
   row-gap: 12px;
 }
 
-.tucr-title {
+.tucr-top {
   position: relative;
   display: flex;
   width: 100%;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   padding: 0 0 8px;
   border: none;
-  border-radius: 4px 4px 0 0;
   border-bottom: 1px solid var(--common-shadow-1);
+  column-gap: 8px;
+  text-align: left;
+}
+
+.tucr-title {
+  position: relative;
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  justify-content: flex-start;
+  border: none;
   background: transparent;
-  color: inherit;
-  column-gap: 6px;
+  column-gap: 4px;
   cursor: pointer;
-  font: inherit;
   text-align: left;
 
-  &:focus-visible {
-    outline: 2px solid var(--common-focus-ring);
-    outline-offset: 2px;
-  }
-
   img {
-    height: 30px;
+    height: 32px;
     flex-shrink: 0;
     object-fit: contain;
 
@@ -117,24 +127,24 @@ async function shareRound(): Promise<void> {
       filter: invert(0.5);
     }
   }
+}
 
-  .main {
-    overflow: hidden;
-    color: var(--common-text-title);
-    font-family: var(--font-title);
-    font-size: 20px;
-    font-weight: normal;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+.tucr-label {
+  overflow: hidden;
+  color: var(--common-text-title);
+  font-family: var(--font-title);
+  font-size: 20px;
+  font-weight: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .sub {
-    flex-shrink: 0;
-    margin-left: auto;
-    font-size: 12px;
-    opacity: 0.8;
-    white-space: nowrap;
-  }
+.tucr-time {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 12px;
+  opacity: 0.8;
+  white-space: nowrap;
 }
 
 .tucr-info {
