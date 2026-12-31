@@ -159,7 +159,7 @@ import showLoading from "@comp/func/loading.js";
 import gameEnum from "@enum/game.js";
 import { parseHtmlText } from "@utils/common/toolFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
-import TGShare from "@utils/share/TGShare.js";
+import { generateShareImg } from "@utils/share/TGShare.js";
 import { computed, onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 import { useRouter } from "vue-router";
 
@@ -254,11 +254,11 @@ async function sharePos(): Promise<void> {
   const fileName = `活动-${props.pos.name}`;
   await showLoading.start("正在生成分享图片", fileName);
   try {
-    // 网格会把卡片拉伸到同高，截图期间取消拉伸，让分享图按内容高度生成
-    el.classList.add("is-sharing");
-    await TGShare.modern(fileName, el, 2.5);
+    // 只取消克隆卡片的等高拉伸，避免截图时改变首页布局。
+    await generateShareImg(fileName, el, 2.5, false, (cloned) => {
+      cloned.classList.add("is-sharing");
+    });
   } finally {
-    el.classList.remove("is-sharing");
     await showLoading.end();
   }
 }

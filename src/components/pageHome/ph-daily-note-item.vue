@@ -71,7 +71,7 @@
 <script lang="ts" setup>
 import dnEnum from "@enum/dailyNote.js";
 import { maskUid, maskUidName } from "@utils/display/TGUid.js";
-import TGShare from "@utils/share/TGShare.js";
+import { generateShareImg } from "@utils/share/TGShare.js";
 import { computed, useTemplateRef } from "vue";
 
 import PhDailyNoteBoss from "./ph-daily-note-boss.vue";
@@ -120,7 +120,7 @@ function handleRefresh(): void {
 
 async function handleShare(): Promise<void> {
   if (!dniEl.value) return;
-  await TGShare.modern(
+  await generateShareImg(
     `便笺-${props.account.nickname}-${maskUidName(props.account.gameUid)}`,
     dniEl.value,
     2.5,

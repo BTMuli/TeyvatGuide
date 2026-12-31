@@ -124,7 +124,7 @@ import { createPost } from "@utils/app/TGWindow.js";
 import { str2Color } from "@utils/display/colorFunc.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import TGHttps from "@utils/network/TGHttps.js";
-import TGShare from "@utils/share/TGShare.js";
+import { generateShareImg } from "@utils/share/TGShare.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { storeToRefs } from "pinia";
 import { A11y, Autoplay } from "swiper/modules";
@@ -380,11 +380,11 @@ function getBox(info: TGApp.App.Character.WikiBriefInfo): TItemBoxData {
 
 /**
  * 分享当前卡池
- * @since Beta v0.14.1
+ * @since Beta v0.14.4
  */
 async function sharePool(): Promise<void> {
   if (!cardRef.value) return;
-  await TGShare.modern(`限时祈愿_${props.pool.title}`, cardRef.value, 2.5);
+  await generateShareImg(`限时祈愿_${props.pool.title}`, cardRef.value, 2.5);
 }
 
 async function toPool(): Promise<void> {

@@ -76,7 +76,7 @@ import showSnackbar from "@comp/func/snackbar.js";
 import gameEnum from "@enum/game.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
 import { getWikiBrief } from "@utils/game/wikiBrief.js";
-import TGShare from "@utils/share/TGShare.js";
+import { generateShareImg } from "@utils/share/TGShare.js";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from "vue";
 
 import PhPoolItemOverlay, {
@@ -229,11 +229,11 @@ async function toWeapon(weapon: TGApp.Game.ActCalendar.ActPoolWeapon): Promise<v
 
 /**
  * 分享当前卡池
- * @since Beta v0.11.4
+ * @since Beta v0.14.4
  */
 async function sharePool(): Promise<void> {
   if (!poolEl.value) return;
-  await TGShare.modern(`限时祈愿_${props.pool.pool_name}`, poolEl.value, 2.5);
+  await generateShareImg(`限时祈愿_${props.pool.pool_name}`, poolEl.value, 2.5);
 }
 
 /**

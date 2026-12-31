@@ -1,6 +1,6 @@
 <!-- 首页近期活动组件 -->
 <template>
-  <THomeCard :append="hasGameAccount" modernShare title="近期活动">
+  <THomeCard :append="hasGameAccount" :shareScale="2" title="近期活动">
     <template #title-action>
       <button
         aria-label="刷新"

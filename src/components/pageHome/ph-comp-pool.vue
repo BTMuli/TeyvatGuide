@@ -1,6 +1,6 @@
 <!-- 首页限时祈愿组件 -->
 <template>
-  <THomeCard :append="hasGameAccount" modernShare title="限时祈愿">
+  <THomeCard :append="hasGameAccount" :shareScale="2" title="限时祈愿">
     <template #title-action>
       <button
         aria-label="刷新"
