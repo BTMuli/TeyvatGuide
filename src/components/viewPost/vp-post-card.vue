@@ -347,14 +347,10 @@ async function shareCard(): Promise<void> {
     await nextTick();
     await waitForImage(coverImg.value);
     await nextTick();
-    await TGShare.modern("PostCard_" + post.post.post_id, card, 2.5, false, {
-      backdropBlurScale: 0.7,
-      onCloneNode: (cloned) => {
-        if (!(cloned instanceof HTMLElement)) return;
-        cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
-        const stamp = cloned.querySelector<HTMLElement>(".post-card-share-stamp");
-        if (stamp !== null) stamp.style.opacity = "1";
-      },
+    await TGShare.canvas("PostCard_" + post.post.post_id, card, 2.5, false, (cloned) => {
+      cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
+      const stamp = cloned.querySelector<HTMLElement>(".post-card-share-stamp");
+      if (stamp !== null) stamp.style.opacity = "1";
     });
   } finally {
     sharing.value = false;

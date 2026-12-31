@@ -85,14 +85,11 @@ async function share(): Promise<void> {
     return;
   }
   const fileName = `武器-${props.cur.info.name}-${props.cur.tb.guid}`;
-  await TGShare.modern(fileName, shareRef.value, 4, false, {
-    onCloneNode: (cloned) => {
-      if (!(cloned instanceof HTMLElement)) return;
-      const meta = cloned.querySelector<HTMLElement>(".pb-wdt-meta");
-      if (meta === null) return;
-      meta.style.visibility = "visible";
-      meta.style.zIndex = "0";
-    },
+  await TGShare.canvas(fileName, shareRef.value, 4, false, (cloned) => {
+    const meta = cloned.querySelector<HTMLElement>(".pb-wdt-meta");
+    if (meta === null) return;
+    meta.style.visibility = "visible";
+    meta.style.zIndex = "0";
   });
 }
 

@@ -373,7 +373,7 @@ async function shareNameCard(): Promise<void> {
   const fileName = `【${props.data?.type}名片】-${props.data?.name}`;
   loading.value = true;
   try {
-    await TGShare.modern(fileName, nameCardBox, 2.5);
+    await TGShare.canvas(fileName, nameCardBox, 2.5);
   } finally {
     loading.value = false;
   }

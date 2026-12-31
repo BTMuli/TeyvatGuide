@@ -335,7 +335,7 @@ async function share(): Promise<void> {
   achiBox.style.boxShadow = "none";
   loading.value = true;
   try {
-    await TGShare.modern(fileName, achiBox, 2.5);
+    await TGShare.canvas(fileName, achiBox, 2.5);
   } finally {
     achiBox.style.boxShadow = prevBoxShadow;
     loading.value = false;

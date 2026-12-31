@@ -579,16 +579,12 @@ async function shareCard(): Promise<void> {
   void reportPostShare(props.post.post.post_id);
   try {
     await nextTick();
-    await TGShare.modern(fileName, shareDom, 2.5, false, {
-      backdropBlurScale: 0.75,
-      onCloneNode: (cloned) => {
-        if (!(cloned instanceof HTMLElement)) return;
-        cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
-        const titleEl = cloned.querySelector<HTMLElement>(".tpc-title");
-        if (titleEl === null) return;
-        titleEl.style.width = "100%";
-        titleEl.style.boxSizing = "border-box";
-      },
+    await TGShare.canvas(fileName, shareDom, 2.5, false, (cloned) => {
+      cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
+      const titleEl = cloned.querySelector<HTMLElement>(".tpc-title");
+      if (titleEl === null) return;
+      titleEl.style.width = "100%";
+      titleEl.style.boxSizing = "border-box";
     });
   } finally {
     sharing.value = false;

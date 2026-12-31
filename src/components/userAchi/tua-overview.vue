@@ -249,14 +249,11 @@ async function share(): Promise<void> {
       track.append(fill);
       progress.replaceWith(track);
     }
-    await TGShare.modern(`成就概览_${maskUidName(uid)}`, target, 2, false, {
-      onCloneNode: (cloned) => {
-        if (!(cloned instanceof HTMLElement)) return;
-        for (const title of cloned.querySelectorAll<HTMLElement>(".series-title")) {
-          title.style.width = "100%";
-          title.style.justifyContent = "center";
-        }
-      },
+    await TGShare.canvas(`成就概览_${maskUidName(uid)}`, target, 2, false, (cloned) => {
+      for (const title of cloned.querySelectorAll<HTMLElement>(".series-title")) {
+        title.style.width = "100%";
+        title.style.justifyContent = "center";
+      }
     });
   } catch {
     showSnackbar.error("分享失败，请重试");

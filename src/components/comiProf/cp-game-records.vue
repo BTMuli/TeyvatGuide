@@ -389,16 +389,13 @@ async function shareCards(): Promise<void> {
     await showLoading.start("正在生成游戏卡片分享图", filename, 0);
     await nextTick();
     if (!active || requestVersion !== version) throw new Error("用户信息已变化，请重新分享");
-    await TGShare.modern(filename, panel, 2, false, {
-      bakeBackdrop: true,
-      ppx: 16,
+    await TGShare.canvas(filename, panel, 2, false, {
+      padding: 16,
       onProgress: showLoading.share(),
-      onCloneNode: (cloned) => {
+      onClone(cloned) {
         if (!active || requestVersion !== version) throw new Error("用户信息已变化，请重新分享");
-        if (cloned instanceof HTMLElement) {
-          const caption = cloned.querySelector<HTMLElement>(".tolp-share");
-          if (caption !== null) caption.style.whiteSpace = "nowrap";
-        }
+        const caption = cloned.querySelector<HTMLElement>(".tolp-share");
+        if (caption !== null) caption.style.whiteSpace = "nowrap";
       },
     });
   } catch (cause) {

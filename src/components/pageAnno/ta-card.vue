@@ -100,7 +100,7 @@ async function shareAnno(): Promise<void> {
     showSnackbar.error("分享失败，未找到分享元素");
     return;
   }
-  await TGShare.modern(fileName, element, 2.5);
+  await TGShare.canvas(fileName, element, 2.5);
 }
 
 async function refreshAnnoTime(): Promise<void> {

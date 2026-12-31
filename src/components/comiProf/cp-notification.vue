@@ -68,6 +68,7 @@
     </div>
     <CpImageThumbnail
       v-if="coverImage"
+      ref="coverThumbnail"
       :key="coverImage"
       :source="coverImage"
       alt="通知配图"
@@ -76,6 +77,7 @@
     <blockquote v-if="showOrigin" class="cp-notification-framed-content">
       <CpImageThumbnail
         v-if="originImage"
+        ref="originThumbnail"
         :key="originImage.image_url"
         :attributes="originImage"
         :source="originImage.image_url"
@@ -130,6 +132,8 @@ const emit = defineEmits<{ open: []; openProfile: [uid: string, gid?: number] }>
 const appStore = useAppStore();
 const clickable = computed<boolean>(() => "href" in target || "postId" in target);
 const cardEl = useTemplateRef<HTMLElement>("cardEl");
+const coverThumbnail = useTemplateRef<InstanceType<typeof CpImageThumbnail>>("coverThumbnail");
+const originThumbnail = useTemplateRef<InstanceType<typeof CpImageThumbnail>>("originThumbnail");
 const sharing = ref<boolean>(false);
 
 const userId = computed<string>(() => {
@@ -255,12 +259,16 @@ const createdAtIso = computed<string>(() =>
 async function shareCard(): Promise<void> {
   const card = cardEl.value;
   if (!card || sharing.value) return;
+  const id = notification.notification_id;
+  const scale = 2.5;
+  const previews = [coverThumbnail.value, originThumbnail.value];
   sharing.value = true;
   try {
-    await TGShare.modern(`Notification_${notification.notification_id}`, card, 2.5, false, {
-      backdropBlurScale: 0.7,
-    });
+    await Promise.all(previews.map((thumbnail) => thumbnail?.prepareShare(scale)));
+    if (cardEl.value !== card || notification.notification_id !== id) return;
+    await TGShare.canvas(`Notification_${id}`, card, scale);
   } finally {
+    for (const thumbnail of previews) thumbnail?.resetShare();
     sharing.value = false;
   }
 }

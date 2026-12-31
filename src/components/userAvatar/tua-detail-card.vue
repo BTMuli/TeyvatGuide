@@ -249,7 +249,7 @@ async function share(): Promise<void> {
   const fileName = `【角色详情】${props.avatar.avatar.name}`;
   loading.value = true;
   try {
-    await TGShare.modern(fileName, target, 2.5);
+    await TGShare.canvas(fileName, target, 2.5);
   } finally {
     loading.value = false;
   }

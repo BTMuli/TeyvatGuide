@@ -48,14 +48,11 @@ async function shareHyperLink(): Promise<void> {
     return;
   }
   const fileName = `Hyperlink_${data.value.id}_${data.value.name}`;
-  await TGShare.modern(fileName, hyperLinkEl.value, 2.5, false, {
-    onCloneNode(cloned) {
-      if (!(cloned instanceof HTMLElement)) return;
-      const title = cloned.querySelector<HTMLElement>(".hyperlink-title");
-      if (!title) return;
-      title.style.textDecoration = "none";
-      title.style.outline = "none";
-    },
+  await TGShare.canvas(fileName, hyperLinkEl.value, 2.5, false, (cloned) => {
+    const title = cloned.querySelector<HTMLElement>(".hyperlink-title");
+    if (!title) return;
+    title.style.textDecoration = "none";
+    title.style.outline = "none";
   });
 }
 

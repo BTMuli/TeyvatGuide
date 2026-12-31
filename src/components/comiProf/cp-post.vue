@@ -302,19 +302,11 @@ async function shareCard(): Promise<void> {
   try {
     await Promise.all(previews.map((thumbnail) => thumbnail.prepareShare(scale)));
     if (cardEl.value !== card || post.post.post_id !== postId) return;
-    await TGShare.modern(`PostCard_${postId}`, card, scale, false, {
-      backdropBlurScale: 0.7,
-      onCloneNode: (cloned) => {
-        if (!(cloned instanceof HTMLElement)) return;
-        cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
-        const title = cloned.querySelector<HTMLButtonElement>(".cp-post-title > button");
-        if (title) {
-          title.style.width = "100%";
-          title.style.boxSizing = "border-box";
-        }
-        const track = cloned.querySelector<HTMLElement>(".cp-post-image-track");
-        if (track && imageOffset > 0) track.style.transform = `translateX(${-imageOffset}px)`;
-      },
+    await TGShare.canvas(`PostCard_${postId}`, card, scale, false, (cloned) => {
+      cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
+      // 克隆时立即恢复图片位置，避免平滑滚动尚未完成就开始绘制。
+      const viewport = cloned.querySelector<HTMLElement>(".cp-post-image-viewport");
+      viewport?.scrollTo({ left: imageOffset, behavior: "instant" });
     });
   } finally {
     for (const thumbnail of previews) thumbnail.resetShare();

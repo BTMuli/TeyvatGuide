@@ -2281,6 +2281,16 @@ async function handleShareBuffer(
   }
 }
 
+/** html2canvas 分享图选项。 @since Beta v0.14.4 */
+type ShareCanvasOptions = {
+  /** 四周留白，单位为 CSS 像素。 */
+  padding?: number;
+  /** 截图前调整克隆节点。 */
+  onClone?: (cloned: HTMLElement) => void;
+  /** 支持进度回调的渲染器会报告截图进度。 */
+  onProgress?: TGApp.App.Share.ProgressCallback;
+};
+
 /**
  * 生成分享截图
  * @since Beta v0.14.4
@@ -2288,7 +2298,7 @@ async function handleShareBuffer(
  * @param element - 元素
  * @param scale - 缩放比例
  * @param scrollable - 是否可滚动，一般为上下滚动
- * @param onClone - 截图前调整克隆节点
+ * @param options - 克隆节点处理函数或分享图选项
  * @returns 无返回值
  */
 export async function generateShareImg(
@@ -2296,13 +2306,21 @@ export async function generateShareImg(
   element: HTMLElement,
   scale: number = 1.5,
   scrollable: boolean = false,
-  onClone?: (cloned: HTMLElement) => void,
+  options: ShareCanvasOptions | ((cloned: HTMLElement) => void) = {},
 ): Promise<void> {
   await waitForShareImages(element);
   const maxHeight = element.style?.maxHeight;
   if (scrollable) element.style.maxHeight = "100%";
-  const padding = 15;
+  const {
+    padding = 15,
+    onClone,
+    onProgress,
+  } = typeof options === "function" ? { onClone: options } : options;
   const opts: Partial<Options> = {
+    ...(onProgress && {
+      onProgress: (_phase: string, percent: number) =>
+        onProgress({ phase: "capture", current: percent, total: 100 }),
+    }),
     backgroundColor: getShareImgBgColor(),
     windowHeight: (scrollable ? element.scrollHeight : element.clientHeight) + padding * 2,
     scale,

@@ -121,14 +121,11 @@ async function share(): Promise<void> {
     return;
   }
   const fileName = `圣遗物-${props.cur.brief.name}-${props.cur.guid}`;
-  await TGShare.modern(fileName, shareRef.value, 4, false, {
-    onCloneNode: (cloned) => {
-      if (!(cloned instanceof HTMLElement)) return;
-      const meta = cloned.querySelector<HTMLElement>(".pb-rdt-meta");
-      if (meta === null) return;
-      meta.style.visibility = "visible";
-      meta.style.zIndex = "0";
-    },
+  await TGShare.canvas(fileName, shareRef.value, 4, false, (cloned) => {
+    const meta = cloned.querySelector<HTMLElement>(".pb-rdt-meta");
+    if (meta === null) return;
+    meta.style.visibility = "visible";
+    meta.style.zIndex = "0";
   });
 }
 
