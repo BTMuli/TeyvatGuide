@@ -12,11 +12,12 @@
     class="cp-image-thumbnail"
   >
     <img
+      ref="imageEl"
       :alt
       :data-post-card-action="originalUrl ? '' : undefined"
+      :loading="shareScale ? 'eager' : 'lazy'"
       :src="imageUrl"
       decoding="async"
-      loading="lazy"
       @click="handleImageClick"
       @load="measureThumbnail"
     />
@@ -61,7 +62,8 @@ import {
   getPostImageDisplayUrl,
   getPostImageThumbnailUrl,
 } from "@utils/bbs/postImage.js";
-import { computed, ref, shallowRef } from "vue";
+import { waitForImage } from "@utils/share/waitForImage.js";
+import { computed, nextTick, ref, shallowRef, useTemplateRef } from "vue";
 
 type CpImageThumbnailProps = {
   source: string;
@@ -75,7 +77,9 @@ const thumbnailHeight = 160;
 const thumbnailMinWidth = 120;
 const showImage = ref<boolean>(false);
 const narrowSource = ref<string>();
+const imageEl = useTemplateRef<HTMLImageElement>("imageEl");
 const openedSource = ref<string>();
+const shareScale = ref<number>();
 const previewImage = shallowRef<{
   url: string;
   thumbnail: string;
@@ -97,14 +101,35 @@ const displayWidth = computed<string | undefined>(() =>
     : undefined,
 );
 const imageUrl = computed<string>(() => {
-  if (openedSource.value === source && originalUrl.value) return originalUrl.value.href;
+  if (!shareScale.value && openedSource.value === source && originalUrl.value) {
+    return originalUrl.value.href;
+  }
   return getPostImageThumbnailUrl(
     source,
-    cropped.value ? thumbnailMinWidth : thumbnailHeight,
+    (cropped.value ? thumbnailMinWidth : thumbnailHeight) * (shareScale.value ?? 1),
     appStore.imageQualityPercent,
     cropped.value ? "width" : "height",
   );
 });
+
+async function prepareShare(scale: number): Promise<void> {
+  const image = imageEl.value;
+  if (!image) return;
+  shareScale.value = scale;
+  await nextTick();
+  await waitForImage(image);
+  if (!image.complete || !image.naturalWidth) {
+    shareScale.value = 1;
+    await nextTick();
+    await waitForImage(image);
+  }
+}
+
+function resetShare(): void {
+  shareScale.value = undefined;
+}
+
+defineExpose({ prepareShare, resetShare });
 
 function measureThumbnail(event: Event): void {
   if (scaledWidth.value > 0 || cropped.value) return;

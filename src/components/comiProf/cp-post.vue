@@ -88,6 +88,7 @@
           <CpImageThumbnail
             v-for="(image, index) in images"
             :key="`${index}:${image.source}`"
+            ref="thumbnails"
             :alt="`第 ${index + 1} 张帖子图片`"
             :attributes="image.attributes"
             :source="image.source"
@@ -167,13 +168,15 @@
           <v-icon size="16" aria-hidden="true">mdi-star-outline</v-icon>
           {{ fmtUtil.num(post.stat.bookmark_num) }}
         </span>
-        <span
-          v-if="post.stat.forward_num > 0"
-          :title="`转发 ${fmtUtil.num(post.stat.forward_num)}`"
-        >
-          <v-icon size="16" aria-hidden="true">mdi-share-variant-outline</v-icon>
-          {{ fmtUtil.num(post.stat.forward_num) }}
-        </span>
+        <TpPostShare
+          :count="post.stat.forward_num"
+          :iconSize="16"
+          :loading="sharing"
+          class="cp-post-stat-share"
+          data-post-card-action
+          icon="mdi-share-variant-outline"
+          @share="shareCard"
+        />
       </div>
       <div v-if="$slots.actions" class="cp-post-actions" data-html2canvas-ignore>
         <slot name="actions" />
@@ -185,6 +188,7 @@
 <script lang="ts" setup>
 import type { TpImage } from "@comp/viewPost/tp-image.vue";
 import TpPostLike from "@comp/viewPost/tp-post-like.vue";
+import TpPostShare from "@comp/viewPost/tp-post-share.vue";
 import TpTitle from "@comp/viewPost/tp-title.vue";
 import TpcTag from "@comp/viewPost/tpc-tag.vue";
 import useBBSStore from "@store/bbs.js";
@@ -235,6 +239,7 @@ const cardEl = useTemplateRef<HTMLElement>("cardEl");
 const sharing = ref<boolean>(false);
 const imageViewport = useTemplateRef<HTMLDivElement>("imageViewport");
 const imageTrack = useTemplateRef<HTMLDivElement>("imageTrack");
+const thumbnails = useTemplateRef<Array<InstanceType<typeof CpImageThumbnail>>>("thumbnails");
 const canScrollImagesLeft = ref<boolean>(false);
 const canScrollImagesRight = ref<boolean>(false);
 const game = computed<PostGame | undefined>(() => {
@@ -289,13 +294,19 @@ function openPost(): void {
 async function shareCard(): Promise<void> {
   const card = cardEl.value;
   if (!card || sharing.value) return;
+  const postId = post.post.post_id;
   const imageOffset = imageViewport.value?.scrollLeft ?? 0;
+  const scale = 2.5;
+  const previews = thumbnails.value ?? [];
   sharing.value = true;
   try {
-    await TGShare.modern(`PostCard_${post.post.post_id}`, card, 2.5, false, {
+    await Promise.all(previews.map((thumbnail) => thumbnail.prepareShare(scale)));
+    if (cardEl.value !== card || post.post.post_id !== postId) return;
+    await TGShare.modern(`PostCard_${postId}`, card, scale, false, {
       backdropBlurScale: 0.7,
       onCloneNode: (cloned) => {
         if (!(cloned instanceof HTMLElement)) return;
+        cloned.querySelector<HTMLElement>(".post-share-icon")?.style.setProperty("opacity", "1");
         const title = cloned.querySelector<HTMLButtonElement>(".cp-post-title > button");
         if (title) {
           title.style.width = "100%";
@@ -306,6 +317,7 @@ async function shareCard(): Promise<void> {
       },
     });
   } finally {
+    for (const thumbnail of previews) thumbnail.resetShare();
     sharing.value = false;
   }
 }
@@ -645,9 +657,15 @@ function handleCardClick(event: MouseEvent): void {
   gap: 8px;
 }
 
-.cp-post-like {
+.cp-post-like,
+.cp-post-stat-share {
   position: relative;
   z-index: 2;
+}
+
+.cp-post-stat-share {
+  gap: 4px;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
