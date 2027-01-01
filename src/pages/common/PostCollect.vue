@@ -198,21 +198,25 @@ function sortPost(value: boolean): void {
 
 async function load(): Promise<void> {
   await showLoading.start("正在加载收藏帖子", "获取收藏合集");
-  collections.value = await TSUserCollection.getCollectList();
-  await showLoading.update("获取未分类帖子");
-  const postUnCollect = await TSUserCollection.getUnCollectPostList();
-  if (curSelect.value === "未分类") selected.value = postUnCollect;
-  else if (collections.value.find((c) => c.title === curSelect.value)) {
-    selected.value = await TSUserCollection.getCollectPostList(curSelect.value);
-  } else {
-    selected.value = postUnCollect;
-    curSelect.value = "未分类";
+  try {
+    collections.value = await TSUserCollection.getCollectList();
+    const target = collections.value.find((item) => item.title === curSelect.value);
+    if (target) {
+      selected.value = await TSUserCollection.getCollectPostList(target.id);
+    } else {
+      selected.value = await TSUserCollection.getUnCollectPostList();
+      curSelect.value = "未分类";
+    }
+    sortPost(sortId.value);
+    selectedMode.value = false;
+    selectedPost.value = [];
+    if (page.value > length.value) page.value = 1;
+  } catch (error) {
+    showSnackbar.error(`加载收藏列表失败：${TGHttps.getErrMsg(error)}`);
+    await TGLogger.Error(`[PostCollect][load] ${error}`);
+  } finally {
+    await showLoading.end();
   }
-  sortPost(sortId.value);
-  selectedMode.value = false;
-  selectedPost.value = [];
-  if (page.value > length.value) page.value = 1;
-  await showLoading.end();
 }
 
 function toSelect(): void {
@@ -292,79 +296,117 @@ async function toEdit(): Promise<void> {
 }
 
 async function deleteOper(force: boolean): Promise<void> {
-  if (selectedMode.value) await deletePost(force);
-  else await deleteCollect(force);
+  try {
+    if (selectedMode.value) await deletePost(force);
+    else await deleteCollect(force);
+  } catch (error) {
+    showSnackbar.error(`收藏操作失败：${TGHttps.getErrMsg(error)}`);
+    await TGLogger.Error(`[PostCollect][deleteOper] ${error}`);
+  }
 }
 
 async function deletePost(force: boolean = false): Promise<void> {
-  if (selectedPost.value.length === 0) {
+  const posts = selectedPost.value;
+  if (posts.length === 0) {
     showSnackbar.warn("未选择帖子");
     return;
   }
   const title = force ? "删除帖子" : "移除帖子分类";
-  const check = await showDialog.check(`确定${title}?`, `共 ${selectedPost.value.length} 条帖子`);
-  if (!check) {
+  const description = force
+    ? `将删除选中的 ${posts.length} 条本地收藏，并从所有分类中移除。`
+    : `选中的 ${posts.length} 条帖子将移出所有分类，回到未分类。`;
+  if (!(await showDialog.check(`确定${title}？`, description))) {
     showSnackbar.cancel("取消操作");
     return;
   }
   await showLoading.start(`正在${title}`);
   let success = 0;
-  for (const post of selectedPost.value) {
-    await showLoading.update(`正在处理帖子: ${post}`);
-    const check = await TSUserCollection.deletePostCollect(post, force);
-    if (check) {
-      success++;
-      continue;
+  try {
+    for (const post of posts) {
+      await showLoading.update(`正在处理帖子: ${post}`);
+      try {
+        if (await TSUserCollection.deletePostCollect(post, force)) success++;
+      } catch (error) {
+        await TGLogger.Error(`[PostCollect][deletePost] ${error}`);
+      }
     }
-    showSnackbar.warn(`帖子 ${post} 操作失败`);
-    await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+  } finally {
+    await showLoading.end();
   }
-  showSnackbar.success(`成功${title} ${success} 条`);
+  if (success === posts.length) showSnackbar.success(`成功${title} ${success} 条`);
+  else if (success === 0) showSnackbar.error(`${title}失败`);
+  else showSnackbar.warn(`${title}成功 ${success} 条，失败 ${posts.length - success} 条`);
   await load();
 }
 
 async function deleteCollect(force: boolean): Promise<void> {
-  if (curSelect.value === "未分类" && force) {
+  const collection = curSelect.value;
+  if (collection === "未分类" && force) {
     showSnackbar.warn("未分类不可删除");
     return;
   }
   const title = force ? "删除分类" : "清空分类";
-  const check = await showDialog.check(
-    `确定${title}?`,
-    `该分类下 ${selected.value.length} 条帖子将被${force ? "删除" : "移除分类(未分类将被删除)"}`,
-  );
-  if (!check) {
-    showSnackbar.cancel("取消操作");
-    return;
-  }
-  let resD;
-  if (curSelect.value !== "未分类") {
-    resD = await TSUserCollection.deleteCollect(curSelect.value, force);
-  } else {
-    resD = await TSUserCollection.deleteUnCollectPost();
-  }
-  if (resD) {
-    showSnackbar.success(`成功${title}`);
+  const target =
+    collection === "未分类" ? null : collections.value.find((item) => item.title === collection);
+  if (target === undefined) {
+    showSnackbar.warn("分类已变化，请核对后重新确认");
     await load();
     return;
   }
-  showSnackbar.warn(`${title} 失败`);
+  const postIds = selected.value.map((post) => post.id);
+  const count = postIds.length;
+  const description =
+    collection === "未分类"
+      ? `将删除未分类的 ${count} 条本地收藏。`
+      : force
+        ? `将删除“${collection}”及其中的 ${count} 条本地收藏。这些帖子也会从其他分类中移除。`
+        : `将从“${collection}”移出 ${count} 条帖子。仅属于此分类的帖子会回到未分类。`;
+  if (!(await showDialog.check(`确定${title}？`, description))) {
+    showSnackbar.cancel("取消操作");
+    return;
+  }
+  const deleted = await TSUserCollection.deleteCollect(target, postIds, force ? "delete" : "clear");
+  if (!deleted) {
+    showSnackbar.warn("收藏已变化，操作已取消，请核对后重新确认");
+    await load();
+    return;
+  }
+  showSnackbar.success(`成功${title}`);
+  await load();
 }
 
-// 根据合集筛选
+/**
+ * 根据合集筛选帖子。
+ * @since Beta v0.14.4
+ * @param select - 选中的合集标题
+ */
 async function freshPost(select: string | null): Promise<void> {
   if (select === null) {
     curSelect.value = "未分类";
     return;
   }
+  const target = collections.value.find((item) => item.title === select);
+  if (select !== "未分类" && !target) {
+    await load();
+    return;
+  }
   await showLoading.start("正在获取合集帖子", `获取合集 ${select}`);
-  if (select === "未分类") {
-    curSelect.value = "未分类";
-    selected.value = await TSUserCollection.getUnCollectPostList();
-  } else selected.value = await TSUserCollection.getCollectPostList(select);
-  page.value = 1;
-  await showLoading.end();
-  showSnackbar.success(`切换合集 ${select}，共 ${selected.value.length} 条帖子`);
+  try {
+    const posts = target
+      ? await TSUserCollection.getCollectPostList(target.id)
+      : await TSUserCollection.getUnCollectPostList();
+    if (curSelect.value !== select) return;
+    selected.value = posts;
+    page.value = 1;
+    showSnackbar.success(`切换合集 ${select}，共 ${posts.length} 条帖子`);
+  } catch (error) {
+    if (curSelect.value !== select) return;
+    selected.value = [];
+    showSnackbar.error(`获取合集帖子失败：${TGHttps.getErrMsg(error)}`);
+    await TGLogger.Error(`[PostCollect][freshPost] ${error}`);
+  } finally {
+    await showLoading.end();
+  }
 }
 
 watch(

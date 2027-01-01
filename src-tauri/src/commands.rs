@@ -135,19 +135,31 @@ pub async fn destroy_sub_windows<R: Runtime>(app_handle: AppHandle<R>) -> Result
   Ok(())
 }
 
+/// 普通写入或必须命中一行的事务前置检查。
+///
+/// @since Beta v0.14.4
 #[derive(Deserialize)]
-pub struct SqlStatement {
-  query: String,
-  #[serde(default)]
-  values: Vec<Value>,
+#[serde(untagged, deny_unknown_fields)]
+pub enum SqlStatement {
+  Execute {
+    query: String,
+    #[serde(default)]
+    values: Vec<Value>,
+  },
+  RequireRow {
+    #[serde(rename = "requireRow")]
+    require_row: String,
+    #[serde(default)]
+    values: Vec<Value>,
+  },
 }
 
 /// 在同一 SQLite 连接中执行一组 SQL 语句。
 ///
-/// 语句由内部迁移脚本生成，SQL 为固定模板，动态值统一走绑定参数；
+/// 迁移与业务模块使用固定模板，动态值统一走绑定参数。前置检查未命中时回滚整个事务。
 /// 此处按 SQLx 0.9 的要求显式声明动态 SQL 已完成审计。
 ///
-/// @since Beta v0.14.2
+/// @since Beta v0.14.4
 #[tauri::command]
 pub async fn execute_sql_transaction(
   db_instances: tauri::State<'_, DbInstances>,
@@ -173,8 +185,12 @@ pub async fn execute_sql_transaction(
 
   let execute_result: Result<(), String> = async {
     for statement in statements {
-      let mut query = sqlx::query(sqlx::AssertSqlSafe(statement.query));
-      for value in statement.values {
+      let (sql, values, require_row) = match statement {
+        SqlStatement::Execute { query, values } => (query, values, false),
+        SqlStatement::RequireRow { require_row, values } => (require_row, values, true),
+      };
+      let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+      for value in values {
         query = match value {
           Value::Null => query.bind(None::<String>),
           Value::Bool(value) => query.bind(value),
@@ -193,7 +209,15 @@ pub async fn execute_sql_transaction(
           }
         };
       }
-      query.execute(&mut *transaction).await.map_err(|error| error.to_string())?;
+      if require_row {
+        let row =
+          query.fetch_optional(&mut *transaction).await.map_err(|error| error.to_string())?;
+        if row.is_none() {
+          return Err("SQL_PRECONDITION_FAILED".to_string());
+        }
+      } else {
+        query.execute(&mut *transaction).await.map_err(|error| error.to_string())?;
+      }
     }
     Ok(())
   }

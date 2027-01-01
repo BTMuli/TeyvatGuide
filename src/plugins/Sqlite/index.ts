@@ -1,6 +1,6 @@
 /**
  * Sqlite 数据库操作类
- * @since Beta v0.13.2
+ * @since Beta v0.14.4
  */
 
 import showSnackbar from "@comp/func/snackbar.js";
@@ -364,20 +364,24 @@ class Sqlite {
   }
 
   /**
-   * 在同一数据库连接中执行事务语句
-   * @since Beta v0.12.0
-   * @param statements - 按顺序执行的 SQL 语句
-   * @returns 无返回值
+   * 在同一数据库连接中执行事务，前置检查未命中时回滚。
+   * @since Beta v0.14.4
+   * @param statements - 按顺序执行的事务步骤
    */
   public async executeTransaction(
-    statements: ReadonlyArray<TGApp.App.Sqlite.SqlStatement>,
+    statements: ReadonlyArray<TGApp.App.Sqlite.TransactionStep>,
   ): Promise<void> {
     await this.getDB();
     await this.executeRawTransaction(statements);
   }
 
+  /**
+   * 使用已连接的数据库执行事务，供初始化和业务写入共用。
+   * @since Beta v0.14.4
+   * @param statements - 按顺序执行的事务步骤
+   */
   private async executeRawTransaction(
-    statements: ReadonlyArray<TGApp.App.Sqlite.SqlStatement>,
+    statements: ReadonlyArray<TGApp.App.Sqlite.TransactionStep>,
   ): Promise<void> {
     await this.getRawDB();
     await invoke("execute_sql_transaction", { db: this.dbPath, statements });

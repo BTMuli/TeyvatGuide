@@ -38,25 +38,33 @@ async function getCollectList(): Promise<Array<TGApp.Sqlite.Collection.Collectio
 
 /**
  * 获取收藏合集中的帖子列表
- * @since Beta v0.5.5
- * @param collection - 收藏合集标题
+ * @since Beta v0.14.4
+ * @param collectionId - 收藏合集 ID
  * @returns 返回收藏合集中的帖子列表
  */
 async function getCollectPostList(
-  collection: string,
+  collectionId: string,
 ): Promise<Array<TGApp.Sqlite.Collection.PostRaw>> {
   const db = await TGSqlite.getDB();
-  const sql = "SELECT * FROM UFMap WHERE collection = ?";
-  const res: Array<TGApp.Sqlite.Collection.PcMap> = await db.select(sql, [collection]);
-  const postList: Array<TGApp.Sqlite.Collection.PostRaw> = [];
-  for (let i = 0; i < res.length; i++) {
-    const postSql = "SELECT * FROM UFPost WHERE id = ?";
-    const postRes: Array<TGApp.Sqlite.Collection.PostRaw> = await db.select(postSql, [
-      res[i].postId,
-    ]);
-    if (postRes.length > 0) postList.push(postRes[0]);
-  }
-  return postList;
+  return await db.select(
+    "SELECT p.* FROM UFMap m JOIN UFPost p ON p.id = m.postId WHERE m.collectionId = $1 ORDER BY m.rowid;",
+    [collectionId],
+  );
+}
+
+/**
+ * 读取删除分类时需要确认的帖子 ID，避免加载帖子正文。
+ * @since Beta v0.14.4
+ * @param collectionId - 收藏合集 ID
+ * @returns 分类中的帖子 ID
+ */
+async function getCollectPostIds(collectionId: string): Promise<Array<string>> {
+  const db = await TGSqlite.getDB();
+  const rows = await db.select<Array<{ id: string }>>(
+    "SELECT p.id FROM UFMap m JOIN UFPost p ON p.id = m.postId WHERE m.collectionId = $1;",
+    [collectionId],
+  );
+  return rows.map((row) => row.id);
 }
 
 /**
@@ -89,51 +97,66 @@ async function createCollect(title: string, desc: string): Promise<boolean> {
 }
 
 /**
- * 删除收藏合集
- * @since Beta v0.5.1
- * @param title - 收藏合集标题
- * @param force - 是否强制删除
- * @returns 返回是否删除成功
- */
-async function deleteCollect(title: string, force: boolean): Promise<boolean> {
-  const db = await TGSqlite.getDB();
-  const sql = "SELECT id FROM UFCollection WHERE title = ?";
-  const res: Array<{ id: number }> = await db.select(sql, [title]);
-  if (res.length === 0) return false;
-  if (force) {
-    const deleteSql = "DELETE FROM UFCollection WHERE title = ?";
-    await db.execute(deleteSql, [title]);
-    const deletePostSql =
-      "DELETE FROM UFPost WHERE id IN (SELECT postId FROM UFMap WHERE collectionId = ?)";
-    await db.execute(deletePostSql, [res[0].id]);
-  }
-  const deleteRefSql = "DELETE FROM UFMap WHERE collectionId = ?";
-  await db.execute(deleteRefSql, [res[0].id]);
-  return true;
-}
-
-/**
- * 删除指定收藏分类及其关联，保留帖子和其他分类。
+ * 在删除事务内核对确认时的分类和帖子集合，避免跨窗口变化扩大删除范围。
  * @since Beta v0.14.4
- * @param collectionId - 收藏分类 ID
+ * @param collection - 确认时的分类，未分类用 null
+ * @param postIds - 确认时的全部帖子 ID
+ * @param action - 清空分类、连帖删除或仅删除分类
+ * @returns 确认内容已变化时返回 false
  */
-async function deleteCollectionKeepPosts(collectionId: string): Promise<void> {
-  await TGSqlite.executeTransaction([
-    { query: "DELETE FROM UFMap WHERE collectionId = $1;", values: [collectionId] },
-    { query: "DELETE FROM UFCollection WHERE id = $1;", values: [collectionId] },
-  ]);
-}
-
-/**
- * 删除未分类帖子
- * @since Beta v0.4.5
- * @returns 返回是否删除成功
- */
-async function deleteUnCollectPost(): Promise<boolean> {
-  const db = await TGSqlite.getDB();
-  const sql = "DELETE FROM UFPost WHERE id NOT IN (SELECT postId FROM UFMap)";
-  await db.execute(sql);
-  return true;
+async function deleteCollect(
+  collection: TGApp.Sqlite.Collection.Collection | null,
+  postIds: ReadonlyArray<string>,
+  action: "clear" | "delete" | "keepPosts",
+): Promise<boolean> {
+  if (collection === null && action !== "clear") return false;
+  const ids = JSON.stringify(postIds);
+  // 双向差集也能检测数量不变的帖子替换。分类 ID 可区分同名重建。
+  const statements: Array<TGApp.App.Sqlite.TransactionStep> = [
+    {
+      requireRow: `WITH expected(id) AS (SELECT value FROM json_each($1)),
+        actual(id) AS (
+          SELECT p.id FROM UFMap m JOIN UFPost p ON p.id = m.postId WHERE m.collectionId = $2
+          UNION ALL
+          SELECT id FROM UFPost WHERE $2 IS NULL AND id NOT IN (SELECT postId FROM UFMap)
+        )
+        SELECT 1 WHERE ($2 IS NULL OR EXISTS (SELECT 1 FROM UFCollection WHERE id = $2 AND title = $3))
+          AND NOT EXISTS (SELECT id FROM actual EXCEPT SELECT id FROM expected)
+          AND NOT EXISTS (SELECT id FROM expected EXCEPT SELECT id FROM actual);`,
+      values: [ids, collection?.id ?? null, collection?.title ?? null],
+    },
+  ];
+  if (action === "delete") {
+    statements.push({
+      query: "DELETE FROM UFMap WHERE postId IN (SELECT value FROM json_each($1));",
+      values: [ids],
+    });
+  }
+  if (collection === null || action === "delete") {
+    statements.push({
+      query: "DELETE FROM UFPost WHERE id IN (SELECT value FROM json_each($1));",
+      values: [ids],
+    });
+  }
+  if (collection !== null) {
+    statements.push({
+      query: "DELETE FROM UFMap WHERE collectionId = $1;",
+      values: [collection.id],
+    });
+    if (action !== "clear") {
+      statements.push({
+        query: "DELETE FROM UFCollection WHERE id = $1;",
+        values: [collection.id],
+      });
+    }
+  }
+  try {
+    await TGSqlite.executeTransaction(statements);
+    return true;
+  } catch (error) {
+    if (error === "SQL_PRECONDITION_FAILED") return false;
+    throw error;
+  }
 }
 
 /**
@@ -252,7 +275,7 @@ async function updatePostInfo(postId: string, post: TGApp.BBS.Post.FullData): Pr
 
 /**
  * 删除某个帖子的收藏，可选是否强制删除
- * @since Beta v0.4.5
+ * @since Beta v0.14.4
  * @param postId - 文章 id
  * @param force - 是否强制删除
  * @returns 返回是否删除成功
@@ -265,12 +288,13 @@ async function deletePostCollect(postId: string, force: boolean = false): Promis
   const selectSql = "SELECT * FROM UFMap WHERE postId = ?";
   const selectRes: Array<TGApp.Sqlite.Collection.PcMap> = await db.select(selectSql, [postId]);
   if (selectRes.length === 0 && !force) return false;
+  const statements: Array<TGApp.App.Sqlite.SqlStatement> = [
+    { query: "DELETE FROM UFMap WHERE postId = $1;", values: [postId] },
+  ];
   if (force) {
-    const deletePostSql = "DELETE FROM UFPost WHERE id = ?";
-    await db.execute(deletePostSql, [postId]);
+    statements.push({ query: "DELETE FROM UFPost WHERE id = $1;", values: [postId] });
   }
-  const deleteSql = "DELETE FROM UFMap WHERE postId = ?";
-  await db.execute(deleteSql, [postId]);
+  await TGSqlite.executeTransaction(statements);
   return true;
 }
 
@@ -364,11 +388,10 @@ const TSUserCollection = {
   getPostCollect,
   getCollectList,
   getCollectPostList,
+  getCollectPostIds,
   getUnCollectPostList,
   createCollect,
   deleteCollect,
-  deleteCollectionKeepPosts,
-  deleteUnCollectPost,
   updateCollect,
   addCollect,
   updatePostInfo,

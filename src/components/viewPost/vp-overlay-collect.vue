@@ -171,16 +171,35 @@ async function freshData(): Promise<void> {
   selectList.value = postCollect.value.map((i) => i.collection);
 }
 
+async function reloadAfterConflict(): Promise<void> {
+  // 只保留用户尚未保存的勾选变化，其他分类采用最新状态。同名重建的分类不继承旧选择。
+  const saved = new Set(postCollect.value.map((entry) => entry.collectionId));
+  const pending = new Map<string, boolean>();
+  for (const { id, title } of collectList.value) {
+    const checked = selectList.value.includes(title);
+    if (checked !== saved.has(id)) pending.set(id, checked);
+  }
+  await freshData();
+  selectList.value = collectList.value
+    .filter(({ id, title }) => pending.get(id) ?? selectList.value.includes(title))
+    .map(({ title }) => title);
+}
+
 async function deleteCollect(item: TGApp.Sqlite.Collection.Collection): Promise<void> {
   if (submit.value || draft.value) return;
-  const confirmed = await showDialog.check(
-    `删除分类“${item.title}”？`,
-    "收藏的帖子会保留，仅属于此分类的帖子将移至未分类。",
-  );
-  if (!confirmed) return;
   submit.value = true;
   try {
-    await TSUserCollection.deleteCollectionKeepPosts(item.id);
+    const ids = await TSUserCollection.getCollectPostIds(item.id);
+    const confirmed = await showDialog.check(
+      `删除分类“${item.title}”？`,
+      `分类中的 ${ids.length} 条收藏会保留，仅属于此分类的帖子将移至未分类。`,
+    );
+    if (!confirmed) return;
+    if (!(await TSUserCollection.deleteCollect(item, ids, "keepPosts"))) {
+      showSnackbar.warn("收藏已变化，操作已取消，请核对后重新确认");
+      await reloadAfterConflict();
+      return;
+    }
     collectList.value = collectList.value.filter((entry) => entry.id !== item.id);
     postCollect.value = postCollect.value.filter((entry) => entry.collectionId !== item.id);
     selectList.value = selectList.value.filter((title) => title !== item.title);
