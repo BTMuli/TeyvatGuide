@@ -11466,11 +11466,18 @@
           "description": "完成「冰宫密令·其三」。",
           "reward": 5,
           "version": "7.3",
-          "hidden": true,
+          "hidden": false,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_PARENT_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_PARENT_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 77694,
+                "type": "WQ",
+                "name": "女皇的棋局·其终"
+              }
+            ]
           },
           "partials": []
         },
@@ -13166,10 +13173,10 @@
           "description": "在嵌合海盘兽进入「极怒态」前，将其击败。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_COMBAT_CONFIG_COMMON",
+            "type": "COMBAT_CONFIG_COMMON",
             "tasks": []
           },
           "partials": []
@@ -13182,10 +13189,10 @@
           "description": "在永恒超验统辖矩阵启动协议前，破坏所有光塑立方。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_COMBAT_CONFIG_COMMON",
+            "type": "COMBAT_CONFIG_COMMON",
             "tasks": []
           },
           "partials": []
@@ -13198,10 +13205,10 @@
           "description": "在完成一次挑战的过程中，不曾让永恒超验统辖矩阵成功降下惩罚。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_COMBAT_CONFIG_COMMON",
+            "type": "COMBAT_CONFIG_COMMON",
             "tasks": []
           },
           "partials": []
@@ -19974,11 +19981,18 @@
           "description": "击退袭击至冬全境的兽潮。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7033,
+                "type": "AQ",
+                "name": "临别赠礼"
+              }
+            ]
           },
           "partials": []
         },
@@ -19990,11 +20004,18 @@
           "description": "留给我们的时间不多了…",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7034,
+                "type": "AQ",
+                "name": "终末渐近"
+              }
+            ]
           },
           "partials": []
         },
@@ -20006,11 +20027,18 @@
           "description": "那将是为了整个至冬的愿望。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7034,
+                "type": "AQ",
+                "name": "终末渐近"
+              }
+            ]
           },
           "partials": []
         },
@@ -20022,11 +20050,18 @@
           "description": "完成「致无垢的黎明」。",
           "reward": 10,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7034,
+                "type": "AQ",
+                "name": "终末渐近"
+              }
+            ]
           },
           "partials": []
         },
@@ -20038,11 +20073,18 @@
           "description": "通过第三降临者的视角知晓了真相。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7035,
+                "type": "AQ",
+                "name": "哀思"
+              }
+            ]
           },
           "partials": []
         },
@@ -20054,11 +20096,18 @@
           "description": "见证命运的另一种可能…",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7036,
+                "type": "AQ",
+                "name": "命运的续写"
+              }
+            ]
           },
           "partials": []
         },
@@ -20070,11 +20119,18 @@
           "description": "「慈爱」的力量会超越一切诅咒。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7036,
+                "type": "AQ",
+                "name": "命运的续写"
+              }
+            ]
           },
           "partials": []
         },
@@ -20086,11 +20142,18 @@
           "description": "以弑神的箭矢击落神明。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7037,
+                "type": "AQ",
+                "name": "于苍星的照耀之下"
+              }
+            ]
           },
           "partials": []
         },
@@ -20102,11 +20165,18 @@
           "description": "在新的旅途再会吧。",
           "reward": 5,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7037,
+                "type": "AQ",
+                "name": "于苍星的照耀之下"
+              }
+            ]
           },
           "partials": []
         },
@@ -20118,11 +20188,18 @@
           "description": "完成「她所眷爱的世界」。",
           "reward": 10,
           "version": "7.3",
-          "hidden": false,
+          "hidden": true,
           "target": 1,
           "trigger": {
-            "type": "TRIGGER_FINISH_QUEST_AND",
-            "tasks": []
+            "type": "FINISH_QUEST_AND",
+            "tasks": [
+              {
+                "taskId": 0,
+                "questId": 7037,
+                "type": "AQ",
+                "name": "于苍星的照耀之下"
+              }
+            ]
           },
           "partials": []
         },

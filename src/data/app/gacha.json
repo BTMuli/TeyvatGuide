@@ -3788,5 +3788,41 @@
     "postId": "80247768",
     "up5List": [15517, 12517],
     "up4List": [15437, 11405, 12405, 13407, 14403]
+  },
+  {
+    "name": "炽天的默想曲",
+    "version": "7.3",
+    "order": 2,
+    "banner": "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/22/eedd0579fd047d0a92d0d640a8e4e9c6_9173856034662379511_transformed.jpg",
+    "from": "2027-01-05T18:00:00+08:00",
+    "to": "2027-01-26T14:59:00+08:00",
+    "type": 301,
+    "postId": "80630888",
+    "up5List": [10000131],
+    "up4List": [10000132, 10000050, 10000034]
+  },
+  {
+    "name": "北风的凯旋歌",
+    "version": "7.3",
+    "order": 2,
+    "banner": "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/22/9686c9316107cb64389c8798596ea373_954192653695334214_transformed.jpg",
+    "from": "2027-01-05T18:00:00+08:00",
+    "to": "2027-01-26T14:59:00+08:00",
+    "type": 400,
+    "postId": "80630889",
+    "up5List": [10000128],
+    "up4List": [10000132, 10000050, 10000034]
+  },
+  {
+    "name": "神铸赋形",
+    "version": "7.3",
+    "order": 2,
+    "banner": "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/22/52d18ff09b56f33a20dbe81ba51810c7_2468699153192244486_transformed.jpg",
+    "from": "2027-01-05T18:00:00+08:00",
+    "to": "2027-01-26T14:59:00+08:00",
+    "type": 302,
+    "postId": "80630890",
+    "up5List": [14523, 12515],
+    "up4List": [11410, 14410, 15410, 12401, 13401]
   }
 ]
