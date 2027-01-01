@@ -276,7 +276,9 @@ async function executeRefresh(force: boolean): Promise<void> {
   );
   await reloadUid(uidCur.value);
   await loadGachaBList();
-  if (failedResults.length > 0) {
+  if (failedResults.length === results.length) {
+    showSnackbar.error("颂愿数据刷新失败");
+  } else if (failedResults.length > 0) {
     showSnackbar.warn(
       `颂愿数据已部分刷新，${failedResults.map((result) => result.label).join("、")}失败`,
     );
@@ -305,12 +307,13 @@ async function refreshGachaPoolSafely(
 }
 
 /**
- * 刷新指定祈愿池数据
+ * 刷新指定颂愿池数据
+ * @since Beta v0.14.4
  * @param ac - 刷新账号
  * @param gachaType - 祈愿池类型
  * @param gachaName - 祈愿池名称
  * @param force - 是否强制刷新
- * @returns Promise<void>
+ * @returns 刷新结果
  */
 async function refreshGachaPool(
   ac: TGApp.Sqlite.Account.Game,
@@ -320,6 +323,8 @@ async function refreshGachaPool(
 ): Promise<TGApp.App.Gacha.GachaRefRes> {
   let endId = "0";
   let reqId = "0";
+  const seenIds = new Set<string>();
+  const uigfList: Array<TGApp.Plugins.UIGF.GachaItemB> = [];
   let page = 0;
   await showLoading.start(`正在刷新${gachaName}数据`, "");
   if (!force) {
@@ -359,15 +364,27 @@ async function refreshGachaPool(
       return { success: false, label: gachaName };
     }
     const gachaList = gachaRes.data.list;
-    if (gachaList.length === 0) return { success: true, label: gachaName };
-    const uigfList: Array<TGApp.Plugins.UIGF.GachaItemB> = [];
+    if (gachaList.length === 0) break;
     if (force) await showLoading.update(`[${gachaName}] 第${page}页，${gachaList.length}条`);
     for (const item of gachaList) {
+      const id = item.id.toString();
+      if (!/^[1-9]\d*$/.test(id) || seenIds.has(id)) throw new Error("颂愿记录 ID 无效或重复");
+      seenIds.add(id);
+      const pool = item.op_gacha_type === "1000" ? "1000" : "2000";
+      if (
+        !item.time ||
+        !item.item_id ||
+        !item.op_gacha_type ||
+        item.uid !== ac.gameUid ||
+        pool !== gachaType
+      ) {
+        throw new Error("颂愿记录缺少必要信息或与当前账号、卡池不符");
+      }
       if (!force) {
         await showLoading.update(`[${item.item_type}][${item.time}] ${item.item_name}`);
       }
       const tempItem: TGApp.Plugins.UIGF.GachaItemB = {
-        id: item.id,
+        id,
         item_id: item.item_id,
         item_name: item.item_name,
         item_type: item.item_type,
@@ -378,22 +395,13 @@ async function refreshGachaPool(
       };
       uigfList.push(tempItem);
     }
-    try {
-      await TSUserGachaB.insertGachaList(ac.gameUid, uigfList);
-    } catch (e) {
-      const errMsg = TGHttps.getErrMsg(e);
-      showSnackbar.error(`[${gachaName}] 保存颂愿数据失败：${errMsg}`);
-      await TGLogger.Error(
-        `[GachaB][${ac.gameUid}][refreshGachaPool] 保存${gachaName}数据异常：${errMsg}`,
-      );
-      return { success: false, label: gachaName };
-    }
-    if (!force && gachaList.some((i) => i.id.toString() === endId.toString())) {
-      return { success: true, label: gachaName };
-    }
+    if (!force && seenIds.has(endId)) break;
     reqId = gachaList[gachaList.length - 1].id.toString();
     if (force) await new Promise<void>((resolve) => setTimeout(resolve, 1000));
   }
+  // 仅在整池分页成功后提交，防止下次增量刷新越过失败的页。
+  if (uigfList.length > 0) await TSUserGachaB.insertGachaList(ac.gameUid, uigfList);
+  return { success: true, label: gachaName };
 }
 
 /**

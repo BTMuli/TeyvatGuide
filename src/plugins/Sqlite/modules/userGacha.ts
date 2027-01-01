@@ -1,12 +1,10 @@
 /**
  * 用户祈愿模块
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  */
 
 import showLoading from "@comp/func/loading.js";
-import showSnackbar from "@comp/func/snackbar.js";
 import fmtUtil from "@utils/display/fmtUtil.js";
-import { maskUid } from "@utils/display/TGUid.js";
 import { getWikiBrief } from "@utils/game/wikiBrief.js";
 import TGLogger from "@utils/system/TGLogger.js";
 import { ref, type Ref } from "vue";
@@ -14,23 +12,19 @@ import { ref, type Ref } from "vue";
 import TGSqlite from "../index.js";
 
 /**
- * 批量插入祈愿数据
- * @since Beta v0.11.2
- * @param uid - 用户UID
- * @param data - 祈愿数据
- * @param size - batchSize
- * @param cnt - cntRef
+ * 按批次生成祈愿写入语句，供导入和卡池刷新共用。
+ * @since Beta v0.14.4
+ * @param uid - 游戏 UID
+ * @param data - 已转换的祈愿数据
+ * @param size - 单条语句插入的记录数
+ * @returns 参数化的批量写入语句
  */
-async function insertGachaList(
+function buildGachaInserts(
   uid: string,
   data: Array<TGApp.Plugins.UIGF.GachaItem>,
   size: number,
-  cnt: Ref<number>,
-): Promise<void> {
-  const statements: Array<{
-    query: string;
-    values: Array<string | number | null>;
-  }> = [];
+): Array<TGApp.App.Sqlite.SqlStatement> {
+  const statements: Array<TGApp.App.Sqlite.SqlStatement> = [];
   for (let i = 0; i < data.length; i += size) {
     const batch = data.slice(i, i + size);
     const batchParams: Array<string | number | null> = [];
@@ -72,8 +66,25 @@ async function insertGachaList(
       values: batchParams,
     });
   }
-  if (statements.length === 0) return;
-  await TGSqlite.executeTransaction(statements);
+  return statements;
+}
+
+/**
+ * 批量导入祈愿记录，提交成功后更新进度。
+ * @since Beta v0.14.4
+ * @param uid - 游戏 UID
+ * @param data - 已转换的祈愿数据
+ * @param size - 单条语句插入的记录数
+ * @param cnt - 已保存的记录数
+ */
+async function insertGachaList(
+  uid: string,
+  data: Array<TGApp.Plugins.UIGF.GachaItem>,
+  size: number,
+  cnt: Ref<number>,
+): Promise<void> {
+  if (data.length === 0) return;
+  await TGSqlite.executeTransaction(buildGachaInserts(uid, data, size));
   cnt.value += data.length;
 }
 
@@ -237,34 +248,41 @@ async function deleteGachaRecords(uid: string): Promise<void> {
 }
 
 /**
- * 清理祈愿记录
- * @since Beta v0.13.0
- * @param uid - UID
- * @param pool - 池子
- * @param map - 祈愿数据
- * @returns 无返回值
+ * 整池分页及物品转换成功后，原子写入记录并按需清理同一秒的过期记录。
+ * @since Beta v0.14.4
+ * @param uid - 游戏 UID
+ * @param pool - 原始卡池类型
+ * @param data - 该池本次刷新收齐的记录
+ * @param full - 是否全量刷新
  */
-async function cleanGachaRecords(
+async function saveRefreshedPool(
   uid: string,
   pool: string,
-  map: Record<string, Array<string>>,
+  data: Array<TGApp.Plugins.UIGF.GachaItem>,
+  full: boolean,
 ): Promise<void> {
-  const db = await TGSqlite.getDB();
-  for (const [time, ids] of Object.entries(map)) {
-    const sql = `DELETE
-                 FROM GachaRecords
-                 WHERE uid = '${uid}'
-                   AND gachaType = '${pool}'
-                   AND time = '${time}'
-                   AND id NOT IN (${ids.map((i) => `'${i}'`).join(",")});
-    `;
-    const res = await db.execute(sql);
-    if (res.rowsAffected > 0) {
-      showSnackbar.success(
-        `[${maskUid(uid)}][${pool}][${time}]清理了${res.rowsAffected}条祈愿记录`,
-      );
+  if (data.length === 0) return;
+  const records = data.map((item) => transGacha(item));
+  const statements = buildGachaInserts(uid, records, 100);
+  if (full) {
+    // 同秒记录可能跨页，按与写入一致的时间格式合并后再清理。
+    const remoteIds = new Map<string, Array<string>>();
+    for (const { time, id } of records) {
+      const ids = remoteIds.get(time);
+      if (ids) ids.push(id);
+      else remoteIds.set(time, [id]);
+    }
+    for (const [time, ids] of remoteIds) {
+      const placeholders = ids.map((_, index) => `$${index + 4}`).join(", ");
+      statements.push({
+        query: `DELETE FROM GachaRecords
+                WHERE uid = $1 AND gachaType = $2 AND time = $3
+                  AND id NOT IN (${placeholders});`,
+        values: [uid, pool, time, ...ids],
+      });
     }
   }
+  await TGSqlite.executeTransaction(statements);
 }
 
 /**
@@ -360,7 +378,7 @@ const TSUserGacha = {
   getUidList,
   getGachaCheck,
   deleteGachaRecords,
-  cleanGachaRecords,
+  saveRefreshedPool,
   mergeUIGF,
   mergeUIGF4,
   update: {

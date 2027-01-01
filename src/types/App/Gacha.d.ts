@@ -1,6 +1,6 @@
 /**
  * 本应用的祈愿相关类型定义
- * @since Beta v0.11.4
+ * @since Beta v0.14.4
  */
 
 declare namespace TGApp.App.Gacha {
@@ -59,11 +59,13 @@ declare namespace TGApp.App.Gacha {
 
   /**
    * 祈愿数据刷新结果
-   * @since Beta v0.11.4
+   * @since Beta v0.14.4
    */
   type GachaRefRes = {
-    /** 是否刷新成功 */
+    /** 是否正常完成分页及写入 */
     success: boolean;
+    /** 因物品信息缺失而跳过的记录数 */
+    skipped?: number;
     /** 卡池名称 */
     label: string;
   };

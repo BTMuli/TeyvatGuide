@@ -1,6 +1,6 @@
 /**
  * 祈愿记录页的官服祈愿数据刷新。
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  */
 
 import showDialog from "@comp/func/dialog.js";
@@ -39,7 +39,7 @@ const GACHA_REQUEST_MAX_RETRIES = 3;
 
 /**
  * 创建官服祈愿数据刷新。
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @param deps - 共享状态依赖与跨域回调
  * @returns 刷新入口与刷新中标记
  */
@@ -68,7 +68,7 @@ export function useGachaRefresh(deps: GachaRefreshDeps) {
 
   /**
    * 执行祈愿数据刷新。
-   * @since Beta v0.13.0
+   * @since Beta v0.14.4
    * @param force - 是否全量刷新
    */
   async function executeRefresh(force: boolean): Promise<void> {
@@ -141,15 +141,20 @@ export function useGachaRefresh(deps: GachaRefreshDeps) {
     results.push(await refreshGachaPoolSafely(rfAccount, "302", "武器祈愿", force));
     results.push(await refreshGachaPoolSafely(rfAccount, "500", "集录祈愿", force));
     const failedResults = results.filter((result) => !result.success);
+    const skipped = results.reduce((total, result) => total + (result.skipped ?? 0), 0);
     await TGLogger.Info(
-      `[Gacha][${rfAccount.gameUid}][confirmRefresh] 刷新祈愿数据完成，失败 ${failedResults.length} 个卡池`,
+      `[Gacha][${rfAccount.gameUid}][confirmRefresh] 刷新祈愿数据完成，失败 ${failedResults.length} 个卡池，跳过 ${skipped} 条记录`,
     );
     await reloadUid(uidCur.value);
     await loadGachaList();
-    if (failedResults.length > 0) {
-      showSnackbar.warn(
-        `祈愿数据已部分刷新，${failedResults.map((result) => result.label).join("、")}失败`,
-      );
+    if (failedResults.length === results.length) {
+      showSnackbar.error("祈愿数据刷新失败");
+    } else if (failedResults.length > 0) {
+      const reasons = [`${failedResults.map((result) => result.label).join("、")}失败`];
+      if (skipped > 0) {
+        reasons.push(`${skipped} 条记录缺少物品信息，相关卡池未写入，请在数据更新后重试`);
+      }
+      showSnackbar.warn(`祈愿数据已部分刷新，${reasons.join("，")}`, 3000);
     } else {
       showSnackbar.success("祈愿数据刷新完成");
     }
@@ -185,7 +190,7 @@ export function useGachaRefresh(deps: GachaRefreshDeps) {
 
   /**
    * 刷新单个池子。
-   * @since Beta v0.13.0
+   * @since Beta v0.14.4
    * @param ac - 游戏账号
    * @param type - 卡池类型
    * @param label - 卡池名称
@@ -200,7 +205,9 @@ export function useGachaRefresh(deps: GachaRefreshDeps) {
   ): Promise<TGApp.App.Gacha.GachaRefRes> {
     let endId = "0";
     let reqId = "0";
-    let gachaDataMap: Record<string, Array<string>> | undefined = undefined;
+    const seenIds = new Set<string>();
+    const uigfList: Array<TGApp.Plugins.UIGF.GachaItem> = [];
+    let skipped = 0;
     let page = 0;
     await showLoading.start(`正在刷新${label}数据`);
     if (!force) endId = (await TSUserGacha.getGachaCheck(ac.gameUid, type)) ?? "0";
@@ -240,18 +247,21 @@ export function useGachaRefresh(deps: GachaRefreshDeps) {
         return { success: false, label };
       }
       const gachaList = gachaRes.data.list;
-      if (gachaList.length === 0) {
-        if (force) {
-          await showLoading.update(`正在清理${label}数据`);
-          if (gachaDataMap) {
-            await TSUserGacha.cleanGachaRecords(ac.gameUid, type, gachaDataMap);
-          }
-        }
-        return { success: true, label };
-      }
-      const uigfList: Array<TGApp.Plugins.UIGF.GachaItem> = [];
+      if (gachaList.length === 0) break;
       if (force) await showLoading.update(`[${label}] 第${page}页，${gachaList.length}条`);
       for (const item of gachaList) {
+        const id = item.id.toString();
+        if (
+          !/^[1-9]\d*$/.test(id) ||
+          seenIds.has(id) ||
+          (typeof item.id === "number" && !Number.isSafeInteger(item.id))
+        ) {
+          throw new Error("祈愿记录 ID 无效或重复");
+        }
+        seenIds.add(id);
+        if (!item.time || item.uid !== ac.gameUid || item.gacha_type !== type) {
+          throw new Error("祈愿记录缺少必要信息或与当前账号、卡池不符");
+        }
         if (!force) {
           await showLoading.update(`[${item.item_type}][${item.time}] ${item.name}`, {
             timeout: 0,
@@ -265,13 +275,13 @@ export function useGachaRefresh(deps: GachaRefreshDeps) {
           name: item.name,
           item_type: item.item_type,
           rank_type: item.rank_type,
-          id: item.id.toString(),
+          id,
           uigf_gacha_type: item.gacha_type === "400" ? "301" : item.gacha_type,
         };
         // TODO: 如果有名字重复的需要注意
         const find = AppCalendarData.find((i) => i.name === item.name);
         if (find) tempItem.item_id = find.id.toString();
-        if (tempItem.item_id === "") {
+        if (!tempItem.item_id) {
           if (yattaData.value.length === 0) {
             await showLoading.update(`未查找到 ${tempItem.name} 的 ItemId，正在获取 Yatta 数据`);
             await loadYatta();
@@ -281,34 +291,23 @@ export function useGachaRefresh(deps: GachaRefreshDeps) {
           );
           if (find) tempItem.item_id = find.id.toString();
           else {
-            showSnackbar.warn(`无法搜索到 ${item.item_type} ${item.name} 的ID，请等待元数据更新`);
+            skipped++;
             continue;
           }
         }
         uigfList.push(tempItem);
-        if (force) {
-          if (!gachaDataMap) gachaDataMap = {};
-          if (!gachaDataMap[item.time]) gachaDataMap[item.time] = [];
-          gachaDataMap[item.time].push(item.id.toString());
-        }
       }
-      try {
-        await TSUserGacha.mergeUIGF(ac.gameUid, uigfList);
-      } catch (e) {
-        const errMsg = TGHttps.getErrMsg(e);
-        showSnackbar.error(`[${label}] 保存祈愿数据失败：${errMsg}`);
-        await TGLogger.Error(
-          `[Gacha][${ac.gameUid}][refreshGachaPool] 保存${label}数据异常：${errMsg}`,
-        );
-        await TGLogger.Error(`[Gacha][${ac.gameUid}][refreshGachaPool] ${e}`);
-        return { success: false, label };
-      }
-      if (!force && gachaList.some((i) => i.id.toString() === endId.toString())) {
-        return { success: true, label };
-      }
+      if (!force && seenIds.has(endId)) break;
       reqId = gachaList[gachaList.length - 1].id.toString();
       if (force) await new Promise<void>((resolve) => setTimeout(resolve, 1000));
     }
+    // 转换不完整也不能推进增量刷新起点，否则下次会越过缺失记录。
+    if (skipped > 0) return { success: false, label, skipped };
+    if (uigfList.length > 0) {
+      await showLoading.update(`正在保存${label}数据`);
+      await TSUserGacha.saveRefreshedPool(ac.gameUid, type, uigfList, force);
+    }
+    return { success: true, label };
   }
 
   return { isRefreshing, confirmRefresh };

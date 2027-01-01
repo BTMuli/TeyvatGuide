@@ -1,6 +1,6 @@
 /**
  * 千星奇域祈愿模块
- * @since Beta v0.11.2
+ * @since Beta v0.14.4
  */
 
 import showLoading from "@comp/func/loading.js";
@@ -160,8 +160,8 @@ async function getUidList(): Promise<Array<string>> {
 }
 
 /**
- * 获取增量更新的记录 ID
- * @since Beta v0.8.4
+ * 按刷新请求使用的汇总卡池获取最新颂愿 ID，活动子池共用同一游标。
+ * @since Beta v0.14.4
  * @param uid - UID
  * @param  type - 类型
  * @returns ID
@@ -170,7 +170,7 @@ async function getGachaCheck(uid: string, type: string): Promise<string | undefi
   const db = await TGSqlite.getDB();
   type resType = Array<{ id: string }>;
   const res = await db.select<resType>(
-    "SELECT id FROM GachaBRecords WHERE uid = ? AND opGachaType = ? ORDER BY id DESC LIMIT 1;",
+    "SELECT id FROM GachaBRecords WHERE uid = $1 AND gachaType = $2 ORDER BY length(id) DESC, id DESC LIMIT 1;",
     [uid, type],
   );
   if (res.length === 0) return undefined;
