@@ -1,6 +1,6 @@
 /**
  * 应用请求客户端封装
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  */
 
 import useAppStore from "@store/app.js";
@@ -11,6 +11,24 @@ import TGLogger from "@utils/system/TGLogger.js";
 const DIRECT_PROXY: ClientOptions["proxy"] = {
   all: { url: "http://127.0.0.1:1", noProxy: "*" },
 };
+
+/**
+ * 仅保留 HTTP 地址的主机与路径，日志和错误消息均不包含用户信息、查询参数和片段。
+ * @since Beta v0.14.4
+ * @param url - 完整请求地址
+ * @returns 可用于日志的地址
+ */
+function getSafeEndpoint(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return `${parsed.host}${parsed.pathname}`;
+    }
+  } catch {
+    // 解析失败时也不回显原始地址。
+  }
+  return "无效请求地址";
+}
 
 /**
  * 构建 URL 查询字符串
@@ -28,27 +46,79 @@ function buildQueryString(params: Record<string, string | number | boolean>): st
 
 /**
  * 创建 HTTP 错误对象
- * @since Beta v0.10.0
+ * @since Beta v0.14.4
  * @param message - 错误消息
  * @param options - 错误选项
  * @returns HTTP 错误对象
  */
 function createHttpError(
   message: string,
-  options: TGApp.App.Response.HttpErrParams,
+  options: TGApp.App.Response.HttpErrParams = {},
 ): TGApp.App.Response.HttpErr {
-  return {
-    message,
-    status: options.status,
-    statusText: options.statusText,
-    data: options.data,
-    cause: options.cause,
-  };
+  return { message, ...options };
+}
+
+/**
+ * 在同一次超时控制下发起请求并读完响应体。错误中不保留可能包含凭据的原始异常和响应正文。
+ * @since Beta v0.14.4
+ * @param url - 实际请求地址
+ * @param options - HTTP 请求选项
+ * @param config - 超时与主动取消配置
+ * @param read - 读取成功响应的正文
+ * @returns 原始响应和已读取的数据
+ */
+async function fetchAndRead<T>(
+  url: string,
+  options: RequestInit & ClientOptions,
+  config: Pick<TGApp.App.Response.ReqConf, "signal" | "timeout">,
+  read: (response: Response) => Promise<T>,
+): Promise<{ raw: Response; data: T }> {
+  const target = `${options.method ?? "GET"} ${getSafeEndpoint(url)}`;
+  if (!useAppStore().useProxy) options.proxy = DIRECT_PROXY;
+  const controller = new AbortController();
+  const signal = config.signal
+    ? AbortSignal.any([config.signal, controller.signal])
+    : controller.signal;
+  const timer = setTimeout(() => {
+    if (signal.aborted) return;
+    controller.abort();
+    void TGLogger.Warn(`[TGHttps] 请求超时，已取消请求: ${target}`).catch(console.error);
+  }, config.timeout ?? 60000);
+  const start = performance.now();
+  let raw: Response | undefined;
+  try {
+    signal.throwIfAborted();
+    raw = await fetch(url, { ...options, signal });
+    signal.throwIfAborted();
+    if (!raw.ok) {
+      // 消费错误响应同样受超时和主动取消控制。
+      await raw.text().catch(() => undefined);
+      const statusText = `HTTP ${raw.status}`;
+      throw createHttpError(`HTTP Error: ${raw.status}`, {
+        status: raw.status,
+        statusText,
+      });
+    }
+    const data = await read(raw);
+    signal.throwIfAborted();
+    return { raw, data };
+  } catch (error) {
+    if (controller.signal.aborted) throw createHttpError(`请求超时: ${target}`);
+    if (signal.aborted) throw createHttpError(`请求已取消: ${target}`);
+    if (raw && !raw.ok) throw error;
+    if (error instanceof SyntaxError) throw createHttpError(`响应 JSON 解析失败: ${target}`);
+    throw createHttpError(`${raw ? "读取响应失败" : "网络请求失败"}: ${target}`);
+  } finally {
+    clearTimeout(timer);
+    console.debug(
+      `[TGHttps] ${target} ${raw?.status ?? "-"} ${Math.round(performance.now() - start)}ms`,
+    );
+  }
 }
 
 /**
  * 执行 HTTP 请求
- * @since Beta v0.13.0
+ * @since Beta v0.14.4
  * @param method - 请求方法
  * @param url - 请求地址
  * @param config - 请求配置
@@ -61,9 +131,6 @@ async function request<T>(
   config: TGApp.App.Response.ReqConf = {},
   validate?: TGApp.App.Response.RespValidate<T>,
 ): Promise<TGApp.App.Response.Resp<T>> {
-  // 默认超时1min
-  const timeout = config.timeout ?? 60000;
-
   // 构建完整 URL
   let finalUrl = url;
   if (config.query) {
@@ -107,68 +174,20 @@ async function request<T>(
     fetchOptions.maxRedirections = config.maxRedirections;
   }
 
-  // 直连模式：未开启“使用系统代理”时绕过系统代理
-  if (!useAppStore().useProxy) fetchOptions.proxy = DIRECT_PROXY;
-
-  // 调试日志
-  console.debug(`[TGHttps] ${method} ${finalUrl}`);
-
-  // 创建超时控制器
-  const timeoutController = new AbortController();
-  const timeoutId = setTimeout(async () => {
-    timeoutController.abort();
-    await TGLogger.Warn(`[TGHttps] 请求超时，已取消请求: ${method} ${finalUrl}`);
-  }, timeout);
-
-  // 合并 AbortSignal
-  let combinedSignal: AbortSignal;
-  if (config.signal) {
-    combinedSignal = AbortSignal.any([config.signal, timeoutController.signal]);
-  } else {
-    combinedSignal = timeoutController.signal;
+  const { raw, data } = await fetchAndRead<T>(finalUrl, fetchOptions, config, (response) =>
+    response.json(),
+  );
+  if (validate !== undefined && !validate(data)) {
+    throw createHttpError(`响应数据结构校验失败: ${method} ${getSafeEndpoint(finalUrl)}`);
   }
-  fetchOptions.signal = combinedSignal;
-
-  try {
-    const rawResponse = await fetch(finalUrl, fetchOptions);
-
-    // 清除超时定时器
-    clearTimeout(timeoutId);
-
-    // 检查 HTTP 状态
-    if (!rawResponse.ok) {
-      const errorText = await rawResponse.text().catch(() => "Unknown error");
-      throw createHttpError(`HTTP Error: ${rawResponse.status} ${rawResponse.statusText}`, {
-        status: rawResponse.status,
-        statusText: rawResponse.statusText,
-        data: errorText,
-      });
-    }
-    const data = <T>await rawResponse.json();
-    if (validate !== undefined && !validate(data)) {
-      throw createHttpError(`响应数据结构校验失败: ${method} ${finalUrl}`, { data });
-    }
-    return {
-      data: data,
-      status: rawResponse.status,
-      statusText: rawResponse.statusText,
-      headers: rawResponse.headers,
-      raw: rawResponse,
-      config: config,
-    };
-  } catch (error) {
-    // 清除超时定时器
-    clearTimeout(timeoutId);
-    let httpError: TGApp.App.Response.HttpErr;
-    if (typeof error === "object" && error !== null && "message" in error) {
-      httpError = <TGApp.App.Response.HttpErr>error;
-    } else if (error instanceof Error) {
-      httpError = createHttpError(error.message, { cause: error });
-    } else {
-      httpError = createHttpError(String(error), { cause: error });
-    }
-    throw httpError;
-  }
+  return {
+    data,
+    status: raw.status,
+    statusText: raw.statusText,
+    headers: raw.headers,
+    raw,
+    config,
+  };
 }
 
 /**
@@ -217,37 +236,17 @@ const TGHttps = {
 
   /**
    * 用于获取图像 ArrayBuffer
-   * @since Beta v0.10.0
-   * @remarks 目前需求较为简单，故不做额外处理
+   * @since Beta v0.14.4
    * @param url - 图像地址
+   * @param config - 可选的超时和取消配置
    * @returns ArrayBuffer
    */
-  async buffer(url: string): Promise<ArrayBuffer> {
-    console.debug(`[TGHttps] Fetch Buffer: ${url}`);
-    try {
-      const fetchOptions: RequestInit & ClientOptions = {};
-      if (!useAppStore().useProxy) fetchOptions.proxy = DIRECT_PROXY;
-      const rawResponse = await fetch(url, fetchOptions);
-      if (!rawResponse.ok) {
-        const errorText = await rawResponse.text().catch(() => "Unknown error");
-        throw createHttpError(`HTTP Error: ${rawResponse.status} ${rawResponse.statusText}`, {
-          status: rawResponse.status,
-          statusText: rawResponse.statusText,
-          data: errorText,
-        });
-      }
-      return await rawResponse.arrayBuffer();
-    } catch (error) {
-      let httpError: TGApp.App.Response.HttpErr;
-      if (isHttpErr(error)) {
-        httpError = error;
-      } else if (error instanceof Error) {
-        httpError = createHttpError(error.message, { cause: error });
-      } else {
-        httpError = createHttpError(String(error), { cause: error });
-      }
-      throw httpError;
-    }
+  async buffer(
+    url: string,
+    config: Pick<TGApp.App.Response.ReqConf, "signal" | "timeout"> = {},
+  ): Promise<ArrayBuffer> {
+    const { data } = await fetchAndRead(url, {}, config, (response) => response.arrayBuffer());
+    return data;
   },
 
   /**
